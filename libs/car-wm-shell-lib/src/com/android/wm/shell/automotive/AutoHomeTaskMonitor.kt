@@ -22,8 +22,6 @@ import android.util.Slog
 import android.window.WindowContainerTransaction
 import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.automotive.AutoTaskRepository.AutoAppTaskListener
-import com.android.wm.shell.dagger.WMSingleton
-import javax.inject.Inject
 
 /**
  * A class to monitor the home task and ensure that necessary invariants are held for automotive
@@ -35,8 +33,7 @@ import javax.inject.Inject
  * TODO(b/432217693): Remove this once car-wm-shell has moved to a dedicated visibility barrier
  * which is not home.
  */
-@WMSingleton
-class AutoHomeTaskMonitor @Inject constructor(
+open class AutoHomeTaskMonitor constructor(
     private val mAutoTaskRepository: AutoTaskRepository,
     private val mShellTaskOrganizer: ShellTaskOrganizer
 ) : AutoAppTaskListener, AutoShellInitializable {
@@ -68,7 +65,7 @@ class AutoHomeTaskMonitor @Inject constructor(
                     "non-trimmable by recents"
         )
         val wct = WindowContainerTransaction()
-        wct.setTaskTrimmableFromRecents(taskInfo.token, /* isTrimmableFromRecents */false)
+        wct.setTaskTrimmableFromRecents(taskInfo.token, false)
         mShellTaskOrganizer.applyTransaction(wct)
     }
 }

@@ -42,6 +42,7 @@ filegroup {
     name: "car_wm_shell-sources-kt",
     srcs: [
         "src/**/*.kt",
+        "src/**/*.aidl",
     ],
     path: "src",
 }

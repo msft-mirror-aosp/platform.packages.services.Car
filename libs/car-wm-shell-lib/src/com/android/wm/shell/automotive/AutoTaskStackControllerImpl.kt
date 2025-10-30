@@ -42,24 +42,25 @@ import com.android.wm.shell.Flags.enableAutoTaskStackController
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer
 import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SHELL_TASK_STACK_CONTROLLER
+import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.isMUMDScalableUIEnabled
+import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.isSecondaryMUMDScalableUIEnabled
+import com.android.wm.shell.automotive.mumd.host.AutoTransitionHandlerMediator
 import com.android.wm.shell.common.ShellExecutor
-import com.android.wm.shell.dagger.WMSingleton
 import com.android.wm.shell.shared.TransitionUtil
 import com.android.wm.shell.shared.annotations.ShellMainThread
 import com.android.wm.shell.transition.Transitions
 import com.android.wm.shell.transition.Transitions.TransitionFinishCallback
 import java.io.PrintWriter
 import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
 
-@WMSingleton
-class AutoTaskStackControllerImpl @Inject constructor(
+open class AutoTaskStackControllerImpl constructor(
     val taskOrganizer: ShellTaskOrganizer,
     @ShellMainThread private val shellMainThread: ShellExecutor,
     val transitions: Transitions,
     val rootTdaOrganizer: RootTaskDisplayAreaOrganizer,
     val context: Context,
     val autoTaskRepository: AutoTaskRepository,
+    val autoTransitionHandlerMediator: AutoTransitionHandlerMediator,
     val unused: AutoWmShellCommandHandler
 ) : AutoTaskStackController, Transitions.TransitionHandler, AutoShellInitializable {
     override var autoTransitionHandlerDelegate: AutoTaskStackTransitionHandlerDelegate? = null
@@ -81,7 +82,14 @@ class AutoTaskStackControllerImpl @Inject constructor(
 
     override fun initialize() {
         AutoTaskStackNameRegistry.setRepository(autoTaskRepository)
-        transitions.addHandler(this)
+        if (!isMUMDScalableUIEnabled() || isSecondaryMUMDScalableUIEnabled()) {
+            transitions.addHandler(this)
+            return
+        }
+        autoTransitionHandlerMediator.addTransitionHandlerForUser(
+            this,
+                ActivityManager.getCurrentUser()
+        )
     }
 
     /** Translates the [AutoTaskStackState] to relevant WM and surface transactions. */
@@ -987,7 +995,13 @@ class AutoTaskStackControllerImpl @Inject constructor(
 
             val requestedTaskStackState = requestedTaskStackChanges[taskStackId]
 
-            if (TransitionUtil.isOpeningMode(chg.mode)) {
+            if (TransitionUtil.isOpeningMode(chg.mode) ||
+                // Transition type is TO_FRONT, but change's mode can be CHANGE. So, check the
+                // visibility for the panel and reconcile it if needed.
+                (isMUMDScalableUIEnabled() &&
+                        chg.mode == TRANSIT_CHANGE &&
+                        (_taskStackStateMap[taskInfo.parentTaskId]
+                            ?.isAboveBarrier ?: false) != taskInfo.isVisible)) {
                 // When a task is opening, regardless of a task stack itself or an app (child) task
                 // inside the task stack, its given that the underlying task stack is
                 // becoming visible. Since the visibilities are inherited in WM, a child task
@@ -1078,6 +1092,21 @@ class AutoTaskStackControllerImpl @Inject constructor(
             pendingTransitions.remove(pending)
             changedTaskStacks = calculateTaskStackStateChangesFromTransition(
                 pending.transaction.getTaskStackStates(),
+                info.changes
+            )
+            updateTaskStackStates(changedTaskStacks.associate { it.taskId to it.state })
+        } else if (isMUMDScalableUIEnabled()) {
+            // There are changes for this display, but no transitions case.
+            // This can occur when a transition includes Changes from different displays.
+            // In this case, we need to do the reconciliation for the animation by passing the empty
+            // task stack states, and it will cause startTransition().
+            ProtoLog.d(
+                CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                "try to reconcile with empty states, id=%s",
+                info.debugId
+            )
+            changedTaskStacks = calculateTaskStackStateChangesFromTransition(
+                mutableMapOf<Int, AutoTaskStackState>(),
                 info.changes
             )
             updateTaskStackStates(changedTaskStacks.associate { it.taskId to it.state })
@@ -1299,6 +1328,9 @@ class AutoTaskStackControllerImpl @Inject constructor(
             "onTransitionConsumed, aborted=%b",
             aborted
         )
+
+        // TODO: In MUMD, How can we check whether this callback is for this handler?
+
         val pending: PendingTransition? = findPending(transition)
         val changedTaskStacks = mutableListOf<TaskStackStateChange>()
         if (pending != null) {
