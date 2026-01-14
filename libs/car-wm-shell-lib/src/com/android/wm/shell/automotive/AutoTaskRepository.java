@@ -282,7 +282,6 @@ public class AutoTaskRepository {
                     rootTaskStack.getRootTaskInfo(),
                     rootTaskStack.getRootTaskInfo().token.asBinder());
         } else {
-            // TODO(b/XXXXXX): Add a new mPendingCreatedRootTasks list to be sent on connection
             mPendingRootTasks.put(rootTaskStack.getRootTaskInfo().taskId, rootTaskStack);
         }
         mSurfaceControlMap.append(rootTaskStack.getRootTaskInfo().taskId, rootTaskStack.getLeash());
