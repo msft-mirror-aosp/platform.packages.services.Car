@@ -40,9 +40,7 @@ cc_binary {
         "packagemanager_aidl-cpp",
         "server_configurable_flags",
     ],
-    static_libs: [
-        "android.car.feature-aconfig-cpp",
-    ],
+    static_libs: [],
     init_rc: ["packagemanagerproxyd.rc"],
     vintf_fragments: ["manifest_packagemanagerproxyd.xml"],
     system_ext_specific: true,
