@@ -23,7 +23,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.PixelFormat;
-import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
@@ -47,6 +46,7 @@ import android.view.WindowManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class SampleRearViewActivity extends Activity {
     public static final String ACTION_STOP_REARVIEW = "STOP_REARVIEW";
@@ -63,14 +63,46 @@ public class SampleRearViewActivity extends Activity {
     private CameraStateListener mCameraStateListener;
     private BroadcastReceiver mBroadcastReceiver;
     private View mRootView;
-    private static final long RECREATE_DELAY_MS = 100;
+
+    /** Flag to prevent multiple concurrent camera open requests. */
+    private boolean mOpeningCamera = false;
+
+    /** Flag to track if the preview surface is currently created and valid. */
+    private final AtomicBoolean mSurfaceAvailable = new AtomicBoolean(false);
+
+    private final CameraManager.AvailabilityCallback mAvailabilityCallback =
+            new CameraManager.AvailabilityCallback() {
+                @Override
+                public void onCameraAvailable(String cameraId) {
+                    Log.d(TAG, "Camera available: " + cameraId);
+                    // If we haven't found our camera yet, or this is it, try to open it.
+                    if (mCameraId == null || cameraId.equals(mCameraId)) {
+                        openCamera();
+                    }
+                }
+
+                @Override
+                public void onCameraUnavailable(String cameraId) {
+                    Log.d(TAG, "Camera unavailable: " + cameraId);
+                }
+            };
 
     /**
      * Initiates the creation of a {@link CameraCaptureSession}.
+     *
+     * <p>On failure, it triggers a full camera reset and schedules a retry, as a session
+     * configuration failure often implies the underlying camera device or service is unstable.
      */
     private void startCaptureSession() {
         if (mCameraDevice == null) {
             Log.e(TAG, "Ignoring startCaptureSession: camera device is null.");
+            return;
+        }
+
+        if (!mSurfaceAvailable.get()
+                || mSurfaceView == null
+                || !mSurfaceView.getHolder().getSurface().isValid()) {
+            Log.w(TAG, "Postponing capture session: surface is not ready.");
             return;
         }
 
@@ -92,11 +124,13 @@ public class SampleRearViewActivity extends Activity {
             mCameraDevice.createCaptureSession(sessionConfig);
         } catch (Exception e) {
             Log.e(TAG, "Failed to start capture session.", e);
+            closeCamera();
+            resetSurface();
         }
     }
 
     private DisplayManager mDisplayManager;
-    private boolean mPreviewRunning = false;
+    private final AtomicBoolean mPreviewRunning = new AtomicBoolean(false);
     private final DisplayManager.DisplayListener mDisplayListener =
             new DisplayManager.DisplayListener() {
                 @Override
@@ -118,6 +152,11 @@ public class SampleRearViewActivity extends Activity {
                 }
             };
 
+    /**
+     * Starts the camera preview.
+     *
+     * <p>If starting the preview fails, it initiates a full camera and surface reset to recover.
+     */
     private void startPreview() {
         if (mCaptureSession == null || mCaptureRequestBuilder == null) {
             Log.e(
@@ -126,45 +165,52 @@ public class SampleRearViewActivity extends Activity {
                             + " CaptureRequestBuilder");
             return;
         }
-        if (mPreviewRunning) {
-            Log.w(TAG, "Trying to start already running preview.");
+        if (mPreviewRunning.getAndSet(true)) {
+            Log.d(TAG, "Trying to start already running preview.");
             return;
         }
         try {
             mCaptureSession.setRepeatingRequest(mCaptureRequestBuilder.build(), null, mHandler);
-            mPreviewRunning = true;
             Log.d(TAG, "Preview started");
-        } catch (CameraAccessException | IllegalStateException e) {
-            Log.e(TAG, "Failed to start camera preview.", e);
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to start camera preview.", e);
+            closeCamera();
+            resetSurface();
         }
     }
 
     private void stopPreview() {
-        if (mCaptureSession == null) {
-            Log.w(TAG, "Trying to stop the preview without a CaptureSession");
-            return;
-        }
-        if (!mPreviewRunning) {
+        if (!mPreviewRunning.get()) {
             Log.w(TAG, "Trying to stop the preview that is not running.");
             return;
         }
-        try {
-            mCaptureSession.stopRepeating();
-            mPreviewRunning = false;
-            Log.d(TAG, "Preview stopped");
-        } catch (CameraAccessException | IllegalStateException e) {
-            Log.e(TAG, "Failed to stop camera preview.", e);
+        if (mCaptureSession != null) {
+            try {
+                mCaptureSession.stopRepeating();
+                Log.d(TAG, "Preview stopped");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to stop camera preview.", e);
+            }
         }
+        mPreviewRunning.set(false);
     }
 
     /**
      * Closes the current camera device and session, and resets all state flags.
+     *
+     * <p>This method ensures a clean slate by cancelling any pending retries and nullifying
+     * the camera handles.
      */
     private void closeCamera() {
+        // Make sure that closeCamera() is always called on the same thread
+        if (mHandler != null && Thread.currentThread() != mHandler.getLooper().getThread()) {
+            mHandler.post(this::closeCamera);
+            return;
+        }
         Log.d(TAG, "Closing camera");
-        mPreviewRunning = false;
+        mOpeningCamera = false;
+        stopPreview();
         if (mCaptureSession != null) {
-            stopPreview();
             mCaptureSession.close();
             mCaptureSession = null;
         }
@@ -172,6 +218,33 @@ public class SampleRearViewActivity extends Activity {
             mCameraDevice.close();
             mCameraDevice = null;
         }
+    }
+
+    /**
+     * Resets the {@link SurfaceView} by removing and re-adding it to its parent.
+     *
+     * <p>This is a workaround to force the creation of a fresh {@link android.view.Surface}. When
+     * the camera service crashes or a camera device is disconnected, stale streams may remain
+     * attached to the existing surface, causing subsequent capture session configurations to fail
+     * with a "Surface already has a stream created for it" error. By resetting the SurfaceView, we
+     * ensure a clean state for the next camera open attempt.
+     */
+    private void resetSurface() {
+        Log.d(TAG, "Resetting surface");
+        runOnUiThread(
+                () -> {
+                    if (mSurfaceView == null || mRootView == null) {
+                        return;
+                    }
+                    android.view.ViewGroup parent =
+                            (android.view.ViewGroup) mSurfaceView.getParent();
+                    if (parent != null) {
+                        int index = parent.indexOfChild(mSurfaceView);
+                        android.view.ViewGroup.LayoutParams params = mSurfaceView.getLayoutParams();
+                        parent.removeView(mSurfaceView);
+                        parent.addView(mSurfaceView, index, params);
+                    }
+                });
     }
 
     @Override
@@ -220,6 +293,7 @@ public class SampleRearViewActivity extends Activity {
         mCameraStateListener = new CameraStateListener();
         mCameraSessionListener = new CameraSessionListener();
         mCameraManager = getSystemService(CameraManager.class);
+        mCameraManager.registerAvailabilityCallback(mAvailabilityCallback, mHandler);
         SurfacePreviewListener surfacePreviewListener = new SurfacePreviewListener();
         mSurfaceView.getHolder().addCallback(surfacePreviewListener);
         mDisplayManager = getSystemService(DisplayManager.class);
@@ -285,11 +359,34 @@ public class SampleRearViewActivity extends Activity {
     /**
      * Opens the rear-view camera.
      *
-     * <p>This method iterates through the available cameras on the device and selects the one that
-     * is designated as the rear-view camera by checking its lens facing and automotive location
-     * characteristics.
+     * <p>This method enforces thread safety by ensuring all logic runs on {@code mHandler}. It
+     * selects the automotive rear-view camera and initiates the connection.
+     *
+     * <p>On failure, it schedules a full camera reset and retry.
      */
     public void openCamera() {
+        if (mHandler == null) {
+            return;
+        }
+
+        // Ensure all camera state management happens on the single handler thread.
+        if (Thread.currentThread() != mHandler.getLooper().getThread()) {
+            mHandler.post(() -> openCamera());
+            return;
+        }
+
+        if (mCameraDevice != null || mOpeningCamera) {
+            Log.w(TAG, "Camera already open or opening.");
+            return;
+        }
+
+        if (!mSurfaceAvailable.get()
+                || mSurfaceView == null
+                || !mSurfaceView.getHolder().getSurface().isValid()) {
+            Log.w(TAG, "Postponing openCamera: surface is not ready.");
+            return;
+        }
+
         String[] cameraIdList = null;
         try {
             cameraIdList = mCameraManager.getCameraIdList();
@@ -324,27 +421,26 @@ public class SampleRearViewActivity extends Activity {
                     break;
                 }
             }
-        } catch (Exception e) {
-            Log.e(TAG, "Error finding or opening camera", e);
-        }
 
-        if (mCameraId == null) {
-            // Retry only if the camera service reported no cameras at all,
-            // suggesting it might still be initializing.
-            if (cameraIdList == null || cameraIdList.length == 0) {
-                Log.w(TAG, "No cameras detected. Retrying in case service is not ready.");
-                mHandler.postDelayed(() -> runOnUiThread(() -> recreate()), RECREATE_DELAY_MS);
+            if (mCameraId == null) {
+                if (cameraIdList == null || cameraIdList.length == 0) {
+                    // AvailabilityCallback will retry to open the camera when cameras become
+                    // available
+                    Log.w(TAG, "No cameras detected. Waiting for a camera to become available.");
+                } else {
+                    Log.e(TAG, "Cameras are present, but no EXTERIOR_REAR camera found. Aborting.");
+                    finish();
+                }
             } else {
-                // If there are cameras but none match, it's a permanent failure. Abort.
-                Log.e(TAG, "Cameras are present, but no EXTERIOR_REAR camera found. Aborting.");
-                finish();
-            }
-        } else {
-            try {
+                Log.i(TAG, "Opening camera with ID: " + mCameraId);
+                // Initiate asynchronous camera opening. The mOpeningCamera is held true until
+                // the CameraDevice.StateCallback#onOpened is called, or an error occurs.
+                mOpeningCamera = true;
                 mCameraManager.openCamera(mCameraId, mCameraStateListener, mHandler);
-            } catch (CameraAccessException | IllegalStateException e) {
-                Log.e(TAG, "Failed to open camera.", e);
             }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to open camera.", e);
+            closeCamera();
         }
     }
 
@@ -360,6 +456,7 @@ public class SampleRearViewActivity extends Activity {
         @Override
         public void surfaceCreated(SurfaceHolder holder) {
             Log.i(TAG, "Surface created");
+            mSurfaceAvailable.set(true);
             openCamera();
         }
 
@@ -371,6 +468,8 @@ public class SampleRearViewActivity extends Activity {
         @Override
         public void surfaceDestroyed(SurfaceHolder holder) {
             Log.i(TAG, "Surface destroyed");
+            mSurfaceAvailable.set(false);
+            closeCamera();
         }
     }
 
@@ -397,27 +496,28 @@ public class SampleRearViewActivity extends Activity {
 
         @Override
         public void onOpened(CameraDevice camera) {
+            Log.d(TAG, "Camera opened");
             mCameraDevice = camera;
+            mOpeningCamera = false;
             startCaptureSession();
         }
 
         @Override
         public void onDisconnected(CameraDevice camera) {
-            Log.w(TAG, "Camera disconnected, restarting activity to reestablish connection");
+            Log.w(TAG, "Camera disconnected, waiting for reconnection.");
             closeCamera();
-            mHandler.postDelayed(() -> runOnUiThread(() -> recreate()), RECREATE_DELAY_MS);
         }
 
         @Override
         public void onError(CameraDevice camera, int error) {
-            Log.w(TAG, "Camera error " + error + ", restarting activity to reestablish connection");
+            Log.w(TAG, "Camera error " + error + ", resetting surface for recovery.");
             closeCamera();
-            mHandler.postDelayed(() -> runOnUiThread(() -> recreate()), RECREATE_DELAY_MS);
+            resetSurface();
         }
 
         @Override
         public void onClosed(CameraDevice camera) {
-            mPreviewRunning = false;
+            Log.d(TAG, "Camera closed");
         }
     }
 
@@ -425,8 +525,8 @@ public class SampleRearViewActivity extends Activity {
      * A {@link CameraCaptureSession.StateCallback} that handles the state changes of the camera
      * capture session.
      *
-     * <p>This listener is responsible for starting the camera preview once the capture session is
-     * successfully configured.
+     * <p>This listener starts the preview once configured, or triggers a surface reset if
+     * configuration fails to clear stale streams.
      */
     class CameraSessionListener extends CameraCaptureSession.StateCallback {
 
@@ -445,7 +545,6 @@ public class SampleRearViewActivity extends Activity {
         @Override
         public void onClosed(CameraCaptureSession session) {
             Log.i(TAG, "Camera capture session closed");
-            mPreviewRunning = false;
         }
     }
 
@@ -459,26 +558,28 @@ public class SampleRearViewActivity extends Activity {
     @Override
     protected void onDestroy() {
         try {
-            // Safely quit the handler thread.
-            if (mHandlerThread != null) {
-                mHandlerThread.quitSafely();
-                mHandlerThread.join();
-            }
-
-            mHandler = null;
-            mCameraSessionListener = null;
-
-            closeCamera();
-
-            // Unregister the broadcast receiver.
-            if (mBroadcastReceiver != null) {
-                unregisterReceiver(mBroadcastReceiver);
+            // Unregister listeners first to avoid callbacks during/after destruction
+            if (mCameraManager != null) {
+                mCameraManager.unregisterAvailabilityCallback(mAvailabilityCallback);
             }
 
             if (mDisplayManager != null) {
                 mDisplayManager.unregisterDisplayListener(mDisplayListener);
             }
 
+            if (mBroadcastReceiver != null) {
+                unregisterReceiver(mBroadcastReceiver);
+            }
+
+            closeCamera();
+
+            // Safely quit the handler thread.
+            if (mHandlerThread != null) {
+                mHandlerThread.quitSafely();
+                mHandlerThread.join();
+            }
+            mHandler = null;
+            mCameraSessionListener = null;
             // Remove the view from the window manager.
             if (mRootView != null) {
                 WindowManager wm = getSystemService(WindowManager.class);
