@@ -157,6 +157,23 @@ public class SampleRearViewActivity extends Activity {
         }
     }
 
+    /**
+     * Closes the current camera device and session, and resets all state flags.
+     */
+    private void closeCamera() {
+        Log.d(TAG, "Closing camera");
+        mPreviewRunning = false;
+        if (mCaptureSession != null) {
+            stopPreview();
+            mCaptureSession.close();
+            mCaptureSession = null;
+        }
+        if (mCameraDevice != null) {
+            mCameraDevice.close();
+            mCameraDevice = null;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -387,20 +404,14 @@ public class SampleRearViewActivity extends Activity {
         @Override
         public void onDisconnected(CameraDevice camera) {
             Log.w(TAG, "Camera disconnected, restarting activity to reestablish connection");
-            mPreviewRunning = false;
-            mCameraDevice = null;
-            if (mCaptureSession != null) {
-                mCaptureSession.close();
-                mCaptureSession = null;
-            }
-            camera.close();
+            closeCamera();
             mHandler.postDelayed(() -> runOnUiThread(() -> recreate()), RECREATE_DELAY_MS);
         }
 
         @Override
         public void onError(CameraDevice camera, int error) {
             Log.w(TAG, "Camera error " + error + ", restarting activity to reestablish connection");
-            camera.close();
+            closeCamera();
             mHandler.postDelayed(() -> runOnUiThread(() -> recreate()), RECREATE_DELAY_MS);
         }
 
@@ -427,7 +438,8 @@ public class SampleRearViewActivity extends Activity {
 
         @Override
         public void onConfigureFailed(CameraCaptureSession session) {
-            Log.e(TAG, "Camera capture session configuration failed");
+            Log.e(TAG, "Camera capture session configuration failed, resetting surface.");
+            resetSurface();
         }
 
         @Override
@@ -447,15 +459,6 @@ public class SampleRearViewActivity extends Activity {
     @Override
     protected void onDestroy() {
         try {
-            // Stop the repeating request and close the capture session.
-            // A CameraAccessException can be thrown if the camera is already disconnected or
-            // has encountered an error, which is an expected scenario when the camera server dies.
-            if (mCaptureSession != null) {
-                stopPreview();
-                mCaptureSession.close();
-                mCaptureSession = null;
-            }
-
             // Safely quit the handler thread.
             if (mHandlerThread != null) {
                 mHandlerThread.quitSafely();
@@ -465,11 +468,7 @@ public class SampleRearViewActivity extends Activity {
             mHandler = null;
             mCameraSessionListener = null;
 
-            // Close the camera device.
-            if (mCameraDevice != null) {
-                mCameraDevice.close();
-                mCameraDevice = null;
-            }
+            closeCamera();
 
             // Unregister the broadcast receiver.
             if (mBroadcastReceiver != null) {
