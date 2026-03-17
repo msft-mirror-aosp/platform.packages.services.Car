@@ -201,7 +201,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_DAY_NIGHT_MODE = "day-night-mode";
     private static final String COMMAND_INJECT_VHAL_EVENT = "inject-vhal-event";
     private static final String COMMAND_INJECT_ERROR_EVENT = "inject-error-event";
-    private static final String COMMAND_INJECT_CONTINUOUS_EVENT = "inject-continuous-events";
+    @VisibleForTesting
+    static final String COMMAND_INJECT_CONTINUOUS_EVENT = "inject-continuous-events";
     private static final String COMMAND_ENABLE_UXR = "enable-uxr";
     private static final String COMMAND_GARAGE_MODE = "garage-mode";
     private static final String COMMAND_GET_DO_ACTIVITIES = "get-do-activities";
@@ -483,9 +484,12 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String PARAM_DAY_MODE = "day";
     private static final String PARAM_NIGHT_MODE = "night";
     private static final String PARAM_SENSOR_MODE = "sensor";
-    private static final String PARAM_VEHICLE_PROPERTY_GLOBAL_AREA_ID = "0";
-    private static final String PARAM_INJECT_EVENT_DEFAULT_RATE = "10";
-    private static final String PARAM_INJECT_EVENT_DEFAULT_DURATION = "60";
+    @VisibleForTesting
+    static final String PARAM_VEHICLE_PROPERTY_GLOBAL_AREA_ID = "0";
+    @VisibleForTesting
+    static final String PARAM_INJECT_EVENT_DEFAULT_RATE_HZ = "10";
+    @VisibleForTesting
+    static final String PARAM_INJECT_EVENT_DEFAULT_DURATION_S = "60";
     private static final String PARAM_ALL_PROPERTIES_OR_AREA_IDS = "-1";
     private static final String PARAM_ON_MODE = "on";
     private static final String PARAM_OFF_MODE = "off";
@@ -687,9 +691,9 @@ class CarShellCommand extends BasicShellCommandHandler {
                     + " [-d time duration in seconds]");
         pw.println("\t  Inject continuous vehicle events for testing.");
         pw.printf("\t  If not specified, CarService will inject fake events with areaId:%s "
-                        + "at sample rate %s for %s seconds.",
+                        + "at sample rate %s for %s seconds.\n",
                 PARAM_VEHICLE_PROPERTY_GLOBAL_AREA_ID,
-                PARAM_INJECT_EVENT_DEFAULT_RATE, PARAM_INJECT_EVENT_DEFAULT_DURATION);
+                PARAM_INJECT_EVENT_DEFAULT_RATE_HZ, PARAM_INJECT_EVENT_DEFAULT_DURATION_S);
         pw.println("\tenable-uxr true|false");
         pw.println("\t  Enable/Disable UX restrictions and App blocking.");
         pw.println("\tgarage-mode [on|off|query|reboot]");
@@ -1276,8 +1280,7 @@ class CarShellCommand extends BasicShellCommandHandler {
                 injectVhalEvent(args, writer);
                 break;
             case COMMAND_INJECT_CONTINUOUS_EVENT:
-                injectContinuousEvents(args, writer);
-                break;
+                return injectContinuousEvents(args, writer);
             case COMMAND_INJECT_ERROR_EVENT:
                 injectErrorEvent(args, writer);
                 break;
@@ -3683,47 +3686,62 @@ class CarShellCommand extends BasicShellCommandHandler {
     // Inject continuous VHAL events.
     // Full command:
     //     adb shell cmd car_service inject-continuous-events <property_id> <value> \
-    //         [-z <area_id>] [-s <sample_rate>] [-d <time_duration>]
+    //         [-z <area_id>] [-s <sample_rate_in_hz>] [-d <time_duration_in_s>]
     // Minimum command:
     //     adb shell cmd car_service inject-continuous-events <property_id> <value>
+    // Example:
+    //     adb shell cmd car_service inject-continuous-events 291504936 10.5 -s 10 -d 5
     //
-    // @param args   the command line arguments to parse for VHAL event details
-    // @param writer IndentingPrintWriter
-    private void injectContinuousEvents(String[] args, IndentingPrintWriter writer) {
-        if (args.length < 3 || args.length > 9) {
-            showInvalidArguments(writer);
-            return;
+    // @param args   the command line arguments to parse for VHAL event details.
+    // @param writer the IndentingPrintWriter to print output and error messages.
+    // @return       0 for success, and non-zero value for failure.
+    private int injectContinuousEvents(String[] args, IndentingPrintWriter writer) {
+        // The shortest acceptable command is: inject-continuous-events <property_id> <value>
+        if (args.length < 3) {
+            return showInvalidArguments(writer);
         }
         String areaId = PARAM_VEHICLE_PROPERTY_GLOBAL_AREA_ID;
-        String sampleRate = PARAM_INJECT_EVENT_DEFAULT_RATE;
-        String durationTime = PARAM_INJECT_EVENT_DEFAULT_DURATION;
-        int propertyId = decodePropertyId(args[1]);
+        String sampleRate = PARAM_INJECT_EVENT_DEFAULT_RATE_HZ;
+        String durationTime = PARAM_INJECT_EVENT_DEFAULT_DURATION_S;
         String data = args[2];
         // scan input
-        for (int i = 3; i < args.length - 1; i++) {
-            switch (args[i]) {
+        for (int i = 3; i < args.length; i += 2) {
+            String flag = args[i];
+            if (!flag.startsWith("-")) {
+                writer.printf("%s is an invalid flag.\n", flag);
+                showHelp(writer);
+                return RESULT_ERROR;
+            }
+            if (i + 1 >= args.length) {
+                writer.println("Missing value for flag: " + flag);
+                showHelp(writer);
+                return RESULT_ERROR;
+            }
+            String value = args[i + 1];
+            switch (flag) {
                 case "-d":
-                    durationTime = args[++i];
+                    durationTime = value;
                     break;
-                case "-z" :
-                    areaId = args[++i];
+                case "-z":
+                    areaId = value;
                     break;
-                case "-s" :
-                    sampleRate = args[++i];
+                case "-s":
+                    sampleRate = value;
                     break;
                 default:
-                    writer.printf("%s is an invalid flag.\n", args[i]);
+                    writer.printf("%s is an invalid flag.\n", flag);
                     showHelp(writer);
-                    return;
+                    return RESULT_ERROR;
             }
         }
         try {
+            int propertyId = decodePropertyId(args[1]);
             float sampleRateFloat = Float.parseFloat(sampleRate);
             if (sampleRateFloat <= 0) {
                 writer.printf("SampleRate: %s is an invalid value. "
                         + "SampleRate must be greater than 0.\n", sampleRate);
                 showHelp(writer);
-                return;
+                return RESULT_ERROR;
             }
             mHal.injectContinuousVhalEvent(
                     propertyId,
@@ -3734,8 +3752,9 @@ class CarShellCommand extends BasicShellCommandHandler {
         } catch (NumberFormatException e) {
             writer.printf("Invalid arguments: %s\n", e);
             showHelp(writer);
+            return RESULT_ERROR;
         }
-
+        return RESULT_OK;
     }
 
     private void setPropertyValue(String[] args, IndentingPrintWriter writer) {
