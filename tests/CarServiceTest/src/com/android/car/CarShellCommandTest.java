@@ -24,6 +24,7 @@ import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
@@ -68,10 +69,12 @@ public class CarShellCommandTest extends MockedCarTestBase {
 
     // Testing Constants
     private static final int VEHICLE_SPEED_PROP_ID = VehiclePropertyIds.PERF_VEHICLE_SPEED;
+    private static final int HVAC_TEMPERATURE_PROP_ID = VehiclePropertyIds.HVAC_TEMPERATURE_SET;
     private static final int DEFAULT_GLOBAL_AREA_ID = 1;
     private static final String DEFAULT_VEHICLE_SPEED_STRING = "10.5";
     private static final float DEFAULT_SAMPLE_RATE_HZ = 10.0f;
     private static final long DEFAULT_DURATION_S = 5;
+    private static final String DEFAULT_DELAY_TIME_STRING = "10";
 
     @Rule
     public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
@@ -453,6 +456,184 @@ public class CarShellCommandTest extends MockedCarTestBase {
                 mIndentingPrintWriter);
 
         assertThat(resultCode).isEqualTo(RESULT_ERROR);
+    }
+
+    @Test
+    public void injectVhalEvent_validArgs_withAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(HVAC_TEMPERATURE_PROP_ID),
+                eq(DEFAULT_GLOBAL_AREA_ID), eq(DEFAULT_VEHICLE_SPEED_STRING), eq(0));
+    }
+
+    @Test
+    public void injectVhalEvent_validArgs_globalArea() {
+        int defaultAreaId = 0;
+
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VEHICLE_SPEED_PROP_ID), eq(defaultAreaId),
+                eq(DEFAULT_VEHICLE_SPEED_STRING), eq(0));
+    }
+
+    @Test
+    public void injectVhalEvent_validArgs_withDelayTime() {
+        int defaultAreaId = 0;
+
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING,
+                        "-t",
+                        DEFAULT_DELAY_TIME_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VEHICLE_SPEED_PROP_ID), eq(defaultAreaId),
+                eq(DEFAULT_VEHICLE_SPEED_STRING), eq(Integer.parseInt(DEFAULT_DELAY_TIME_STRING)));
+    }
+
+    @Test
+    public void injectVhalEvent_validArgs_withNegativeValue() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), "-10.5"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(HVAC_TEMPERATURE_PROP_ID),
+                eq(DEFAULT_GLOBAL_AREA_ID), eq("-10.5"), eq(0));
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_tooFew() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_tooMany() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING, "-t",
+                        String.valueOf(DEFAULT_DURATION_S), "1", "2"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_VHAL_EVENT, "not_a_number",
+                        DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"), anyString());
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_badAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        "not_a_number", DEFAULT_VEHICLE_SPEED_STRING,
+                        "-t", DEFAULT_DELAY_TIME_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"), anyString());
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_missingAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains("is not a global area type property"));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_badFlag_5args() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING,
+                        "-x",
+                        DEFAULT_DELAY_TIME_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid flag: -x. Only '-t' is supported.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_badFlag_6args() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING,
+                        "-x",
+                        DEFAULT_DELAY_TIME_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid flag: -x. Only '-t' is supported.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectVhalEvent_invalidArgs_badDelayTime() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_VHAL_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING,
+                        "-t",
+                        "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains(
+                "Invalid arguments: Failed to decode delay time from: not_a_number"));
+        verifyNoInteractions(mVehicleHal);
     }
 
     @Test
