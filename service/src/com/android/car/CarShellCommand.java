@@ -209,7 +209,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_GET_DO_ACTIVITIES = "get-do-activities";
     private static final String COMMAND_GET_CARPROPERTYCONFIG = "get-carpropertyconfig";
     private static final String COMMAND_GET_PROPERTY_VALUE = "get-property-value";
-    private static final String COMMAND_SET_PROPERTY_VALUE = "set-property-value";
+    @VisibleForTesting
+    static final String COMMAND_SET_PROPERTY_VALUE = "set-property-value";
     private static final String COMMAND_PROJECTION_AP_TETHERING = "projection-tethering";
     private static final String COMMAND_PROJECTION_AP_STABLE_CONFIG =
             "projection-stable-lohs-config";
@@ -712,6 +713,8 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  Get a vehicle property value by property id and areaId");
         pw.println("\t  or list all property values for all areaId");
         pw.printf("\t%s\n", getSetPropertyValueUsage());
+        pw.println("\t  Set a vehicle property value by property id, areaId and value.");
+        pw.println("\t  Note: This command only works for properties that are writable.");
         pw.printf("\t%s\n", getSuspendCommandUsage(COMMAND_SUSPEND));
         pw.println("\t  Suspend the system to RAM.");
         pw.printf("\t  %s forces the device to perform suspend-to-RAM.\n", PARAM_REAL);
@@ -1364,8 +1367,7 @@ class CarShellCommand extends BasicShellCommandHandler {
                 }
                 break;
             case COMMAND_SET_PROPERTY_VALUE:
-                setPropertyValue(args, writer);
-                break;
+                return setPropertyValue(args, writer);
             case COMMAND_PROJECTION_UI_MODE:
                 if (args.length != 2) {
                     return showInvalidArguments(writer);
@@ -3925,29 +3927,68 @@ class CarShellCommand extends BasicShellCommandHandler {
         return RESULT_OK;
     }
 
-    private void setPropertyValue(String[] args, IndentingPrintWriter writer) {
+    /**
+     * Set value for VHAL property.
+     *
+     * <p>Note: This command only works for properties that are writable.
+     *
+     * <p>Different from {@code inject-vhal-event}, this command directly calls the VHAL to set a
+     * property value, similar to how a real application would. In contrast, {@code
+     * inject-vhal-event} bypasses the normal VHAL set/get flow and injects a fake event into the
+     * system, which is mainly used for testing purposes.
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service set-property-value <prop_id> <area_id> <value>}
+     * where {@code <value>} can be comma-separated for vector properties.
+     *
+     * <p>Example with Property String ID:
+     * {@code adb shell cmd car_service set-property-value HVAC_TEMPERATURE_SET 49 21.5}
+     *
+     * <p>Example with Property Hex ID:
+     * {@code adb shell cmd car_service set-property-value 0x15600503 0x31 21.5}
+     *
+     * <p>Example with Property Decimal ID:
+     * {@code adb shell cmd car_service set-property-value 358614275 49 21.5}
+     *
+     * <p>Example with Vector Property:
+     * {@code adb shell cmd car_service set-property-value PER_DISPLAY_BRIGHTNESS 0 100,100}
+     *
+     * @param args   the command line arguments to parse for VHAL property details
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
+     */
+    private int setPropertyValue(String[] args, IndentingPrintWriter writer) {
         if (args.length != 4) {
             writer.println("Invalid command syntax:");
-            writer.printf("Usage: %s\n", getSetPropertyValueUsage());
-            return;
+            writer.println("Usage: " + getSetPropertyValueUsage());
+            return RESULT_ERROR;
         }
-        int propertyId = decodePropertyId(args[1]);
-        int areaId = decodeAreaId(args[2]);
+        int propertyId;
+        int areaId;
         String value = args[3];
+        try {
+            propertyId = decodePropertyId(args[1]);
+            areaId = decodeAreaId(args[2]);
+        } catch (NumberFormatException e) {
+            writer.println("Invalid arguments: " + e.getMessage());
+            return RESULT_ERROR;
+        }
         Slogf.i(TAG, "Setting vehicle property ID= %s, areaId= %s, value= %s",
                 toPropertyIdString(propertyId), toAreaIdString(propertyId, areaId), value);
         if (areaId == 0 && !isPropertyAreaTypeGlobal(propertyId)) {
-            writer.printf("Property area type is inconsistent with given area ID: %s\n",
-                    toAreaIdString(propertyId, areaId));
-            return;
+            writer.println("Property area type is inconsistent with given area ID: "
+                    + toAreaIdString(propertyId, areaId));
+            return RESULT_ERROR;
         }
         try {
             mHal.setPropertyFromCommand(propertyId, areaId, value, writer);
             writer.printf("Property %s area ID %s is set to %s successfully\n",
                     toPropertyIdString(propertyId), toAreaIdString(propertyId, areaId), value);
         } catch (Exception e) {
-            writer.printf("Cannot set a property: %s\n", e);
+            writer.println("Cannot set a property: " + e);
+            return RESULT_ERROR;
         }
+        return RESULT_OK;
     }
 
     private static String getSetPropertyValueUsage() {

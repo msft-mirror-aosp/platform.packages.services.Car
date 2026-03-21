@@ -958,4 +958,106 @@ public class CarShellCommandTest extends MockedCarTestBase {
                         mIndentingPrintWriter));
         assertThat(exception).hasMessageThat().contains("requires non-user build");
     }
+
+    @Test
+    public void setPropertyValue_validArgs() throws Exception {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_SET_PROPERTY_VALUE,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).setPropertyFromCommand(eq(HVAC_TEMPERATURE_PROP_ID),
+                eq(DEFAULT_GLOBAL_AREA_ID),
+                eq(DEFAULT_VEHICLE_SPEED_STRING),
+                eq(mIndentingPrintWriter));
+    }
+
+    @Test
+    public void setPropertyValue_invalidArgs_tooFew() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_SET_PROPERTY_VALUE,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid command syntax:");
+
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void setPropertyValue_invalidArgs_tooMany() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_SET_PROPERTY_VALUE,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING, "extra"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid command syntax:");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void setPropertyValue_inconsistentAreaId() {
+        int areaId = 0;
+
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_SET_PROPERTY_VALUE,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(areaId), DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains(
+                "Property area type is inconsistent with given area ID: "));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void setPropertyValue_halException() throws Exception {
+        doThrow(new IllegalArgumentException("Test exception")).when(mVehicleHal)
+                .setPropertyFromCommand(anyInt(), anyInt(), anyString(), any());
+
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_SET_PROPERTY_VALUE,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains("Cannot set a property: "));
+    }
+
+    @Test
+    public void setPropertyValue_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_SET_PROPERTY_VALUE,
+                        "not_a_number",
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains("Invalid arguments: "));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void setPropertyValue_invalidArgs_badAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_SET_PROPERTY_VALUE,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        "not_a_number", DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains("Invalid arguments: "));
+        verifyNoInteractions(mVehicleHal);
+    }
 }
