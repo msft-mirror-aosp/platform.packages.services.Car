@@ -79,6 +79,8 @@ public class CarShellCommandTest extends MockedCarTestBase {
     private static final float DEFAULT_SAMPLE_RATE_HZ = 10.0f;
     private static final long DEFAULT_DURATION_S = 5;
     private static final String DEFAULT_DELAY_TIME_STRING = "10";
+    private static final int DEFAULT_ALL_PROPERTIES_OR_AREAS = Integer.parseInt(
+            CarShellCommand.PARAM_ALL_PROPERTIES_OR_AREA_IDS);
 
     @Rule
     public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
@@ -1058,6 +1060,93 @@ public class CarShellCommandTest extends MockedCarTestBase {
 
         assertThat(resultCode).isEqualTo(RESULT_ERROR);
         verify(mIndentingPrintWriter).println(contains("Invalid arguments: "));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getPropertyValue_validArgs_noArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyValueByCommand(eq(mIndentingPrintWriter),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS));
+    }
+
+    @Test
+    public void getPropertyValue_validArgs_propertyOnly() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)
+                },
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyValueByCommand(eq(mIndentingPrintWriter),
+                eq(VEHICLE_SPEED_PROP_ID),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS));
+    }
+
+    @Test
+    public void getPropertyValue_validArgs_propertyAndArea() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyValueByCommand(eq(mIndentingPrintWriter),
+                eq(HVAC_TEMPERATURE_PROP_ID),
+                eq(DEFAULT_GLOBAL_AREA_ID));
+    }
+
+    @Test
+    public void getPropertyValue_invalidArgs_tooMany() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), "extra"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getPropertyValue_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE, "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        ArgumentCaptor<String> captor =
+                ArgumentCaptor.forClass(String.class);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                captor.capture());
+        assertThat(captor.getValue()).contains("not_a_number");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getPropertyValue_invalidArgs_badAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                             String.valueOf(VEHICLE_SPEED_PROP_ID),
+                             "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        ArgumentCaptor<String> captor =
+                ArgumentCaptor.forClass(String.class);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                captor.capture());
+        assertThat(captor.getValue()).contains("not_a_number");
         verifyNoInteractions(mVehicleHal);
     }
 }
