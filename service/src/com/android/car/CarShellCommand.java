@@ -200,7 +200,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_DAY_NIGHT_MODE = "day-night-mode";
     @VisibleForTesting
     static final String COMMAND_INJECT_VHAL_EVENT = "inject-vhal-event";
-    private static final String COMMAND_INJECT_ERROR_EVENT = "inject-error-event";
+    @VisibleForTesting
+    static final String COMMAND_INJECT_ERROR_EVENT = "inject-error-event";
     @VisibleForTesting
     static final String COMMAND_INJECT_CONTINUOUS_EVENT = "inject-continuous-events";
     private static final String COMMAND_ENABLE_UXR = "enable-uxr";
@@ -685,7 +686,7 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  If not specified, it will be 0.");
         pw.println(
                 "\tinject-error-event <property name in SCREAMING_SNAKE_CASE or ID in Hex or"
-                    + " Decimal> zone <errorCode>");
+                    + " Decimal> <area ID> <errorCode>");
         pw.println("\t  Inject an error event from VHAL for testing.");
         pw.println(
                 "\tinject-continuous-events <property name in SCREAMING_SNAKE_CASE or ID in Hex or"
@@ -1302,8 +1303,7 @@ class CarShellCommand extends BasicShellCommandHandler {
             case COMMAND_INJECT_CONTINUOUS_EVENT:
                 return injectContinuousEvents(args, writer);
             case COMMAND_INJECT_ERROR_EVENT:
-                injectErrorEvent(args, writer);
-                break;
+                return injectErrorEvent(args, writer);
             case COMMAND_ENABLE_UXR:
                 if (args.length != 2) {
                     return showInvalidArguments(writer);
@@ -2093,6 +2093,16 @@ class CarShellCommand extends BasicShellCommandHandler {
         } catch (NumberFormatException e) {
             throw new NumberFormatException(
                     "Failed to decode property ID from: " + propertyIdString + " - exception: "
+                            + e);
+        }
+    }
+
+    private static int decodeErrorCode(String errorCodeString) {
+        try {
+            return Integer.decode(errorCodeString);
+        } catch (NumberFormatException e) {
+            throw new NumberFormatException(
+                    "Failed to decode error code from: " + errorCodeString + " - exception: "
                             + e);
         }
     }
@@ -3795,28 +3805,50 @@ class CarShellCommand extends BasicShellCommandHandler {
     }
 
     /**
-     * Inject a fake VHAL error error event
+     * Inject a fake VHAL error event.
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service inject-error-event <prop_id> <area_id> <error_code>}
+     * where {@code <error_code>} is any valid value from VHAL
+     * {@link android.hardware.automotive.vehicle.StatusCode} (e.g. 10 is
+     * {@code NOT_AVAILABLE_SAFETY}).
+     *
+     * <p>Example with Property String ID:
+     * {@code adb shell cmd car_service inject-error-event PERF_VEHICLE_SPEED 0 10}
+     *
+     * <p>Example with Property Hex ID:
+     * {@code adb shell cmd car_service inject-error-event 0x11600207 0 10}
+     *
+     * <p>Example with Property Decimal ID:
+     * {@code adb shell cmd car_service inject-error-event 291504647 0 10}
      *
      * @param args   the command line arguments to parse for error event details
-     * @param writer IndentingPrintWriter
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
      */
-    private void injectErrorEvent(String[] args, IndentingPrintWriter writer) {
+    private int injectErrorEvent(String[] args, IndentingPrintWriter writer) {
         if (args.length != 4) {
-            showInvalidArguments(writer);
-            return;
+            return showInvalidArguments(writer);
         }
-        int propertyId = decodePropertyId(args[1]);
-        int areaId = decodeAreaId(args[2]);
-        int errorCode = Integer.decode(args[3]);
-        Slogf.i(TAG,
-                "Injecting VHAL error event: property=" + toPropertyIdString(
-                        propertyId) + ", areaId=" + toAreaIdString(propertyId, areaId)
-                        + ", errorCode=" + errorCode);
-        VehiclePropError vehiclePropError = new VehiclePropError();
-        vehiclePropError.propId = propertyId;
-        vehiclePropError.areaId = areaId;
-        vehiclePropError.errorCode = errorCode;
-        mHal.onPropertySetError(new ArrayList<VehiclePropError>(List.of(vehiclePropError)));
+        try {
+            int propertyId = decodePropertyId(args[1]);
+            int areaId = decodeAreaId(args[2]);
+            int errorCode = decodeErrorCode(args[3]);
+
+            Slogf.i(TAG,
+                    "Injecting VHAL error event: property=" + toPropertyIdString(
+                            propertyId) + ", areaId=" + toAreaIdString(propertyId, areaId)
+                            + ", errorCode=" + errorCode);
+            VehiclePropError vehiclePropError = new VehiclePropError();
+            vehiclePropError.propId = propertyId;
+            vehiclePropError.areaId = areaId;
+            vehiclePropError.errorCode = errorCode;
+            mHal.onPropertySetError(List.of(vehiclePropError));
+            return RESULT_OK;
+        } catch (NumberFormatException e) {
+            writer.println("Invalid arguments: " + e.getMessage());
+            return RESULT_ERROR;
+        }
     }
 
     // Inject continuous VHAL events.

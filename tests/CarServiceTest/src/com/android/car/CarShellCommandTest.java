@@ -36,6 +36,7 @@ import android.annotation.UserIdInt;
 import android.car.VehiclePropertyIds;
 import android.car.builtin.os.BuildHelper;
 import android.content.Context;
+import android.hardware.automotive.vehicle.VehiclePropError;
 import android.os.Process;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.ArrayMap;
@@ -51,10 +52,12 @@ import com.android.car.systeminterface.SystemInterface;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoSession;
 import org.mockito.quality.Strictness;
 
+import java.util.List;
 import java.util.Map;
 
 @RunWith(AndroidJUnit4.class)
@@ -72,6 +75,7 @@ public class CarShellCommandTest extends MockedCarTestBase {
     private static final int HVAC_TEMPERATURE_PROP_ID = VehiclePropertyIds.HVAC_TEMPERATURE_SET;
     private static final int DEFAULT_GLOBAL_AREA_ID = 1;
     private static final String DEFAULT_VEHICLE_SPEED_STRING = "10.5";
+    private static final String DEFAULT_ERROR_CODE = "10";
     private static final float DEFAULT_SAMPLE_RATE_HZ = 10.0f;
     private static final long DEFAULT_DURATION_S = 5;
     private static final String DEFAULT_DELAY_TIME_STRING = "10";
@@ -457,6 +461,92 @@ public class CarShellCommandTest extends MockedCarTestBase {
 
         assertThat(resultCode).isEqualTo(RESULT_ERROR);
     }
+
+    @Test
+    public void injectErrorEvent_validArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_ERROR_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), DEFAULT_ERROR_CODE},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<VehiclePropError>> captor = ArgumentCaptor.forClass(List.class);
+        verify(mVehicleHal).onPropertySetError(captor.capture());
+
+        List<VehiclePropError> errors = captor.getValue();
+        assertThat(errors).hasSize(1);
+        assertThat(errors.get(0).propId).isEqualTo(VEHICLE_SPEED_PROP_ID);
+        assertThat(errors.get(0).areaId).isEqualTo(DEFAULT_GLOBAL_AREA_ID);
+        assertThat(errors.get(0).errorCode).isEqualTo(Integer.decode(DEFAULT_ERROR_CODE));
+    }
+
+    @Test
+    public void injectErrorEvent_invalidArgs_tooFew() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_ERROR_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectErrorEvent_invalidArgs_tooMany() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_ERROR_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), DEFAULT_ERROR_CODE, "extra"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectErrorEvent_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_ERROR_EVENT,
+                        "not_a_number",
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), DEFAULT_ERROR_CODE},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains("Invalid arguments: "));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectErrorEvent_invalidArgs_badAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_ERROR_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        "not_a_number", DEFAULT_ERROR_CODE},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains("Invalid arguments: "));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectErrorEvent_invalidArgs_badErrorCode() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_ERROR_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), "10.7"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println(contains("Invalid arguments: "));
+        verifyNoInteractions(mVehicleHal);
+    }
+
 
     @Test
     public void injectVhalEvent_validArgs_withAreaId() {
