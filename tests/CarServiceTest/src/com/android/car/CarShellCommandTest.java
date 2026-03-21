@@ -1149,4 +1149,56 @@ public class CarShellCommandTest extends MockedCarTestBase {
         assertThat(captor.getValue()).contains("not_a_number");
         verifyNoInteractions(mVehicleHal);
     }
+
+    @Test
+    public void getCarPropertyConfig_validArgs_noArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyConfigs(eq(mIndentingPrintWriter),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS));
+    }
+
+    @Test
+    public void getCarPropertyConfig_validArgs_withPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)
+                },
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyConfigs(eq(mIndentingPrintWriter),
+                eq(VEHICLE_SPEED_PROP_ID));
+    }
+
+    @Test
+    public void getCarPropertyConfig_invalidArgs_tooMany() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        "extra"
+                },
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getCarPropertyConfig_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG, "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid property ID: \"%s\"\n"),
+                eq("not_a_number"));
+        verifyNoInteractions(mVehicleHal);
+    }
 }

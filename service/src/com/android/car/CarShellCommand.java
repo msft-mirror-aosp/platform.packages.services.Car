@@ -207,7 +207,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_ENABLE_UXR = "enable-uxr";
     private static final String COMMAND_GARAGE_MODE = "garage-mode";
     private static final String COMMAND_GET_DO_ACTIVITIES = "get-do-activities";
-    private static final String COMMAND_GET_CARPROPERTYCONFIG = "get-carpropertyconfig";
+    @VisibleForTesting
+    static final String COMMAND_GET_CARPROPERTYCONFIG = "get-carpropertyconfig";
     @VisibleForTesting
     static final String COMMAND_GET_PROPERTY_VALUE = "get-property-value";
     @VisibleForTesting
@@ -710,6 +711,7 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\tget-carpropertyconfig [property name in SCREAMING_SNAKE_CASE or ID in Hex or"
                 + " Decimal]");
         pw.println("\t  Get a specific CarPropertyConfig or list all CarPropertyConfigs");
+        pw.println("\t  Note: Passing -1 for property ID acts as a wildcard (gets all configs).");
         pw.println("\tget-property-value [property name in SCREAMING_SNAKE_CASE or ID in Hex or "
                 + "Decimal] [areaId]");
         pw.println("\t  Get a vehicle property value by property id and areaId");
@@ -1345,8 +1347,7 @@ class CarShellCommand extends BasicShellCommandHandler {
                 }
                 break;
             case COMMAND_GET_CARPROPERTYCONFIG:
-                getCarPropertyConfig(args, writer);
-                break;
+                return getCarPropertyConfig(args, writer);
             case COMMAND_GET_PROPERTY_VALUE:
                 return getPropertyValue(args, writer);
             case COMMAND_GENERATE_TEST_VENDOR_CONFIGS:
@@ -3675,12 +3676,34 @@ class CarShellCommand extends BasicShellCommandHandler {
     /**
      * Get config for VHAL property
      *
-     * @param args   the command line arguments to parse for VHAL property details
-     * @param writer IndentingPrintWriter
+     * <p>Note: Passing -1 for property ID invokes special logic and acts as a wildcard (gets all
+     * configs).
+     *
+     * <p>Usage: {@code adb shell cmd car_service get-carpropertyconfig [<property_id>]}
+     *
+     * <p>Example: {@code adb shell cmd car_service get-carpropertyconfig} (gets all configs) or
+     * {@code adb shell cmd car_service get-carpropertyconfig PERF_VEHICLE_SPEED} or
+     * {@code adb shell cmd car_service get-carpropertyconfig 0x11100000}
+     *
+     * @param args   the command line arguments to parse for VHAL property details.
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
      */
-    private void getCarPropertyConfig(String[] args, IndentingPrintWriter writer) {
+    private int getCarPropertyConfig(String[] args, IndentingPrintWriter writer) {
+        if (args.length > 2) {
+            return showInvalidArguments(writer);
+        }
         String propertyIdString = args.length < 2 ? PARAM_ALL_PROPERTIES_OR_AREA_IDS : args[1];
-        mHal.dumpPropertyConfigs(writer, decodePropertyId(propertyIdString));
+        int propertyId;
+        try {
+            propertyId = decodePropertyId(propertyIdString);
+        } catch (NumberFormatException e) {
+            writer.printf("Invalid property ID: \"%s\"\n", propertyIdString);
+            return RESULT_ERROR;
+        }
+
+        mHal.dumpPropertyConfigs(writer, propertyId);
+        return RESULT_OK;
     }
 
     /**
