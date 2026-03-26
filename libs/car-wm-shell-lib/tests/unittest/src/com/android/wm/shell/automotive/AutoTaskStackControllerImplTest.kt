@@ -31,6 +31,8 @@ import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.platform.test.annotations.EnableFlags
+import android.platform.test.flag.junit.SetFlagsRule
 import android.testing.AndroidTestingRunner
 import android.view.Display.DEFAULT_DISPLAY
 import android.view.SurfaceControl
@@ -46,10 +48,13 @@ import android.window.WindowContainerTransaction
 import android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_REPARENT
 import android.window.WindowContainerTransaction.HierarchyOp.HIERARCHY_OP_TYPE_SET_LAUNCH_ROOT
 import androidx.test.filters.SmallTest
+import com.android.dx.mockito.inline.extended.ExtendedMockito
 import com.android.testing.wm.util.TransitionInfoBuilder
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer
 import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.ShellTaskOrganizer.TaskListener
+import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils
+import com.android.wm.shell.automotive.mumd.host.AutoTransitionHandlerMediator
 import com.android.wm.shell.automotive.utility.TestRunningTaskInfoBuilder
 import com.android.wm.shell.automotive.utility.TestShellExecutor
 import com.android.wm.shell.common.ShellExecutor
@@ -59,8 +64,10 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
@@ -68,18 +75,24 @@ import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mock
+import org.mockito.Mockito.RETURNS_SELF
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when` as whenever
-import org.mockito.MockitoAnnotations
+import org.mockito.MockitoSession
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.clearInvocations
 import org.mockito.kotlin.never
+import org.mockito.quality.Strictness
 
 @SmallTest
 @RunWith(AndroidTestingRunner::class)
 class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
+    @get:Rule val setFlagRules = SetFlagsRule()
+
+    private lateinit var mockSession: MockitoSession
 
     @Mock
     lateinit var taskOrganizer: ShellTaskOrganizer
@@ -97,6 +110,10 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
 
     @Mock
     lateinit var mAutoTaskRepository: AutoTaskRepository
+
+    @Mock
+    lateinit var mAutoTransitionHandlerMediator: AutoTransitionHandlerMediator
+
     @Mock
     lateinit var mAutoWmShellCommandHandler: AutoWmShellCommandHandler
 
@@ -104,7 +121,7 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
 
     private lateinit var controller: AutoTaskStackControllerImpl
     private val displayId = 0
-    private val delegate = TestAutoTaskStackTransitionHandlerDelegate()
+    private lateinit var delegate: TestAutoTaskStackTransitionHandlerDelegate
 
     class TestAutoTaskStackTransitionHandlerDelegate :
         AutoTaskStackTransitionHandlerDelegate {
@@ -204,20 +221,66 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
 
     @Before
     fun setUp() {
-        MockitoAnnotations.initMocks(this)
+        mockSession = ExtendedMockito.mockitoSession()
+            .initMocks(this)
+            .mockStatic(AutoWmShellUtils::class.java)
+            .strictness(Strictness.LENIENT)
+            .startMocking()
+
         controller = AutoTaskStackControllerImpl(
-            taskOrganizer,
-            shellMainThread,
-            transitions,
-            rootTdaOrganizer,
-            context,
-            mAutoTaskRepository,
-            mAutoWmShellCommandHandler
+            taskOrganizer = taskOrganizer,
+            shellMainThread = shellMainThread,
+            transitions = transitions,
+            rootTdaOrganizer = rootTdaOrganizer,
+            context = context,
+            autoTaskRepository = mAutoTaskRepository,
+            autoTransitionHandlerMediator = mAutoTransitionHandlerMediator,
+            unused = mAutoWmShellCommandHandler
         )
         controller.initialize()
         mMainThreadHandler = Handler(Looper.getMainLooper())
 
+        delegate = TestAutoTaskStackTransitionHandlerDelegate()
         controller.autoTransitionHandlerDelegate = delegate
+    }
+
+    @After
+    fun tearDown() {
+        mockSession.finishMocking()
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL)
+    fun initialize_whenDriverMUMDEnabled_addsTransitionHandler() {
+        clearInvocations(mAutoTransitionHandlerMediator)
+
+        ExtendedMockito.doReturn(true).`when` {
+            AutoWmShellUtils.isMUMDScalableUIEnabled()
+        }
+        ExtendedMockito.doReturn(false).`when` {
+            AutoWmShellUtils.isSecondaryMUMDScalableUIEnabled()
+        }
+
+        controller.initialize()
+
+        verify(mAutoTransitionHandlerMediator).addTransitionHandlerForUser(eq(controller), anyInt())
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL)
+    fun initialize_whenSecondaryMUMDEnabled_addsTransitionHandler() {
+        clearInvocations(transitions)
+
+        ExtendedMockito.doReturn(true).`when` {
+            AutoWmShellUtils.isMUMDScalableUIEnabled()
+        }
+        ExtendedMockito.doReturn(true).`when` {
+            AutoWmShellUtils.isSecondaryMUMDScalableUIEnabled()
+        }
+
+        controller.initialize()
+
+        verify(transitions).addHandler(controller)
     }
 
     @Test
@@ -1342,6 +1405,106 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
     }
 
     @Test
+    @EnableFlags(Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL)
+    fun transitionFromCore_withMUMDVisibleMismatchInTransitChange_taskStacksReconciled() {
+        ExtendedMockito.doReturn(true).`when` { AutoWmShellUtils.isMUMDScalableUIEnabled() }
+
+        // Arrange
+        val taskLeash = mock(SurfaceControl::class.java)
+        val (rootTaskInfo3, taskListener3) = setupRootTask(taskId = 103, leash = taskLeash)
+        val rootTask3Child = setupChildTask(
+            taskId = 113,
+            parentTaskId = 103,
+            parentTaskListener = taskListener3
+        )
+
+        // Set isAboveBarrier of parent to false
+        val transaction = AutoTaskStackTransaction().setTaskStackState(
+            rootTaskInfo3.taskId,
+            AutoTaskStackState(Rect(10, 10, 40, 300), false, 900)
+        )
+        delegate.handleRequestReturn = transaction
+        delegate.play = true
+
+        val transition = mock(IBinder::class.java)
+        val requestInfo = mock(TransitionRequestInfo::class.java)
+        controller.handleRequest(transition, requestInfo)
+
+        // Set isVisible of child to true
+        rootTask3Child.isVisible = true
+
+        // Set mode of change to TRANSIT_CHANGE
+        val info = TransitionInfoBuilder(TRANSIT_CHANGE)
+            .addChange(TransitionInfo.Change(rootTask3Child.token, taskLeash).apply {
+                taskInfo = rootTask3Child
+                mode = TRANSIT_CHANGE
+            })
+            .build()
+
+        // Act
+        val result = controller.startAnimation(
+            transition,
+            info,
+            mock(SurfaceControl.Transaction::class.java, RETURNS_SELF),
+            mock(SurfaceControl.Transaction::class.java, RETURNS_SELF),
+            mock(TransitionFinishCallback::class.java)
+        )
+
+        // Assert
+        assertThat(result).isTrue()
+        assertThat(delegate.lastTaskStackStates).contains(
+            TaskStackStateChange(
+                taskId = rootTaskInfo3.taskId,
+                state = AutoTaskStackState(
+                    Rect(10, 10, 40, 300),
+                    true,
+                    900
+                )
+            )
+        )
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL)
+    fun startAnimation_noPendingTransition_MUMDEnabled_reconcilesWithEmptyStates() {
+        ExtendedMockito.doReturn(true).`when` { AutoWmShellUtils.isMUMDScalableUIEnabled() }
+
+        // Arrange
+        val taskLeash = mock(SurfaceControl::class.java)
+        val (rootTaskInfo, _) = setupRootTask(taskId = 100, leash = taskLeash)
+
+        // No set pending transition
+        val transition = Binder()
+
+        val info = TransitionInfoBuilder(TRANSIT_OPEN)
+            .addChange(TransitionInfo.Change(rootTaskInfo.token, taskLeash).apply {
+                taskInfo = rootTaskInfo
+                mode = TRANSIT_OPEN
+            })
+            .build()
+
+        // Act
+        val result = controller.startAnimation(
+            transition,
+            info,
+            mock(SurfaceControl.Transaction::class.java),
+            mock(SurfaceControl.Transaction::class.java),
+            mock(TransitionFinishCallback::class.java)
+        )
+
+        // Assert
+        assertThat(result).isTrue()
+
+        assertThat(delegate.lastTaskStackStates).isNotNull()
+        val changeForTask100 = delegate.lastTaskStackStates!!.find { it.taskId == 100 }
+
+        assertThat(changeForTask100).isNotNull()
+        assertThat(changeForTask100!!.state.isAboveBarrier).isTrue()
+
+        assertThat(controller.taskStackStateMap[100]).isNotNull()
+    }
+
+    @Test
     fun minLayerCheck_AutoTaskStackTransaction() {
         // Arrange
         val taskLeash = mock(SurfaceControl::class.java)
@@ -1610,7 +1773,9 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
 
         val (launchRootTask2, _) = setupRootTask(
             taskId = 300,
-            task = TestRunningTaskInfoBuilder().setTaskId(300).setDisplayId(SECONDARY_DISPLAY_ID).build()
+            task = TestRunningTaskInfoBuilder().setTaskId(
+                300
+            ).setDisplayId(SECONDARY_DISPLAY_ID).build()
         )
         controller.setDefaultRootTaskStackOnDisplay(SECONDARY_DISPLAY_ID, 300)
 
