@@ -19,11 +19,13 @@ package com.android.wm.shell.automotive
 import android.app.ActivityManager.RunningTaskInfo
 import android.app.ActivityTaskManager.INVALID_TASK_ID
 import android.app.WindowConfiguration.ACTIVITY_TYPE_ASSISTANT
+import android.app.WindowConfiguration.ACTIVITY_TYPE_HOME
 import android.app.WindowConfiguration.ACTIVITY_TYPE_RECENTS
 import android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
 import android.app.WindowConfiguration.ACTIVITY_TYPE_UNDEFINED
 import android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN
 import android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED
+import android.content.Intent
 import android.graphics.Rect
 import android.os.Binder
 import android.os.Handler
@@ -1778,5 +1780,44 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         assertWithMessage(
             "WCT should contain a reparent operation for task $task to parent $parent"
         ).that(hasReparent).isTrue()
+    }
+
+    @Test
+    fun handleRequest_homeTaskOpening_setsTaskStackStatesIfNotSet() {
+        // Verifies that when a Home task opens, the controller restores the states
+        // (including isAboveBarrier) of existing task stacks that are not explicitly updated.
+
+        // Arrange
+        val (rootTask1, _) = setupRootTask(taskId = 101)
+
+        val state1 = AutoTaskStackState(Rect(0, 0, 100, 100), true, 1)
+        controller.updateTaskStackStates(mapOf(
+            101 to state1
+        ))
+
+        val homeTask = TestRunningTaskInfoBuilder()
+            .setTaskId(100)
+            .setWindowingMode(WINDOWING_MODE_FULLSCREEN)
+            .setActivityType(ACTIVITY_TYPE_HOME)
+            .build().apply {
+                baseIntent = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+            }
+
+        val request = TransitionRequestInfo(TRANSIT_OPEN, homeTask, null)
+        val transition = Binder()
+
+        delegate.handleRequestReturn = null // Force CarWmShell to take control
+
+        // Act
+        val wct = controller.handleRequest(transition, request)
+
+        // Assert
+        assertThat(wct).isNotNull()
+        val expectedWct = WindowContainerTransaction()
+            .setBounds(rootTask1.token, state1.bounds)
+            .reorder(rootTask1.token, state1.isAboveBarrier)
+
+        assertThat(wct.toString()).isEqualTo(expectedWct.toString())
     }
 }
