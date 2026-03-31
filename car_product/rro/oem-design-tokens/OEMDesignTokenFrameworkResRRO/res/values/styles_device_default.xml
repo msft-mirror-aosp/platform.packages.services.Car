@@ -29,31 +29,109 @@
         <item name="android:lineSpacingMultiplier">
             @*android:dimen/text_line_spacing_multiplier_material
         </item>
-        <item name="android:textSize">@*android:dimen/car_body3_size</item>
+        <item name="android:textSize">26sp</item>
     </style>
     <style name="TextAppearance.DeviceDefault.Inverse" parent="android:TextAppearance.Material.Inverse">
         <item name="android:textColor">?android:attr/textColorPrimaryInverse</item>
-        <item name="android:textSize">@*android:dimen/car_body3_size</item>
+        <item name="android:textSize">26sp</item>
+    </style>
+
+    <style name="TextAppearance.DeviceDefault.Large" parent="android:TextAppearance.DeviceDefault.Large">
+        <item name="android:textSize">34sp</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textColorHint">?android:attr/textColorHint</item>
+        <item name="android:textColorHighlight">?android:attr/textColorHighlight</item>
+        <item name="android:textColorLink">?android:attr/textColorLink</item>
+    </style>
+    <style name="TextAppearance.DeviceDefault.Large.Inverse"
+           parent="TextAppearance.DeviceDefault.Large">
+        <item name="android:textColor">?android:attr/textColorPrimaryInverse</item>
+        <item name="android:textColorHint">?android:attr/textColorHintInverse</item>
+        <item name="android:textColorHighlight">?android:attr/textColorHighlightInverse</item>
+        <item name="android:textColorLink">?android:attr/textColorLinkInverse</item>
+    </style>
+    <style name="TextAppearance.DeviceDefault.Medium" parent="android:TextAppearance.DeviceDefault.Medium">
+        <item name="android:textSize">32sp</item>
+        <item name="android:textColor">?android:attr/textColorSecondary</item>
+        <item name="android:textColorHint">?android:attr/textColorHint</item>
+        <item name="android:textColorHighlight">?android:attr/textColorHighlight</item>
+        <item name="android:textColorLink">?android:attr/textColorLink</item>
+    </style>
+    <style name="TextAppearance.DeviceDefault.Medium.Inverse"
+           parent="TextAppearance.DeviceDefault.Medium">
+        <item name="android:textColor">?android:attr/textColorSecondaryInverse</item>
+        <item name="android:textColorHint">?android:attr/textColorHintInverse</item>
+        <item name="android:textColorHighlight">?android:attr/textColorHighlightInverse</item>
+        <item name="android:textColorLink">?android:attr/textColorLinkInverse</item>
+    </style>
+    <style name="TextAppearance.DeviceDefault.Small" parent="android:TextAppearance.DeviceDefault.Small">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">?android:attr/textColorTertiary</item>
+        <item name="android:textColorHint">?android:attr/textColorHint</item>
+        <item name="android:textColorHighlight">?android:attr/textColorHighlight</item>
+        <item name="android:textColorLink">?android:attr/textColorLink</item>
+    </style>
+    <style name="TextAppearance.DeviceDefault.Small.Inverse"
+           parent="TextAppearance.DeviceDefault.Small">
+        <item name="android:textColor">?android:attr/textColorTertiaryInverse</item>
+        <item name="android:textColorHint">?android:attr/textColorHintInverse</item>
+        <item name="android:textColorHighlight">?android:attr/textColorHighlightInverse</item>
+        <item name="android:textColorLink">?android:attr/textColorLinkInverse</item>
     </style>
 
     <style name="TextAppearance.DeviceDefault.Subhead" parent="android:TextAppearance.Material.Subhead">
-        <item name="android:textSize">@*android:dimen/car_body1_size</item>
+        <item name="android:textSize">32sp</item>
     </style>
 
     <style name="DialogWindowTitle.DeviceDefault" parent="*android:DialogWindowTitle.Material">
         <item name="android:textAppearance">?oemTextAppearanceBodyLarge</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textColor">?android:attr/textColorPrimary</item>
     </style>
 
     <style name="TextAppearance.DeviceDefault.DialogWindowTitle" parent="android:TextAppearance.DeviceDefault.Large">
         <item name="android:textStyle">normal</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>
+        <item name="android:textSize">34sp</item>
     </style>
 
     <style name="TextAppearance.Material.DialogWindowTitle" parent="android:TextAppearance.Material.Title" />
     <style name="TextAppearance.Material.Title" parent="android:TextAppearance.Material">
-        <item name="android:textSize">@*android:dimen/text_size_title_material</item>
+        <item name="android:textSize">20sp</item>
         <item name="android:fontFamily">@*android:string/font_family_title_material</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>
+    </style>
+
+    <style name="TextAppearance.DeviceDefault.Widget.Button" parent="android:TextAppearance.DeviceDefault.Widget.Button">
+        <item name="android:textAllCaps">@*android:bool/config_buttonTextAllCaps</item>
+        <item name="android:textColor">@color/car_button_text_color</item>
+        <item name="android:textSize">32sp</item>
+    </style>
+
+    <style name="TextAppearance.DeviceDefault.Widget.Button.Small"
+           parent="TextAppearance.DeviceDefault.Widget.Button">
+        <item name="android:textColor">@color/car_button_text_color</item>
+        <item name="android:textSize">28sp</item>
+    </style>
+
+    <style name="TextAppearance.DeviceDefault.Widget.Button.Colored"
+           parent="TextAppearance.DeviceDefault.Widget.Button">
+        <item name="android:textColor">@color/car_button_colored_text_color</item>
+    </style>
+
+    <style name="TextAppearance.DeviceDefault.Widget.Button.Borderless"
+           parent="TextAppearance.DeviceDefault.Widget.Button">
+        <item name="android:textColor">?oemColorOnSurface</item>
+    </style>
+
+    <style name="TextAppearance.DeviceDefault.Widget.Button.Borderless.Colored"
+           parent="TextAppearance.DeviceDefault.Widget.Button">
+        <item name="android:textColor">?oemColorPrimary</item>
+    </style>
+
+    <style name="TextAppearance.DeviceDefault.Widget.Button.Toggle"
+           parent="TextAppearance.DeviceDefault.Widget.Button">
+        <item name="android:textColor">@color/car_button_toggle_text_color</item>
     </style>
 
     <style name="Widget.DeviceDefault.TextView" parent="android:Widget.Material.TextView">
@@ -105,12 +183,14 @@
         <item name="android:background">@drawable/btn_borderless_car</item>
         <item name="android:textColor">?oemColorOnSurface</item>
         <item name="android:textAppearance">?oemTextAppearanceLabelLarge</item>
+        <item name="android:textAllCaps">@*android:bool/config_buttonTextAllCaps</item>
     </style>
 
     <style name="Widget.DeviceDefault.Button.Borderless.Colored" parent="android:Widget.Material.Button.Borderless.Colored">
         <item name="android:background">@drawable/btn_borderless_car</item>
         <item name="android:textColor">?oemColorPrimary</item>
         <item name="android:textAppearance">?oemTextAppearanceLabelLarge</item>
+        <item name="android:textAllCaps">@*android:bool/config_buttonTextAllCaps</item>
     </style>
 
     <style name="Widget.DeviceDefault.CompoundButton.CheckBox" parent="android:Widget.Material.CompoundButton.CheckBox">

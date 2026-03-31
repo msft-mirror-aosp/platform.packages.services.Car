@@ -203,4 +203,5 @@
     <dimen name="car_alert_dialog_icon_size">64dp</dimen>
     <dimen name="car_alert_dialog_button_spacing">16dp</dimen>
     <dimen name="car_alert_dialog_button_height">88dp</dimen>
+    <dimen name="toast_corner_radius">48dp</dimen>
 </resources>
