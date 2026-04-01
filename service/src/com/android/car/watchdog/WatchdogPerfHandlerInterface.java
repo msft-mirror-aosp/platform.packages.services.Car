@@ -162,5 +162,5 @@ public interface WatchdogPerfHandlerInterface {
      * Writes user package settings and stats to database. If database is marked as clean,
      * no writing is executed.
      */
-    void writeToDatabase();
+    void writeToDatabase(String reason);
 }

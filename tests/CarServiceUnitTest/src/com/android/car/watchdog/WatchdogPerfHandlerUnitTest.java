@@ -457,7 +457,7 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
                                 /* killableState= */ PackageKillableState.KILLABLE_STATE_NO,
                                 /* killableStateLastModifiedEpochSeconds= */ 123456789));
 
-        mWatchdogPerfHandler.writeToDatabase();
+        mWatchdogPerfHandler.writeToDatabase("testWriteToDatabaseForSaveUserPackageSettings");
 
         verify(mSpiedWatchdogStorage, times(1)).startWrite();
         verify(mSpiedWatchdogStorage, times(1)).saveUserPackageSettings(
@@ -506,7 +506,7 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
                                 /* forgivenWriteBytes= */ constructPerStateBytes(1050, 1100, 1200),
                                 /* forgivenOveruses= */ 0, /* totalTimesKilled= */ 0)));
 
-        mWatchdogPerfHandler.writeToDatabase();
+        mWatchdogPerfHandler.writeToDatabase("testWriteToDatabaseForSaveIoUsageStatsWithForgive");
 
         // An attempt to write to the database is also triggered by checkAndHandleDateChange after
         // changing the date.
@@ -557,7 +557,8 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
                                 /* forgivenWriteBytes= */ constructPerStateBytes(1050, 1100, 1200),
                                 /* forgivenOveruses= */ 0, /* totalTimesKilled= */ 0)));
 
-        mWatchdogPerfHandler.writeToDatabase();
+        mWatchdogPerfHandler.writeToDatabase(
+                "testWriteToDatabaseForSaveIoUsageStatsWithoutForgive");
 
         verify(mSpiedWatchdogStorage, times(1)).startWrite();
         verify(mSpiedWatchdogStorage, times(1)).saveIoUsageStats(
@@ -4115,7 +4116,7 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
     private void restartService(int totalRestarts, int wantedDbWrites, boolean isWriteIoStats)
             throws Exception {
         mWatchdogPerfHandler.writeMetadataFile();
-        mWatchdogPerfHandler.writeToDatabase();
+        mWatchdogPerfHandler.writeToDatabase("restartService");
         mWatchdogPerfHandler.release();
         mSpiedWatchdogStorage.release();
         verify(mSpiedWatchdogStorage, times(totalRestarts)).startWrite();
