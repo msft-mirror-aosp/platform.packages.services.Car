@@ -496,6 +496,16 @@
             <intent-filter tools:node="removeAll"/>
         </activity>
 
+        <activity-alias
+            android:name="com.android.settings.HomeTimeZoneSettings"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="android.timezone.flags.enable_home_time_zone_api"
+            tools:node="merge"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll"/>
+        </activity-alias>
+
         <activity
             android:name="com.android.settings.Settings$LocalePickerActivity"
             android:enabled="false"
