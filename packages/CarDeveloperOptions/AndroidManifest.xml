@@ -4038,8 +4038,7 @@
           android:enabled="false"
           android:exported="false"
           tools:node="merge"
-          android:featureFlag="com.android.settings.flags.device_state"
-          tools:replace="android:exported,android:enabled,android:featureFlag">
+          tools:replace="android:exported,android:enabled">
           <intent-filter tools:node="removeAll" />
         </service>
 
