@@ -19,12 +19,15 @@ import static android.car.feature.Flags.FLAG_DISPLAY_COMPATIBILITY_V2;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import android.annotation.UserIdInt;
+import android.car.VehiclePropertyIds;
 import android.content.Context;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
@@ -54,6 +57,13 @@ public class CarShellCommandTest extends MockedCarTestBase {
     private static final String COMMAND_SET_DENSITY_SCALE_FACTOR = "set-density-scale-factor";
     private static final String PARAM_USER = "--user";
     private static final String PARAM_DISPLAY = "--display";
+
+    // Testing Constants
+    private static final int VEHICLE_SPEED_PROP_ID = VehiclePropertyIds.PERF_VEHICLE_SPEED;
+    private static final int DEFAULT_GLOBAL_AREA_ID = 1;
+    private static final String DEFAULT_VEHICLE_SPEED_STRING = "10.5";
+    private static final float DEFAULT_SAMPLE_RATE_HZ = 10.0f;
+    private static final long DEFAULT_DURATION_S = 5;
 
     @Rule
     public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
@@ -439,5 +449,170 @@ public class CarShellCommandTest extends MockedCarTestBase {
                 mIndentingPrintWriter);
 
         assertThat(resultCode).isEqualTo(RESULT_ERROR);
+    }
+
+    @Test
+    public void injectContinuousEvents_validArgs_allFlags() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING,
+                        "-z", String.valueOf(DEFAULT_GLOBAL_AREA_ID),
+                        "-s", String.valueOf(DEFAULT_SAMPLE_RATE_HZ),
+                        "-d", String.valueOf(DEFAULT_DURATION_S)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectContinuousVhalEvent(eq(VEHICLE_SPEED_PROP_ID),
+                eq(DEFAULT_GLOBAL_AREA_ID), eq(DEFAULT_VEHICLE_SPEED_STRING),
+                eq(DEFAULT_SAMPLE_RATE_HZ), eq(DEFAULT_DURATION_S));
+    }
+
+    @Test
+    public void injectContinuousEvents_validArgs_noFlags() {
+        int defaultAreaId = Integer.parseInt(
+                CarShellCommand.PARAM_VEHICLE_PROPERTY_GLOBAL_AREA_ID);
+        float defaultSampleRate = Float.parseFloat(
+                CarShellCommand.PARAM_INJECT_EVENT_DEFAULT_RATE_HZ);
+        long defaultDurationTime = Long.parseLong(
+                CarShellCommand.PARAM_INJECT_EVENT_DEFAULT_DURATION_S);
+
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        DEFAULT_VEHICLE_SPEED_STRING},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectContinuousVhalEvent(eq(VEHICLE_SPEED_PROP_ID), eq(defaultAreaId),
+                eq(DEFAULT_VEHICLE_SPEED_STRING), eq(defaultSampleRate), eq(defaultDurationTime));
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_tooFew() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        "not_a_number", DEFAULT_VEHICLE_SPEED_STRING,
+                        "-z", String.valueOf(DEFAULT_GLOBAL_AREA_ID),
+                        "-s", String.valueOf(DEFAULT_SAMPLE_RATE_HZ),
+                        "-d", String.valueOf(DEFAULT_DURATION_S)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                any());
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_badAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID), DEFAULT_VEHICLE_SPEED_STRING,
+                        "-z", "not_a_number",
+                        "-s", String.valueOf(DEFAULT_SAMPLE_RATE_HZ),
+                        "-d", String.valueOf(DEFAULT_DURATION_S)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                any());
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_badSampleRate() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID), DEFAULT_VEHICLE_SPEED_STRING,
+                        "-s", "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                any());
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_nonPositiveSampleRate() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID), DEFAULT_VEHICLE_SPEED_STRING,
+                        "-s", "0"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("SampleRate: %s is an invalid value. "
+                + "SampleRate must be greater than 0.\n"), eq("0"));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_badDuration() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID), DEFAULT_VEHICLE_SPEED_STRING,
+                        "-d", "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                any());
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_danglingFlag() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID), DEFAULT_VEHICLE_SPEED_STRING,
+                        "-s"}, // Dangling flag
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Missing value for flag: -s");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_invalidFlag() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID), DEFAULT_VEHICLE_SPEED_STRING,
+                        "-x", "123"}, // Invalid flag
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("%s is an invalid flag.\n"), eq("-x"));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void injectContinuousEvents_invalidArgs_nonFlagArgument() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_INJECT_CONTINUOUS_EVENT,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID), DEFAULT_VEHICLE_SPEED_STRING,
+                        "-z", "1",
+                        "extra_arg"}, // Extra unpaired argument
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("%s is an invalid flag.\n"), eq("extra_arg"));
+        verifyNoInteractions(mVehicleHal);
     }
 }
