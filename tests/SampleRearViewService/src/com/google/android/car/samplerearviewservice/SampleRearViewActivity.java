@@ -23,6 +23,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.PixelFormat;
+import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
@@ -38,8 +39,8 @@ import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.LayoutInflater;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -52,7 +53,7 @@ public class SampleRearViewActivity extends Activity {
     public static final String ACTION_STOP_REARVIEW = "STOP_REARVIEW";
     private static final String TAG = "SampleRearViewActivity";
     private CameraManager mCameraManager;
-    private SurfaceView mSurfaceView;
+    private TextureView mTextureView;
     private HandlerThread mHandlerThread;
     private Handler mHandler;
     private CameraDevice mCameraDevice;
@@ -63,6 +64,7 @@ public class SampleRearViewActivity extends Activity {
     private CameraStateListener mCameraStateListener;
     private BroadcastReceiver mBroadcastReceiver;
     private View mRootView;
+    private Surface mPreviewSurface;
 
     /** Flag to prevent multiple concurrent camera open requests. */
     private boolean mOpeningCamera = false;
@@ -159,10 +161,12 @@ public class SampleRearViewActivity extends Activity {
 
         if ((mCameraId == null)
                 || !mSurfaceAvailable.get()
+                || (mTextureView == null)
                 || (mCameraDevice != null)
                 || mOpeningCamera) {
             Log.d(TAG, "Conditions not met: mCameraId=" + mCameraId
                     + ", mSurfaceAvailable=" + mSurfaceAvailable.get()
+                    + ", mTextureView=" + mTextureView
                     + ", mCameraDevice=" + mCameraDevice
                     + ", mOpeningCamera=" + mOpeningCamera);
             return;
@@ -182,10 +186,10 @@ public class SampleRearViewActivity extends Activity {
             return;
         }
 
-        if (!mSurfaceAvailable.get()
-                || mSurfaceView == null
-                || !mSurfaceView.getHolder().getSurface().isValid()) {
-            Log.w(TAG, "Postponing capture session: surface is not ready.");
+        SurfaceTexture surfaceTexture =
+                mTextureView == null ? null : mTextureView.getSurfaceTexture();
+        if (!mSurfaceAvailable.get() || surfaceTexture == null) {
+            Log.w(TAG, "Postponing capture session: texture is not ready.");
             return;
         }
 
@@ -193,9 +197,15 @@ public class SampleRearViewActivity extends Activity {
             Log.d(TAG, "Creating capture session");
             mCaptureRequestBuilder =
                     mCameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            mCaptureRequestBuilder.addTarget(mSurfaceView.getHolder().getSurface());
+
+            if (mPreviewSurface != null) {
+                mPreviewSurface.release();
+            }
+            mPreviewSurface = new Surface(surfaceTexture);
+
+            mCaptureRequestBuilder.addTarget(mPreviewSurface);
             List<OutputConfiguration> outputs = new ArrayList<>();
-            outputs.add(new OutputConfiguration(mSurfaceView.getHolder().getSurface()));
+            outputs.add(new OutputConfiguration(mPreviewSurface));
             SessionConfiguration sessionConfig =
                     new SessionConfiguration(
                             SessionConfiguration.SESSION_REGULAR,
@@ -211,6 +221,44 @@ public class SampleRearViewActivity extends Activity {
             resetSurface();
         }
     }
+
+    /**
+     * A {@link TextureView.SurfaceTextureListener} that handles the lifecycle events of the {@link
+     * TextureView}.
+     *
+     * <p>This listener is responsible for opening the camera when the texture is created and
+     * handling its destruction.
+     */
+    private final TextureView.SurfaceTextureListener mSurfaceTextureListener =
+            new TextureView.SurfaceTextureListener() {
+                @Override
+                public void onSurfaceTextureAvailable(
+                        SurfaceTexture surface, int width, int height) {
+                    Log.d(TAG, "Surface texture available");
+                    mSurfaceAvailable.set(true);
+                    if (mCameraId == null) {
+                        discoverRearCameraId();
+                    }
+                    checkConditionsAndOpen();
+                }
+
+                @Override
+                public void onSurfaceTextureSizeChanged(
+                        SurfaceTexture surface, int width, int height) {
+                    Log.i(TAG, "Surface texture size changed to: " + width + "x" + height);
+                }
+
+                @Override
+                public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                    Log.d(TAG, "Surface texture destroyed");
+                    mSurfaceAvailable.set(false);
+                    closeCamera();
+                    return true;
+                }
+
+                @Override
+                public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
+            };
 
     private DisplayManager mDisplayManager;
     private final AtomicBoolean mPreviewRunning = new AtomicBoolean(false);
@@ -238,7 +286,7 @@ public class SampleRearViewActivity extends Activity {
     /**
      * Starts the camera preview.
      *
-     * <p>If starting the preview fails, it initiates a full camera and surface reset to recover.
+     * <p>If starting the preview fails, it initiates a full camera and texture reset to recover.
      */
     private void startPreview() {
         if (mCaptureSession == null || mCaptureRequestBuilder == null) {
@@ -301,31 +349,35 @@ public class SampleRearViewActivity extends Activity {
             mCameraDevice.close();
             mCameraDevice = null;
         }
+        if (mPreviewSurface != null) {
+            mPreviewSurface.release();
+            mPreviewSurface = null;
+        }
     }
 
     /**
-     * Resets the {@link SurfaceView} by removing and re-adding it to its parent.
+     * Resets the {@link TextureView} by removing and re-adding it to its parent.
      *
      * <p>This is a workaround to force the creation of a fresh {@link android.view.Surface}. When
      * the camera service crashes or a camera device is disconnected, stale streams may remain
      * attached to the existing surface, causing subsequent capture session configurations to fail
-     * with a "Surface already has a stream created for it" error. By resetting the SurfaceView, we
+     * with a "Surface already has a stream created for it" error. By resetting the TextureView, we
      * ensure a clean state for the next camera open attempt.
      */
     private void resetSurface() {
-        Log.d(TAG, "Resetting surface");
+        Log.d(TAG, "Resetting texture");
         runOnUiThread(
                 () -> {
-                    if (mSurfaceView == null || mRootView == null) {
+                    if (mTextureView == null || mRootView == null) {
                         return;
                     }
                     android.view.ViewGroup parent =
-                            (android.view.ViewGroup) mSurfaceView.getParent();
+                            (android.view.ViewGroup) mTextureView.getParent();
                     if (parent != null) {
-                        int index = parent.indexOfChild(mSurfaceView);
-                        android.view.ViewGroup.LayoutParams params = mSurfaceView.getLayoutParams();
-                        parent.removeView(mSurfaceView);
-                        parent.addView(mSurfaceView, index, params);
+                        int index = parent.indexOfChild(mTextureView);
+                        android.view.ViewGroup.LayoutParams params = mTextureView.getLayoutParams();
+                        parent.removeView(mTextureView);
+                        parent.addView(mTextureView, index, params);
                     }
                 });
     }
@@ -343,7 +395,7 @@ public class SampleRearViewActivity extends Activity {
         // This flag is required to display the camera feed on top of the lockscreen.
         setShowWhenLocked(true);
 
-        // Inflate the layout that contains the SurfaceView for the camera preview.
+        // Inflate the layout that contains the TextureView for the camera preview.
         LayoutInflater inflater = getSystemService(LayoutInflater.class);
         mRootView = inflater.inflate(R.layout.rear_view_activity, null);
 
@@ -369,7 +421,12 @@ public class SampleRearViewActivity extends Activity {
         WindowManager wm = getSystemService(WindowManager.class);
         wm.addView(mRootView, params);
 
-        mSurfaceView = mRootView.findViewById(R.id.rear_view_camera_preview);
+        mTextureView = mRootView.findViewById(R.id.rear_view_camera_preview);
+        int rotationAngle =
+                getResources().getInteger(R.integer.config_rearviewCameraInPlaneRotationAngle);
+        if (rotationAngle != 0) {
+            mTextureView.setRotation(rotationAngle);
+        }
         mHandlerThread = new HandlerThread("CameraPreviewThread");
         mHandlerThread.start();
         mHandler = new Handler(mHandlerThread.getLooper());
@@ -377,8 +434,7 @@ public class SampleRearViewActivity extends Activity {
         mCameraSessionListener = new CameraSessionListener();
         mCameraManager = getSystemService(CameraManager.class);
         mCameraManager.registerAvailabilityCallback(mAvailabilityCallback, mHandler);
-        SurfacePreviewListener surfacePreviewListener = new SurfacePreviewListener();
-        mSurfaceView.getHolder().addCallback(surfacePreviewListener);
+        mTextureView.setSurfaceTextureListener(mSurfaceTextureListener);
         mDisplayManager = getSystemService(DisplayManager.class);
         mDisplayManager.registerDisplayListener(mDisplayListener, mHandler);
 
@@ -457,38 +513,6 @@ public class SampleRearViewActivity extends Activity {
         }
     }
 
-    /**
-     * A {@link SurfaceHolder.Callback} that handles the lifecycle events of the {@link
-     * SurfaceView}.
-     *
-     * <p>This listener is responsible for opening the camera when the surface is created and
-     * handling its destruction.
-     */
-    public class SurfacePreviewListener implements SurfaceHolder.Callback {
-
-        @Override
-        public void surfaceCreated(SurfaceHolder holder) {
-            Log.i(TAG, "Surface created");
-            mSurfaceAvailable.set(true);
-            if (mCameraId == null) {
-                discoverRearCameraId();
-            }
-            checkConditionsAndOpen();
-        }
-
-        @Override
-        public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-            Log.i(TAG, "Surface Changed to: " + width + "x" + height);
-        }
-
-        @Override
-        public void surfaceDestroyed(SurfaceHolder holder) {
-            Log.i(TAG, "Surface destroyed");
-            mSurfaceAvailable.set(false);
-            closeCamera();
-        }
-    }
-
     public static class HandlerExecutor implements Executor {
         private final Handler mHandler;
 
@@ -546,7 +570,7 @@ public class SampleRearViewActivity extends Activity {
      * A {@link CameraCaptureSession.StateCallback} that handles the state changes of the camera
      * capture session.
      *
-     * <p>This listener starts the preview once configured, or triggers a surface reset if
+     * <p>This listener starts the preview once configured, or triggers a texture reset if
      * configuration fails to clear stale streams.
      */
     class CameraSessionListener extends CameraCaptureSession.StateCallback {
@@ -559,7 +583,9 @@ public class SampleRearViewActivity extends Activity {
 
         @Override
         public void onConfigureFailed(CameraCaptureSession session) {
-            Log.e(TAG, "Camera capture session configuration failed, resetting surface.");
+            Log.e(TAG, "Camera capture session configuration failed. "
+                    + "Closing camera and resetting texture.");
+            closeCamera();
             resetSurface();
         }
 
