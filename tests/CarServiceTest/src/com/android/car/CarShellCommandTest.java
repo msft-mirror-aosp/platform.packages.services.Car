@@ -36,6 +36,7 @@ import android.annotation.UserIdInt;
 import android.car.VehiclePropertyIds;
 import android.car.builtin.os.BuildHelper;
 import android.content.Context;
+import android.hardware.automotive.vehicle.VehicleGear;
 import android.hardware.automotive.vehicle.VehiclePropError;
 import android.os.Process;
 import android.platform.test.flag.junit.SetFlagsRule;
@@ -1200,5 +1201,101 @@ public class CarShellCommandTest extends MockedCarTestBase {
         verify(mIndentingPrintWriter).printf(eq("Invalid property ID: \"%s\"\n"),
                 eq("not_a_number"));
         verifyNoInteractions(mVehicleHal);
+    }
+    @Test
+    public void emulateDrivingState_tooFewArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid usage, must pass driving state");
+        verify(mIndentingPrintWriter).println(
+                "Usage: emulate-driving-state <drive|park|reverse|neutral>");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void emulateDrivingState_tooManyArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "drive", "extra"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid usage, must pass driving state");
+        verify(mIndentingPrintWriter).println(
+                "Usage: emulate-driving-state <drive|park|reverse|neutral>");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void emulateDrivingState_invalidMode() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "invalid_mode"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(
+                eq("invalid driving mode %s; must be %s, %s, %s or %s\n"),
+                eq("invalid_mode"), eq("drive"), eq("park"), eq("reverse"), eq("neutral"));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void emulateDrivingState_drive() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "drive"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("80"), eq(2000));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_8)), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PARKING_BRAKE_ON),
+                eq(0), eq("false"), eq(0));
+    }
+
+    @Test
+    public void emulateDrivingState_park() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "park"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("0"), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_PARK)), eq(0));
+    }
+
+    @Test
+    public void emulateDrivingState_reverse() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "reverse"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("5"), eq(2000));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_REVERSE)), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PARKING_BRAKE_ON),
+                eq(0), eq("false"), eq(0));
+    }
+
+    @Test
+    public void emulateDrivingState_neutral() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "neutral"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("0"), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_NEUTRAL)), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PARKING_BRAKE_ON),
+                eq(0), eq("true"), eq(0));
     }
 }

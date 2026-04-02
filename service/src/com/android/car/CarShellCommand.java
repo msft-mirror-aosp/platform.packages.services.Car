@@ -1543,8 +1543,7 @@ class CarShellCommand extends BasicShellCommandHandler {
                 setStartBackgroundUsersOnGarageMode(args, writer);
                 break;
             case COMMAND_EMULATE_DRIVING_STATE:
-                emulateDrivingState(args, writer);
-                break;
+                return emulateDrivingState(args, writer);
             case COMMAND_GET_DRIVING_STATE:
                 getDrivingState(writer);
                 break;
@@ -3447,10 +3446,25 @@ class CarShellCommand extends BasicShellCommandHandler {
         }
     }
 
-    private void emulateDrivingState(String[] args, IndentingPrintWriter writer) {
+    /**
+     * Emulate driving state by injecting VHAL events.
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service emulate-driving-state <drive|park|reverse|neutral>}
+     *
+     * <p>Example:
+     * {@code adb shell cmd car_service emulate-driving-state drive} or
+     * {@code adb shell cmd car_service emulate-driving-state park}
+     *
+     * @param args   the command line arguments to parse for driving state.
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
+     */
+    private int emulateDrivingState(String[] args, IndentingPrintWriter writer) {
         if (args.length != 2) {
-            writer.println("invalid usage, must pass driving state");
-            return;
+            writer.println("Invalid usage, must pass driving state");
+            writer.println("Usage: " + getEmulateDrivingStateUsage());
+            return RESULT_ERROR;
         }
         String mode = args[1];
         switch (mode) {
@@ -3467,9 +3481,16 @@ class CarShellCommand extends BasicShellCommandHandler {
                 emulateNeutral();
                 break;
             default:
-                writer.printf("invalid driving mode %s; must be %s or %s\n", mode,
-                        DRIVING_STATE_DRIVE, DRIVING_STATE_PARK);
+                writer.printf("invalid driving mode %s; must be %s, %s, %s or %s\n", mode,
+                        DRIVING_STATE_DRIVE, DRIVING_STATE_PARK, DRIVING_STATE_REVERSE,
+                        DRIVING_STATE_NEUTRAL);
+                return RESULT_ERROR;
         }
+        return RESULT_OK;
+    }
+
+    private static String getEmulateDrivingStateUsage() {
+        return COMMAND_EMULATE_DRIVING_STATE + " <drive|park|reverse|neutral>";
     }
 
     private void getDrivingState(IndentingPrintWriter writer) {
