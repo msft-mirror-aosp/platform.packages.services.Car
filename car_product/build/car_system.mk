@@ -195,6 +195,9 @@ else
 PRODUCT_PACKAGES += carwatchdogd
 endif
 
+# Enable traced_relay
+PRODUCT_PACKAGES += traced_relay
+
 # Enable car power policy
 PRODUCT_PACKAGES += carpowerpolicyd
 
