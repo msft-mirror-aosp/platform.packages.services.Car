@@ -815,7 +815,6 @@ void PolicyManager::readPowerPolicyFromXml(const XMLDocument& xmlDoc) {
     initRegularPowerPolicy(/*override=*/false);
     mPolicyGroups = policyGroups->groups;
     mDefaultPolicyGroup = policyGroups->defaultGroup;
-    // TODO(b/273315694) check if custom components in policies are defined
     reconstructNoUserInteractionPolicy(*systemPolicyOverrides);
 }
 
