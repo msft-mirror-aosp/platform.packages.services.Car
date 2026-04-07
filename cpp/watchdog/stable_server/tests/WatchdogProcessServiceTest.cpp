@@ -269,7 +269,7 @@ protected:
         mMockVehicle = SharedRefBase::make<NiceMock<MockVehicle>>();
         mMockVhalClient = std::make_shared<NiceMock<MockVhalClient>>(mMockVehicle);
         mMockHidlServiceManager = sp<MockHidlServiceManager>::make();
-        mMockDeathRegistrationWrapper = sp<MockAIBinderDeathRegistrationWrapper>::make();
+        mMockDeathRegistrationWrapper = std::make_shared<MockAIBinderDeathRegistrationWrapper>();
         mSupportedVehicleProperties = {VehicleProperty::VHAL_HEARTBEAT};
         mNotSupportedVehicleProperties = {VehicleProperty::WATCHDOG_ALIVE,
                                           VehicleProperty::WATCHDOG_TERMINATED_PROCESS};
@@ -291,7 +291,7 @@ protected:
 
     void TearDown() override {
         terminateService();
-        mMockDeathRegistrationWrapper.clear();
+        mMockDeathRegistrationWrapper.reset();
         mMockHidlServiceManager.clear();
         mMockVhalClient.reset();
         mMockVehicle.reset();
@@ -439,7 +439,7 @@ protected:
     std::shared_ptr<NiceMock<MockVhalClient>> mMockVhalClient;
     std::shared_ptr<NiceMock<MockVehicle>> mMockVehicle;
     sp<MockHidlServiceManager> mMockHidlServiceManager;
-    sp<MockAIBinderDeathRegistrationWrapper> mMockDeathRegistrationWrapper;
+    std::shared_ptr<MockAIBinderDeathRegistrationWrapper> mMockDeathRegistrationWrapper;
     std::vector<VehicleProperty> mSupportedVehicleProperties;
     std::vector<VehicleProperty> mNotSupportedVehicleProperties;
     std::shared_ptr<MockPackageInfoResolver> mMockPackageInfoResolver;

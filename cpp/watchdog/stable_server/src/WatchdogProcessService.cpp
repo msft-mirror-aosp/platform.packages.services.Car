@@ -263,7 +263,7 @@ WatchdogProcessService::WatchdogProcessService(
       WatchdogProcessService((std::shared_ptr<IVhalClient> (*)())IVhalClient::tryCreate,
                              kDefaultTryGetHidlServiceManager, getPidStatForPid, getUidForPid,
                              kDefaultVhalPidCachingRetryDelayNs, handlerLooper,
-                             sp<AIBinderDeathRegistrationWrapper>::make(),
+                             std::make_shared<AIBinderDeathRegistrationWrapper>(),
                              std::chrono::seconds(
                                      std::max(GetIntProperty(kPropertyVhalCheckInterval,
                                                              kDefaultVhalCheckIntervalSec),
@@ -276,7 +276,7 @@ WatchdogProcessService::WatchdogProcessService(
         const std::function<PidStat(pid_t)>& getPidStatForPidFunc,
         const std::function<uid_t(pid_t)>& getUidForPidFunc,
         const std::chrono::nanoseconds& vhalPidCachingRetryDelayNs, const sp<Looper>& handlerLooper,
-        const sp<AIBinderDeathRegistrationWrapperInterface>& deathRegistrationWrapper,
+        const std::shared_ptr<AIBinderDeathRegistrationWrapperInterface>& deathRegistrationWrapper,
         const std::chrono::milliseconds& vhalHealthCheckIntervalMillis,
         const std::chrono::milliseconds& vhalHealthCheckDelayMillis,
         const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver) :

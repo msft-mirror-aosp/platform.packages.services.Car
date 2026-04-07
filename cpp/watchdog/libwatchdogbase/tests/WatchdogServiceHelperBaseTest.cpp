@@ -65,7 +65,8 @@ public:
           mWatchdogServiceHelperBase(helper) {}
     ~WatchdogServiceHelperBasePeer() { mWatchdogServiceHelperBase.clear(); }
 
-    void init(const sp<AIBinderDeathRegistrationWrapperInterface>& deathRegistrationWrapper) {
+    void init(const std::shared_ptr<AIBinderDeathRegistrationWrapperInterface>&
+                      deathRegistrationWrapper) {
         mWatchdogServiceHelperBase->mDeathRegistrationWrapper = deathRegistrationWrapper;
     }
 
@@ -80,7 +81,7 @@ private:
 class WatchdogServiceHelperBaseTest : public ::testing::Test {
 protected:
     virtual void SetUp() {
-        mMockDeathRegistrationWrapper = sp<MockAIBinderDeathRegistrationWrapper>::make();
+        mMockDeathRegistrationWrapper = std::make_shared<MockAIBinderDeathRegistrationWrapper>();
         mWatchdogServiceHelperBase = sp<WatchdogServiceHelperBase>::make();
         mWatchdogServiceHelperBasePeer =
                 sp<internal::WatchdogServiceHelperBasePeer>::make(mWatchdogServiceHelperBase);
@@ -98,7 +99,7 @@ protected:
         mWatchdogServiceHelperBasePeer.clear();
         mWatchdogServiceHelperBase.clear();
 
-        mMockDeathRegistrationWrapper.clear();
+        mMockDeathRegistrationWrapper.reset();
         mMockCarWatchdogServiceForSystem.reset();
         mWatchdogServiceHelperBasePeer.clear();
     }
@@ -137,7 +138,7 @@ protected:
     }
 
     sp<WatchdogServiceHelperBase> mWatchdogServiceHelperBase;
-    sp<MockAIBinderDeathRegistrationWrapper> mMockDeathRegistrationWrapper;
+    std::shared_ptr<MockAIBinderDeathRegistrationWrapper> mMockDeathRegistrationWrapper;
     std::shared_ptr<MockCarWatchdogServiceForSystem> mMockCarWatchdogServiceForSystem;
     sp<internal::WatchdogServiceHelperBasePeer> mWatchdogServiceHelperBasePeer;
 };

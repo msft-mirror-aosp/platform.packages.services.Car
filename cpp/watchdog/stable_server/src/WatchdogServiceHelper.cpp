@@ -63,7 +63,7 @@ WatchdogServiceHelper::WatchdogServiceHelper() :
       mWatchdogProcessService(nullptr),
       mWatchdogServiceDeathRecipient(
               ScopedAIBinder_DeathRecipient(AIBinder_DeathRecipient_new(onBinderDied))),
-      mDeathRegistrationWrapper(sp<AIBinderDeathRegistrationWrapper>::make()),
+      mDeathRegistrationWrapper(std::make_shared<AIBinderDeathRegistrationWrapper>()),
       mService(nullptr) {}
 
 Result<void> WatchdogServiceHelper::init(

@@ -122,7 +122,8 @@ public:
             const std::function<uid_t(pid_t)>& getUidForPidFunc,
             const std::chrono::nanoseconds& vhalPidCachingRetryDelayNs,
             const sp<Looper>& handlerLooper,
-            const sp<AIBinderDeathRegistrationWrapperInterface>& deathRegistrationWrapper,
+            const std::shared_ptr<AIBinderDeathRegistrationWrapperInterface>&
+                    deathRegistrationWrapper,
             const std::chrono::milliseconds& vhalHealthCheckIntervalMillis,
             const std::chrono::milliseconds& vhalHealthCheckDelayMillis,
             const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver);
@@ -337,7 +338,7 @@ private:
     std::optional<std::chrono::nanoseconds> mOverriddenClientHealthCheckWindowNs;
     std::shared_ptr<android::frameworks::automotive::vhal::IVhalClient::OnBinderDiedCallbackFunc>
             mVhalBinderDiedCallback;
-    android::sp<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
+    std::shared_ptr<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
     std::shared_ptr<PackageInfoResolverInterface> mPackageInfoResolver;
 
     android::Mutex mMutex;

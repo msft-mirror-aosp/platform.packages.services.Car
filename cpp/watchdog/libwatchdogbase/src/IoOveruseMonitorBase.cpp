@@ -182,7 +182,7 @@ IoOveruseMonitorBase::IoOveruseMonitorBase(
       mPackageInfoResolver(packageInfoResolver),
       mMinSyncWrittenBytes(kMinSyncWrittenBytes),
       mWatchdogServiceHelperBase(watchdogServiceHelperBase),
-      mDeathRegistrationWrapper(sp<AIBinderDeathRegistrationWrapper>::make()),
+      mDeathRegistrationWrapper(std::make_shared<AIBinderDeathRegistrationWrapper>()),
       mDidReadTodayPrevBootStats(false),
       mSystemWideWrittenBytes({}),
       mPeriodicMonitorBufferSize(0),
@@ -214,7 +214,7 @@ Result<void> IoOveruseMonitorBase::init() {
     }
     mIoOveruseWarnPercentage = static_cast<double>(
             sysprop::ioOveruseWarnPercentage().value_or(kDefaultIoOveruseWarnPercentage));
-    mIoOveruseConfigs = sp<IoOveruseConfigs>::make();
+    mIoOveruseConfigs = std::make_shared<IoOveruseConfigs>();
     mPackageInfoResolver->setPackageConfigurations(mIoOveruseConfigs->vendorPackagePrefixes(),
                                                    mIoOveruseConfigs->packagesToAppCategories());
     if (DEBUG) {
@@ -231,7 +231,7 @@ void IoOveruseMonitorBase::terminate() {
     }
     std::unique_lock writeLock(mRwMutex);
     mWatchdogServiceHelperBase.clear();
-    mIoOveruseConfigs.clear();
+    mIoOveruseConfigs.reset();
     mSystemWideWrittenBytes.clear();
     mUserPackageDailyIoUsageById.clear();
     for (const auto& [_, listener] : mOveruseListenersByUid) {

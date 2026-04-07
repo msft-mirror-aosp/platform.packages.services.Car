@@ -140,7 +140,7 @@ protected:
     getService() const;
 
     // Marked as protected so that WatchdogServiceHelperTest can mock it.
-    android::sp<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
+    std::shared_ptr<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
 
 private:
     ndk::ScopedAStatus unregisterServiceLocked(

@@ -133,7 +133,7 @@ private:
 
     android::sp<WatchdogProcessServiceInterface> mWatchdogProcessService;
     ndk::ScopedAIBinder_DeathRecipient mWatchdogServiceDeathRecipient;
-    android::sp<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
+    std::shared_ptr<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
 
     mutable std::shared_mutex mRWMutex;
     std::shared_ptr<aidl::android::automotive::watchdog::internal::ICarWatchdogServiceForSystem>

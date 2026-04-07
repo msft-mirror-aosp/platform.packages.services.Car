@@ -269,7 +269,7 @@ private:
     android::sp<WatchdogServiceHelperBaseInterface> mWatchdogServiceHelperBase;
 
     // AIBinder death registration wrapper. Useful for mocking in tests.
-    android::sp<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
+    std::shared_ptr<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
 
     // Makes sure only one collection is running at any given time.
     mutable std::shared_mutex mRwMutex;
@@ -288,7 +288,7 @@ private:
     bool mDidReadTodayPrevBootStats GUARDED_BY(mRwMutex);
 
     // Summary of configs available for all the components and system-wide overuse alert thresholds.
-    sp<IoOveruseConfigsInterface> mIoOveruseConfigs GUARDED_BY(mRwMutex);
+    std::shared_ptr<IoOveruseConfigsInterface> mIoOveruseConfigs GUARDED_BY(mRwMutex);
 
     /**
      * Delta of system-wide written kib across all disks from the last |mPeriodicMonitorBufferSize|

@@ -73,9 +73,9 @@ public:
     explicit WatchdogServiceHelperPeer(const sp<WatchdogServiceHelper>& helper) : mHelper(helper) {}
     ~WatchdogServiceHelperPeer() { mHelper.clear(); }
 
-    Result<void> init(
-            const sp<WatchdogProcessServiceInterface>& watchdogProcessService,
-            const sp<AIBinderDeathRegistrationWrapperInterface>& deathRegistrationWrapper) {
+    Result<void> init(const sp<WatchdogProcessServiceInterface>& watchdogProcessService,
+                      const std::shared_ptr<AIBinderDeathRegistrationWrapperInterface>&
+                              deathRegistrationWrapper) {
         mHelper->mDeathRegistrationWrapper = deathRegistrationWrapper;
         return mHelper->init(watchdogProcessService);
     }
@@ -92,7 +92,7 @@ class WatchdogServiceHelperTest : public ::testing::Test {
 protected:
     virtual void SetUp() {
         mMockWatchdogProcessService = sp<MockWatchdogProcessService>::make();
-        mMockDeathRegistrationWrapper = sp<MockAIBinderDeathRegistrationWrapper>::make();
+        mMockDeathRegistrationWrapper = std::make_shared<MockAIBinderDeathRegistrationWrapper>();
         mWatchdogServiceHelper = sp<WatchdogServiceHelper>::make();
         mWatchdogServiceHelperPeer =
                 sp<internal::WatchdogServiceHelperPeer>::make(mWatchdogServiceHelper);
@@ -114,7 +114,7 @@ protected:
         mWatchdogServiceHelper.clear();
 
         mMockWatchdogProcessService.clear();
-        mMockDeathRegistrationWrapper.clear();
+        mMockDeathRegistrationWrapper.reset();
         mMockCarWatchdogServiceForSystem.reset();
         mWatchdogServiceHelperPeer.clear();
     }
@@ -160,7 +160,7 @@ protected:
 
     sp<WatchdogServiceHelper> mWatchdogServiceHelper;
     sp<MockWatchdogProcessService> mMockWatchdogProcessService;
-    sp<MockAIBinderDeathRegistrationWrapper> mMockDeathRegistrationWrapper;
+    std::shared_ptr<MockAIBinderDeathRegistrationWrapper> mMockDeathRegistrationWrapper;
     std::shared_ptr<MockCarWatchdogServiceForSystem> mMockCarWatchdogServiceForSystem;
     sp<internal::WatchdogServiceHelperPeer> mWatchdogServiceHelperPeer;
 };
