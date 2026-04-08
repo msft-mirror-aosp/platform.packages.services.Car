@@ -27,6 +27,7 @@
 #include <utils/Mutex.h>
 #include <utils/StrongPointer.h>
 
+#include <memory>
 #include <shared_mutex>
 
 namespace android {
@@ -42,8 +43,9 @@ class WatchdogServiceHelperBasePeer;
 
 }  // namespace internal
 
-class WatchdogServiceHelperBaseInterface : virtual public android::RefBase {
+class WatchdogServiceHelperBaseInterface {
 public:
+    virtual ~WatchdogServiceHelperBaseInterface() = default;
     virtual bool isServiceConnected() = 0;
     virtual ndk::ScopedAStatus registerService(
             const std::shared_ptr<

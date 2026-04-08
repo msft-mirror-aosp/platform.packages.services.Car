@@ -213,7 +213,7 @@ private:
 class IoOveruseMonitorTest : public ::testing::Test {
 protected:
     virtual void SetUp() {
-        mMockWatchdogServiceHelper = sp<MockWatchdogServiceHelper>::make();
+        mMockWatchdogServiceHelper = std::make_shared<MockWatchdogServiceHelper>();
         mMockDeathRegistrationWrapper = std::make_shared<MockAIBinderDeathRegistrationWrapper>();
         mMockIoOveruseConfigs = std::make_shared<MockIoOveruseConfigs>();
         mMockPackageInfoResolver = std::make_shared<MockPackageInfoResolver>();
@@ -226,7 +226,7 @@ protected:
     }
 
     virtual void TearDown() {
-        mMockWatchdogServiceHelper.clear();
+        mMockWatchdogServiceHelper.reset();
         mMockIoOveruseConfigs.reset();
         mMockPackageInfoResolver.reset();
         mMockUidStatsCollector.clear();
@@ -297,7 +297,7 @@ protected:
                 .Times(0);
     }
 
-    sp<MockWatchdogServiceHelper> mMockWatchdogServiceHelper;
+    std::shared_ptr<MockWatchdogServiceHelper> mMockWatchdogServiceHelper;
     std::shared_ptr<MockAIBinderDeathRegistrationWrapper> mMockDeathRegistrationWrapper;
     std::shared_ptr<MockIoOveruseConfigs> mMockIoOveruseConfigs;
     std::shared_ptr<MockPackageInfoResolver> mMockPackageInfoResolver;

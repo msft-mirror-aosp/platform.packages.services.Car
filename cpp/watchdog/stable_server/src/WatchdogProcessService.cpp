@@ -350,7 +350,7 @@ ScopedAStatus WatchdogProcessService::unregisterClient(
 }
 
 ScopedAStatus WatchdogProcessService::registerCarWatchdogService(
-        const SpAIBinder& binder, const sp<WatchdogServiceHelperInterface>& helper) {
+        const SpAIBinder& binder, const std::shared_ptr<WatchdogServiceHelperInterface>& helper) {
     ATRACE_CALL();
     pid_t callingPid = IPCThreadState::self()->getCallingPid();
     uid_t callingUid = IPCThreadState::self()->getCallingUid();
@@ -1225,7 +1225,8 @@ void WatchdogProcessService::subscribeToVhalHeartBeat() {
     return;
 }
 
-const sp<WatchdogServiceHelperInterface> WatchdogProcessService::getWatchdogServiceHelperLocked() {
+const std::shared_ptr<WatchdogServiceHelperInterface>
+WatchdogProcessService::getWatchdogServiceHelperLocked() {
     ClientInfoMap& clients = mClientsByTimeout[kCarWatchdogServiceTimeoutDelay];
     for (const auto& [_, clientInfo] : clients) {
         if (clientInfo.kType == ClientType::Service) {
@@ -1241,7 +1242,7 @@ void WatchdogProcessService::cacheVhalProcessIdentifier() {
     // When duplicate messages are present, the following retry delay won't have any effect.
     mHandlerLooper->removeMessages(mMessageHandler, MSG_CACHE_VHAL_PROCESS_IDENTIFIER);
     bool isAidlVhal;
-    sp<WatchdogServiceHelperInterface> serviceHelper;
+    std::shared_ptr<WatchdogServiceHelperInterface> serviceHelper;
     {
         Mutex::Autolock lock(mMutex);
         if (mVhalService == nullptr || mVhalProcessIdentifier.has_value()) {
