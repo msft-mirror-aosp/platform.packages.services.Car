@@ -469,14 +469,6 @@ flag {
     bug: "402626294"
 }
 
-# DisplayCompat density feature
-flag {
-    name: "display_compatibility_density"
-    namespace: "car_framework"
-    description: "Density dpi scaling of display compat apps"
-    bug: "379954641"
-}
-
 # DisplayCompat v2 feature development
 flag {
     name: "display_compatibility_v2"
