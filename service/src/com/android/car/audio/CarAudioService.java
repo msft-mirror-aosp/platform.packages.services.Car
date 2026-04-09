@@ -4401,7 +4401,8 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
                 if (!zone.audioDevicesAdded(devices)) {
                     continue;
                 }
-                if (!zone.validateAllCanUseDynamicMixRouting(mUseCoreAudioRouting)) {
+                if (!zone.ensureValidAudioRouting(
+                        mUseCoreAudioRouting, CarAudioZone.ZONE_CONFIG_ALL)) {
                     Slogf.w(TAG, "Failed to validate dynamic mix routing for zone %d",
                             zone.getId());
                 }
