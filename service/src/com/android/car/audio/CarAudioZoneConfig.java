@@ -182,15 +182,32 @@ final class CarAudioZoneConfig {
     }
 
     /**
+     * Reset the dynamic mix routing capability for all devices in the zone configuration.
+     */
+    void resetDynamicMixRouting() {
+        for (int index = 0; index < mVolumeGroups.size(); index++) {
+            CarVolumeGroup group = mVolumeGroups.get(index);
+            List<String> addresses = group.getAddresses();
+            for (int addressIndex = 0; addressIndex < addresses.size(); addressIndex++) {
+                String address = addresses.get(addressIndex);
+                CarAudioDeviceInfo info = group.getCarAudioDeviceInfoForAddress(address);
+                info.resetCanBeRoutedWithDynamicPolicyMix();
+            }
+        }
+    }
+
+    /**
      * Constraints applied here for checking usage of Dynamic Mixes for routing:
      *
-     * - One context with same AudioAttributes usage shall not be routed to 2 different devices
+     * - One context with same AudioAttributes usage shall not be routed to 2 different devices.
      * (Dynamic Mixes supports only match on usage, not on other AudioAttributes fields.
      *
      * - One address shall not appear in 2 groups. CarAudioService cannot establish Dynamic Routing
      * rules that address multiple groups.
+     *
+     * @return true if the configuration is valid for dynamic mix routing, false otherwise.
      */
-    boolean validateCanUseDynamicMixRouting(boolean useCoreAudioRouting) {
+    boolean validateDynamicMixRouting() {
         ArraySet<String> addresses = new ArraySet<>();
         SparseArray<CarAudioDeviceInfo> usageToDevice = new SparseArray<>();
         for (int index = 0; index <  mVolumeGroups.size(); index++) {
@@ -206,7 +223,7 @@ final class CarAudioZoneConfig {
                 CarAudioDeviceInfo info = group.getCarAudioDeviceInfoForAddress(address);
                 List<Integer> usagesForAddress = group.getAllSupportedUsagesForAddress(address);
 
-                if (!addresses.add(address) && !useCoreAudioRouting) {
+                if (!addresses.add(address)) {
                     Slogf.w(CarLog.TAG_AUDIO, "Address %s appears in two groups, prevents"
                             + " from using dynamic policy mixes for routing" , address);
                     return false;
@@ -219,17 +236,10 @@ final class CarAudioZoneConfig {
                                         + " usage %s, prevent from using dynamic policy mixes.",
                                 infoForAttr.getAddress(), address,
                                 AudioManagerHelper.usageToXsdString(usage));
-                        if (useCoreAudioRouting) {
-                            infoForAttr.resetCanBeRoutedWithDynamicPolicyMix();
-                        } else {
-                            return false;
-                        }
+                        return false;
                     } else {
                         usageToDevice.put(usage, info);
                     }
-                }
-                if (useCoreAudioRouting) {
-                    info.resetCanBeRoutedWithDynamicPolicyMix();
                 }
             }
         }

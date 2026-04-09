@@ -5578,7 +5578,7 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     }
 
     @Test
-    public void onAudioDevicesAdded_withCoreAudioRouting_withDynamicDevice_cantUseDynamicPolicyMix()
+    public void onAudioDevicesAdded_withCoreAudioRoutingAndDynamicDevice_cantUseDynamicPolicyMix()
             throws Exception {
         CarAudioService service = setUpAudioServiceWithDynamicDevices(/* useCoreRouting= */ true);
         initServiceAndWaitForComplete(service);
