@@ -50,20 +50,20 @@
         <item name="*android:colorListDivider">?oemColorOutline</item>
         <item name="android:colorForeground">?oemColorOnSurface</item>
         <item name="android:colorForegroundInverse">?oemColorOnSurfaceInverse</item>
-        <item name="*android:textColorOnAccent">?oemColorOnPrimary</item>
-        <item name="android:editTextColor">?oemColorOnSurface</item>
+        <item name="*android:textColorOnAccent">@color/car_text_color_on_accent</item>
+        <item name="android:editTextColor">@color/car_text_color_primary</item>
         <item name="android:listPreferredItemHeightSmall">@*android:dimen/car_single_line_list_item_height</item>
         <item name="android:selectableItemBackground">@*android:drawable/item_background</item>
         <item name="android:statusBarColor">@android:color/black</item>
         <item name="android:textColorHint">@*android:color/car_body2</item>
-        <item name="android:textColorPrimary">?oemColorOnSurface</item>
-        <item name="android:textColorPrimaryDisableOnly">?oemColorOnSurface</item>
-        <item name="android:textColorPrimaryInverse">?oemColorSurface</item>
-        <item name="android:textColorSecondary">?oemColorOnSurfaceVariant</item>
-        <item name="android:textColorSecondaryInverse">?oemColorSurfaceVariant</item>
-        <item name="android:textColorTertiary">?oemColorSecondary</item>
-        <item name="android:textColorTertiaryInverse">?oemColorOnSecondary</item>
-        <item name="android:textColorLink">?oemColorOnSurfaceInverse</item>
+        <item name="android:textColorPrimary">@color/car_text_color_primary</item>
+        <item name="android:textColorPrimaryDisableOnly">@color/car_text_color_primary</item>
+        <item name="android:textColorPrimaryInverse">@color/car_text_color_primary_inverse</item>
+        <item name="android:textColorSecondary">@color/car_text_color_secondary</item>
+        <item name="android:textColorSecondaryInverse">@color/car_text_color_secondary_inverse</item>
+        <item name="android:textColorTertiary">@color/car_text_color_tertiary</item>
+        <item name="android:textColorTertiaryInverse">@color/car_text_color_tertiary_inverse</item>
+        <item name="android:textColorLink">@color/car_text_color_link</item>
         <item name="android:textAppearanceLarge">?oemTextAppearanceBodyLarge</item>
         <item name="android:textAppearanceMedium">?oemTextAppearanceBodyMedium</item>
         <item name="android:textAppearanceSmall">?oemTextAppearanceBodySmall</item>
@@ -243,15 +243,15 @@
         <item name="android:colorPrimary">?oemColorPrimary</item>
         <item name="android:colorPrimaryDark">?oemColorPrimary</item>
         <item name="android:colorForeground">?oemColorOnSurface</item>
-        <item name="android:editTextColor">?oemColorOnSurface</item>
+        <item name="android:editTextColor">@color/car_text_color_primary</item>
         <item name="android:selectableItemBackground">@*android:drawable/item_background</item>
-        <item name="android:textColorHint">@*android:color/car_body2</item>
-        <item name="android:textColorPrimary">?oemColorOnSurface</item>
-        <item name="android:textColorPrimaryDisableOnly">?oemColorOnSurface</item>
-        <item name="android:textColorAlertDialogListItem">?oemColorOnSurface</item>
-        <item name="android:textColorPrimaryInverse">?oemColorSurface</item>
-        <item name="android:textColorSecondary">?oemColorSecondary</item>
-        <item name="android:textColorSecondaryInverse">?oemColorOnSecondary</item>
+        <item name="android:textColorHint">?oemColorOnSurfaceVariant</item>
+        <item name="android:textColorPrimary">@color/car_text_color_primary</item>
+        <item name="android:textColorPrimaryDisableOnly">@color/car_text_color_primary</item>
+        <item name="android:textColorAlertDialogListItem">@color/car_text_color_primary</item>
+        <item name="android:textColorPrimaryInverse">@color/car_text_color_primary_inverse</item>
+        <item name="android:textColorSecondary">@color/car_text_color_secondary_dialog</item>
+        <item name="android:textColorSecondaryInverse">@color/car_text_color_secondary_inverse_dialog</item>
         <item name="android:windowTitleStyle">?android:attr/textAppearanceLarge</item>
     </style>
 
@@ -280,14 +280,14 @@
         <item name="android:colorPrimary">?oemColorPrimary</item>
         <item name="android:colorPrimaryDark">?oemColorPrimary</item>
         <item name="android:colorForeground">?oemColorOnSurface</item>
-        <item name="android:editTextColor">?oemColorOnSurface</item>
+        <item name="android:editTextColor">@color/car_text_color_primary</item>
         <item name="android:listPreferredItemHeightSmall">@*android:dimen/car_single_line_list_item_height</item>
         <item name="android:selectableItemBackground">@*android:drawable/item_background</item>
         <item name="android:textColorHint">@*android:color/car_body2</item>
-        <item name="android:textColorPrimary">?oemColorOnSurface</item>
-        <item name="android:textColorPrimaryDisableOnly">?oemColorOnSurface</item>
-        <item name="android:textColorSecondary">?oemColorSecondary</item>
-        <item name="android:textColorAlertDialogListItem">?oemColorOnSurface</item>
+        <item name="android:textColorPrimary">@color/car_text_color_primary</item>
+        <item name="android:textColorPrimaryDisableOnly">@color/car_text_color_primary</item>
+        <item name="android:textColorSecondary">@color/car_text_color_secondary_dialog</item>
+        <item name="android:textColorAlertDialogListItem">@color/car_text_color_primary</item>
         <item name="android:textAppearanceListItem">?oemTextAppearanceBodyLarge</item>
         <item name="android:textAppearanceListItemSmall">?oemTextAppearanceBodyLarge</item>
         <item name="android:textAppearanceListItemSecondary">?oemTextAppearanceBodySmall</item>
@@ -330,9 +330,9 @@
         <item name="android:colorBackground">?oemColorSurface</item>
         <item name="android:listDivider">?oemColorOutline</item>
         <item name="android:selectableItemBackground">@*android:drawable/item_background</item>
-        <item name="android:textColorPrimary">?oemColorOnSurface</item>
-        <item name="android:textColorSecondary">?oemColorOnSurfaceVariant</item>
-        <item name="android:textColorLink">?oemColorOnSurfaceVariant</item>
+        <item name="android:textColorPrimary">@color/car_text_color_primary</item>
+        <item name="android:textColorSecondary">@color/car_text_color_secondary</item>
+        <item name="android:textColorLink">@color/car_text_color_link_input_method</item>
 
         <!-- Add default mappings as theme may be used without default app theme -->
         <item name="oemColorPrimary">@color/color_primary</item>
@@ -526,10 +526,10 @@
         <item name="android:colorControlHighlight">?oemColorSecondaryContainer</item>
         <item name="android:colorControlNormal">@color/btn_device_default</item>
         <item name="android:colorForeground">?oemColorOnSurface</item>
-        <item name="android:editTextColor">?oemColorOnSurface</item>
+        <item name="android:editTextColor">@color/car_text_color_primary</item>
         <item name="android:textColorHint">@*android:color/car_body2</item>
-        <item name="android:textColorPrimary">?oemColorOnSurface</item>
-        <item name="android:textColorSecondary">?oemColorSecondary</item>
+        <item name="android:textColorPrimary">@color/car_text_color_primary</item>
+        <item name="android:textColorSecondary">@color/car_text_color_secondary_dialog</item>
 
         <!-- Progress bar attributes -->
         <item name="*android:colorProgressBackgroundNormal">@*android:color/config_progress_background_tint</item>
