@@ -326,6 +326,13 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".keyguard.TestShowOnKeyguardActivity"
+             android:configChanges="resourcesUnused"
+             android:turnScreenOn="true"
+             android:showWhenLocked="true"
+             android:exported="true"
+             android:launchMode="singleTask"/>
+
         <activity android:name=".insets.WindowInsetsTestActivity"
                   android:label="@string/window_insets_test_activity"/>
 
