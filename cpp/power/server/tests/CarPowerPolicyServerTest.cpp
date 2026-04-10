@@ -775,7 +775,6 @@ TEST_F(CarPowerPolicyServerTest, TestGetCurrentPowerPolicy) {
 
     ScopedAStatus status = server->getCurrentPowerPolicy(&currentPolicy);
     ASSERT_FALSE(status.isOk()) << "The current policy at creation should be null";
-    // TODO(b/168545262): Add more test cases after VHAL integration is complete.
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromNativeClients) {
