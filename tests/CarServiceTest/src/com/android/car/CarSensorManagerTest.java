@@ -208,6 +208,7 @@ public class CarSensorManagerTest extends MockedCarTestBase {
 
         // Unregister our handler (from all sensor types)
         mCarSensorManager.unregisterListener(listener);
+        listener.deactivate();
 
         listener.reset();
         // Set the value TRUE again
@@ -442,6 +443,7 @@ public class CarSensorManagerTest extends MockedCarTestBase {
         listener2.reset();
         listener3.reset();
         mCarSensorManager.unregisterListener(listener3);
+        listener3.deactivate();
         Log.d(TAG, "Rate changed - expect sensor restart and change event sent.");
         value = AidlVehiclePropValueBuilder.newBuilder(VehicleProperty.PARKING_BRAKE_ON)
                 .setTimestamp(3002)
@@ -489,6 +491,17 @@ public class CarSensorManagerTest extends MockedCarTestBase {
         private final Object mSync = new Object();
 
         private CarSensorEvent mLastEvent = null;
+        /**
+         * Used to immediately stop processing incoming events after unregisterListener is called.
+         * The field is volatile to ensure cross-thread visibility between the test thread calling
+         * {@link #deactivate()} and the binder/framework thread delivering
+         * {@link #onSensorChanged}.
+         */
+        private volatile boolean mIsActive = true;
+
+        void deactivate() {
+            mIsActive = false;
+        }
 
         CarSensorEvent getLastEvent() {
             return mLastEvent;
@@ -523,6 +536,10 @@ public class CarSensorManagerTest extends MockedCarTestBase {
         @Override
         public void onSensorChanged(CarSensorEvent event) {
             Log.d(TAG, "onSensorChanged, event: " + event);
+            if (!mIsActive) {
+                Log.d(TAG, "onSensorChanged, listener is not active, returning");
+                return;
+            }
             synchronized (mSync) {
                 // We're going to hold a reference to this object
                 mLastEvent = event;
