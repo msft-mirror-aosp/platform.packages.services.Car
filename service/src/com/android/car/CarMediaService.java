@@ -1269,7 +1269,12 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
                         }
                     }
                 }
-                setPrimaryMediaSource(mediaSource, MEDIA_SOURCE_MODE_PLAYBACK, mUserId);
+                if (mediaSource == null) {
+                    Slogf.w(TAG, "Media source is null for user %d, skipping "
+                            + "setPrimaryMediaSource", mUserId);
+                } else {
+                    setPrimaryMediaSource(mediaSource, MEDIA_SOURCE_MODE_PLAYBACK, mUserId);
+                }
             }
             mPreviousPlaybackState = state;
         }
