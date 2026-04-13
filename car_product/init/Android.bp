@@ -1,0 +1,15 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+prebuilt_etc {
+    name: "init.bootstat.car.rc",
+    src: "init.bootstat.rc",
+    sub_dir: "init",
+}
+
+prebuilt_etc {
+    name: "init.car.rc",
+    src: "init.car.rc",
+    sub_dir: "init",
+}

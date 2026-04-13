@@ -15,9 +15,9 @@
 #
 
 # Device supports DisplayCompat
-PRODUCT_COPY_FILES += \
-    packages/services/Car/car_product/displaycompat/android.software.car.display_compatibility.xml:system/etc/permissions/android.software.car.display_compatibility.xml \
-    device/generic/car/common/com.android.car.background_audio_while_driving.xml:system/etc/permissions/com.android.car.background_audio_while_driving.xml
+PRODUCT_PACKAGES += \
+    android.software.car.display_compatibility.xml \
+    com.android.car.background_audio_while_driving.xml
 
 # Debug packages for DisplayCompat
 PRODUCT_PACKAGES_DEBUG += \

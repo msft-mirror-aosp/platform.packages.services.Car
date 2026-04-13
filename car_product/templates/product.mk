@@ -15,5 +15,5 @@
 #
 
 # Device supports CAL
-PRODUCT_COPY_FILES += \
-    packages/services/Car/car_product/templates/android.software.car.templates.host.xml:system/etc/permissions/android.software.car.templates.host.xml
+PRODUCT_PACKAGES += \
+    android.software.car.templates.host.xml
