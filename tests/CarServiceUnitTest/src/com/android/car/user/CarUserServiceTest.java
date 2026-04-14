@@ -16,7 +16,6 @@
 
 package com.android.car.user;
 
-import static android.car.feature.Flags.FLAG_RROS_PER_OCCUPANT_ZONE;
 import static android.car.feature.Flags.FLAG_SUPPORTS_SECURE_PASSENGER_USERS;
 import static android.car.test.mocks.AndroidMockitoHelper.mockAmStartUserInBackground;
 import static android.car.test.mocks.AndroidMockitoHelper.mockAmStartUserInBackgroundVisibleOnDisplay;
@@ -112,7 +111,6 @@ import android.os.Process;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.os.UserManager;
-import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.Log;
 import android.view.Display;
@@ -549,7 +547,6 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags({FLAG_RROS_PER_OCCUPANT_ZONE})
     public void testOnOccupantZoneAssignment_enablesRROs() throws Exception {
         // Arrange.
         doReturn(mMockedOverlayManager).when(mMockContext).getSystemService(OverlayManager.class);
@@ -591,7 +588,6 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags({FLAG_RROS_PER_OCCUPANT_ZONE})
     public void testOnOccupantZoneUnassignment_disablesRROs() throws Exception {
         // Arrange.
         doReturn(mMockedOverlayManager).when(mMockContext).getSystemService(OverlayManager.class);
@@ -623,7 +619,6 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags({FLAG_RROS_PER_OCCUPANT_ZONE})
     public void testOnUserSwitch_togglesRROsForDriver() throws Exception {
         // Arrange.
         doReturn(true).when(mCarOccupantZoneService).hasDriverZone();

@@ -2191,9 +2191,6 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     }
 
     private void initOccupantZoneRROMap() {
-        if (!Flags.rrosPerOccupantZone()) {
-            return;
-        }
         String[] mapStrings = mContext.getResources().getStringArray(
                 R.array.config_occupantZoneIdToRROMap);
         if (mapStrings == null) {
@@ -2222,9 +2219,6 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     }
 
     private void toggleOccupantZoneRROs(@UserIdInt int userId, int occupantZoneId, boolean enable) {
-        if (!Flags.rrosPerOccupantZone()) {
-            return;
-        }
         if (occupantZoneId == OccupantZoneInfo.INVALID_ZONE_ID) {
             return;
         }

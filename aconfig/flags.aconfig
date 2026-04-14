@@ -29,13 +29,6 @@ flag {
   bug: "367787957"
 }
 
-flag {
-  name: "rros_per_occupant_zone"
-    namespace: "car_framework"
-    description: "Selectively enable RROs for different occupant zones"
-    bug: "467141039"
-}
-
 # CarMediaService
 flag {
   name: "clear_user_data_on_stopped"
