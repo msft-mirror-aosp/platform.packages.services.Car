@@ -22,6 +22,8 @@
     <attr name="oemColorOnSurface" format="color"/>
     <attr name="oemColorSurfaceContainer" format="color"/>
     <attr name="oemColorSurfaceContainerHighest" format="color"/>
+    <attr name="oemColorSurface" format="color"/>
+    <attr name="oemColorOutline" format="color"/>
 
     <attr name="broadcast" format="boolean"/>
     <attr name="icon" format="reference"/>

@@ -25,7 +25,6 @@ runtime_resource_overlay {
     product_specific: true,
 
     static_libs: [
-        "car-resource-common",
         "car-ui-lib-no-overlayable",
         "androidx-constraintlayout_constraintlayout",
     ],
@@ -41,7 +40,6 @@ runtime_resource_overlay {
     product_specific: true,
 
     static_libs: [
-        "car-resource-common",
         "car-ui-lib-no-overlayable",
         "androidx-constraintlayout_constraintlayout",
     ],

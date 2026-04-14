@@ -20,6 +20,8 @@
     <item target="attr/oemColorOnSurface" value="@attr/oemColorOnSurface"/>
     <item target="attr/oemColorSurfaceContainer" value="@attr/oemColorSurfaceContainer"/>
     <item target="attr/oemColorSurfaceContainerHighest" value="@attr/oemColorSurfaceContainerHighest"/>
+    <item target="attr/oemColorSurface" value="@attr/oemColorSurface"/>
+    <item target="attr/oemColorOutline" value="@attr/oemColorOutline"/>
 
     <item target="layout/car_bottom_system_bar" value="@layout/car_passenger_bottom_system_bar"/>
 
