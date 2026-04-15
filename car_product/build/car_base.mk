@@ -19,7 +19,6 @@
 
 ifeq ($(DISABLE_CAR_PRODUCT_CONFIG_OVERLAY),)
 PRODUCT_PACKAGES += \
-    CarFrameworkResConfigRRO \
     CarCertInstallerConfigRRO \
     CarSettingsProviderConfigRRO \
     CarTelecommConfigRRO
