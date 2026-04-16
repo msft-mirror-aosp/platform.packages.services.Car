@@ -169,6 +169,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
                     }
                     mWatchdogPerfHandler.onGarageModeChange(garageMode);
                     if (garageMode == GarageMode.GARAGE_MODE_ON) {
+                        mWatchdogPerfHandler.writeToDatabase("GARAGE_MODE_ON");
                         mWatchdogStorage.shrinkDatabase();
                     }
                     notifyGarageModeChange(garageMode);
@@ -663,7 +664,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
             case PowerCycle.POWER_CYCLE_SHUTDOWN_ENTER:
                 // Watchdog service and daemon performs garage mode monitoring so delay writing
                 // to database until after shutdown enter.
-                mWatchdogPerfHandler.writeToDatabase();
+                mWatchdogPerfHandler.writeToDatabase("POWER_CYCLE_SHUTDOWN_ENTER");
                 break;
             case PowerCycle.POWER_CYCLE_SUSPEND_EXIT:
                 break;

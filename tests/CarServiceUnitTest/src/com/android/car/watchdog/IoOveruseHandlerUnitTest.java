@@ -332,7 +332,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
                                 /* killableState= */ PackageKillableState.KILLABLE_STATE_NO,
                                 /* killableStateLastModifiedEpochSeconds= */ 123456789));
 
-        mIoOveruseHandler.writeToDatabase();
+        mIoOveruseHandler.writeToDatabase("testWriteToDatabaseForSaveUserPackageSettings");
 
         verify(mSpiedWatchdogStorage, times(1)).startWrite();
         verify(mSpiedWatchdogStorage, times(1)).saveUserPackageSettings(
@@ -381,7 +381,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
                                 /* forgivenWriteBytes= */ constructPerStateBytes(1050, 1100, 1200),
                                 /* forgivenOveruses= */ 0, /* totalTimesKilled= */ 0)));
 
-        mIoOveruseHandler.writeToDatabase();
+        mIoOveruseHandler.writeToDatabase("testWriteToDatabaseForSaveIoUsageStatsWithForgive");
 
         // An attempt to write to the database is also triggered by checkAndHandleDateChange after
         // changing the date.
@@ -432,7 +432,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
                                 /* forgivenWriteBytes= */ constructPerStateBytes(1050, 1100, 1200),
                                 /* forgivenOveruses= */ 0, /* totalTimesKilled= */ 0)));
 
-        mIoOveruseHandler.writeToDatabase();
+        mIoOveruseHandler.writeToDatabase("testWriteToDatabaseForSaveIoUsageStatsWithoutForgive");
 
         verify(mSpiedWatchdogStorage, times(1)).startWrite();
         verify(mSpiedWatchdogStorage, times(1)).saveIoUsageStats(
@@ -3888,7 +3888,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
     private void restartService(int totalRestarts, int wantedDbWrites, boolean isWriteIoStats)
             throws Exception {
         mIoOveruseHandler.writeMetadataFile();
-        mIoOveruseHandler.writeToDatabase();
+        mIoOveruseHandler.writeToDatabase("restartService");
         mSpiedWatchdogStorage.release();
         verify(mSpiedWatchdogStorage, times(totalRestarts)).startWrite();
         verify(mSpiedWatchdogStorage, times(isWriteIoStats ? wantedDbWrites : 0))

@@ -479,8 +479,8 @@ public final class WatchdogPerfHandler implements WatchdogPerfHandlerInterface {
      * no writing is executed.
      */
     @Override
-    public void writeToDatabase() {
-        mIoOveruseHandler.writeToDatabase();
+    public void writeToDatabase(String reason) {
+        mIoOveruseHandler.writeToDatabase(reason);
     }
 
     @GuardedBy("mLock")
