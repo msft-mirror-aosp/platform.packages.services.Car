@@ -176,7 +176,7 @@ std::tuple<int64_t, int64_t> calculateStartAndDuration(const time_point_millis& 
 }
 
 IoOveruseMonitorBase::IoOveruseMonitorBase(
-        const android::sp<WatchdogServiceHelperBaseInterface>& watchdogServiceHelperBase,
+        const std::shared_ptr<WatchdogServiceHelperBaseInterface>& watchdogServiceHelperBase,
         const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver,
         AIBinder_DeathRecipient* binderRecipient) :
       mPackageInfoResolver(packageInfoResolver),
@@ -230,7 +230,7 @@ void IoOveruseMonitorBase::terminate() {
         ALOGI("Write to disk has completed. Proceeding with termination");
     }
     std::unique_lock writeLock(mRwMutex);
-    mWatchdogServiceHelperBase.clear();
+    mWatchdogServiceHelperBase.reset();
     mIoOveruseConfigs.reset();
     mSystemWideWrittenBytes.clear();
     mUserPackageDailyIoUsageById.clear();

@@ -93,10 +93,8 @@ ScopedAStatus WatchdogServiceHelper::registerService(
             return ScopedAStatus::ok();
         }
         unregisterServiceLocked(/*doUnregisterFromProcessService=*/true);
-        if (auto status = mWatchdogProcessService
-                                  ->registerCarWatchdogService(binder,
-                                                               sp<WatchdogServiceHelperInterface>::
-                                                                       fromExisting(this));
+        if (auto status =
+                    mWatchdogProcessService->registerCarWatchdogService(binder, shared_from_this());
             !status.isOk()) {
             return status;
         }

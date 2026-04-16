@@ -113,7 +113,7 @@ public:
 class IoOveruseMonitor final : public IoOveruseMonitorInterface {
 public:
     explicit IoOveruseMonitor(
-            const android::sp<WatchdogServiceHelperInterface>& watchdogServiceHelper,
+            const std::shared_ptr<WatchdogServiceHelperInterface>& watchdogServiceHelper,
             const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver);
 
     ~IoOveruseMonitor() { terminate(); }
@@ -283,7 +283,7 @@ private:
     double mMinSyncWrittenBytes;
 
     // Helper to communicate with the CarWatchdogService.
-    android::sp<WatchdogServiceHelperInterface> mWatchdogServiceHelper;
+    std::shared_ptr<WatchdogServiceHelperInterface> mWatchdogServiceHelper;
 
     // AIBinder death registration wrapper. Useful for mocking in tests.
     std::shared_ptr<AIBinderDeathRegistrationWrapperInterface> mDeathRegistrationWrapper;
