@@ -39,6 +39,10 @@ import com.android.car.hal.test.AidlVehiclePropValueBuilder;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
 /**
  * Test the public entry points for the CarSensorManager
  */
@@ -484,18 +488,21 @@ public class CarSensorManagerTest extends MockedCarTestBase {
 
     /**
      * Callback function we register for sensor update notifications.
-     * This tracks the number of times it has been called via the mAvailable semaphore,
+     * This tracks the number of times it has been called,
      * and keeps a reference to the most recent event delivered.
      */
     private static final class SensorListener implements CarSensorManager.OnSensorChangedListener {
-        private final Object mSync = new Object();
-
-        private CarSensorEvent mLastEvent = null;
+        private final BlockingQueue<CarSensorEvent> mQueue = new LinkedBlockingQueue<>();
+        /**
+         * Holds the last event successfully retrieved by waitForSensorChange().
+         * Marked volatile to ensure visibility when read by the test thread via getLastEvent()
+         * without requiring synchronization.
+         */
+        private volatile CarSensorEvent mLastEvent = null;
         /**
          * Used to immediately stop processing incoming events after unregisterListener is called.
-         * The field is volatile to ensure cross-thread visibility between the test thread calling
-         * {@link #deactivate()} and the binder/framework thread delivering
-         * {@link #onSensorChanged}.
+         * Marked volatile to ensure cross-thread visibility between the test thread calling
+         * deactivate() and the binder/framework thread delivering onSensorChanged().
          */
         private volatile boolean mIsActive = true;
 
@@ -508,9 +515,8 @@ public class CarSensorManagerTest extends MockedCarTestBase {
         }
 
         void reset() {
-            synchronized (mSync) {
-                mLastEvent = null;
-            }
+            mLastEvent = null;
+            mQueue.clear();
         }
 
         boolean waitForSensorChange() throws InterruptedException {
@@ -521,16 +527,16 @@ public class CarSensorManagerTest extends MockedCarTestBase {
         boolean waitForSensorChange(long eventTimeStamp) throws InterruptedException {
             long start = SystemClock.elapsedRealtime();
             boolean matchTimeStamp = eventTimeStamp != 0;
-            synchronized (mSync) {
-                Log.d(TAG, "waitForSensorChange, mLastEvent: " + mLastEvent);
-                while ((mLastEvent == null
-                        || (matchTimeStamp && mLastEvent.timestamp != eventTimeStamp))
-                        && (start + SHORT_WAIT_TIMEOUT_MS > SystemClock.elapsedRealtime())) {
-                    mSync.wait(10L);
+            while (start + SHORT_WAIT_TIMEOUT_MS > SystemClock.elapsedRealtime()) {
+                CarSensorEvent event = mQueue.poll(10, TimeUnit.MILLISECONDS);
+                if (event != null) {
+                    if (!matchTimeStamp || event.timestamp == eventTimeStamp) {
+                        mLastEvent = event;
+                        return true;
+                    }
                 }
-                return mLastEvent != null &&
-                        (!matchTimeStamp || mLastEvent.timestamp == eventTimeStamp);
             }
+            return false;
         }
 
         @Override
@@ -540,11 +546,7 @@ public class CarSensorManagerTest extends MockedCarTestBase {
                 Log.d(TAG, "onSensorChanged, listener is not active, returning");
                 return;
             }
-            synchronized (mSync) {
-                // We're going to hold a reference to this object
-                mLastEvent = event;
-                mSync.notifyAll();
-            }
+            mQueue.offer(event);
         }
     }
 
