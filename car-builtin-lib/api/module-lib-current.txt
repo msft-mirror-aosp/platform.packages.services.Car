@@ -414,6 +414,31 @@ package android.car.builtin.provider {
 
 }
 
+package android.car.builtin.remotecompose {
+
+  public interface CarRemoteComposeDocumentBridge {
+    method @NonNull public String[] getNamedColors();
+    method @NonNull public String[] getNamedFloats();
+    method public void invalidate();
+    method public void setLocalColor(@NonNull String, int);
+    method public void setLocalFloat(@NonNull String, float);
+  }
+
+  public interface CarRemoteComposeDocumentLifecycleListener {
+    method public void onDetachedFromWindow();
+    method public void onDocumentSet(@NonNull android.content.Context, @NonNull android.car.builtin.remotecompose.CarRemoteComposeDocumentBridge);
+  }
+
+  public final class CarRemoteComposePlayerFactory {
+    method @NonNull public static android.view.View createPlayer(@NonNull android.content.Context, @Nullable android.util.AttributeSet, @NonNull java.util.List<android.car.builtin.remotecompose.CarRemoteComposeDocumentLifecycleListener>);
+  }
+
+  public final class RemoteViewsPlatformHelper {
+    method public static void setLayoutInflaterFactory(@NonNull android.widget.RemoteViews, @NonNull android.view.LayoutInflater.Factory2);
+  }
+
+}
+
 package android.car.builtin.util {
 
   public final class AssistUtilsHelper {
