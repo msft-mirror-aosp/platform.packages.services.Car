@@ -1629,3 +1629,11 @@ package android.car.watchdog {
 
 }
 
+package android.car.widget.remotecompose {
+
+  @FlaggedApi("android.appwidget.flags.replaceable_remote_compose_player") public final class CarRemoteComposeApplier {
+    method @FlaggedApi("android.appwidget.flags.replaceable_remote_compose_player") public static void applyCarRemoteComposePlayer(@NonNull android.widget.RemoteViews);
+  }
+
+}
+
