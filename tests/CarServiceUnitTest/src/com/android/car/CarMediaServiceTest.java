@@ -19,10 +19,8 @@ package com.android.car;
 import static android.car.CarOccupantZoneManager.INVALID_USER_ID;
 import static android.car.CarOccupantZoneManager.OccupantZoneInfo.INVALID_ZONE_ID;
 import static android.car.feature.Flags.FLAG_BACKGROUND_AUDIO_WHILE_DRIVING_REFACTOR;
-import static android.car.feature.Flags.FLAG_CLEAR_USER_DATA_ON_STOPPED;
 import static android.car.media.CarMediaManager.MEDIA_SOURCE_MODE_BROWSE;
 import static android.car.media.CarMediaManager.MEDIA_SOURCE_MODE_PLAYBACK;
-import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_INVISIBLE;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPED;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_VISIBLE;
 
@@ -81,7 +79,6 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.UserHandle;
 import android.os.UserManager;
-import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.CheckFlagsRule;
 import android.platform.test.flag.junit.DeviceFlagsValueProvider;
@@ -503,35 +500,6 @@ public final class CarMediaServiceTest extends AbstractExtendedMockitoTestCase {
                 .isEqualTo(MEDIA_COMPONENT);
     }
 
-    @DisableFlags(FLAG_CLEAR_USER_DATA_ON_STOPPED)
-    @Test
-    public void testDefaultMediaSource_userDataRemoved() {
-        mockGetCallingUserHandle(TEST_USER_ID);
-        initMediaService(MEDIA_CLASS);
-
-        // Set a different media source for another user.
-        mockGetCallingUserHandle(ANOTHER_TEST_USER_ID);
-        sendUserLifecycleEvent(new UserLifecycleEvent(USER_LIFECYCLE_EVENT_TYPE_VISIBLE,
-                ANOTHER_TEST_USER_ID));
-        mCarMediaService.setMediaSource(MEDIA_COMPONENT2, MEDIA_SOURCE_MODE_PLAYBACK,
-                ANOTHER_TEST_USER_ID);
-        assertThat(mCarMediaService.getMediaSource(MEDIA_SOURCE_MODE_PLAYBACK,
-                        ANOTHER_TEST_USER_ID))
-                .isEqualTo(MEDIA_COMPONENT2);
-
-        // Background user becomes invisible.
-        sendUserLifecycleEvent(new UserLifecycleEvent(USER_LIFECYCLE_EVENT_TYPE_INVISIBLE,
-                ANOTHER_TEST_USER_ID));
-
-        // Now returns the default media source.
-        assertThat(mCarMediaService.getMediaSource(MEDIA_SOURCE_MODE_BROWSE, ANOTHER_TEST_USER_ID))
-                .isEqualTo(MEDIA_COMPONENT);
-        assertThat(mCarMediaService.getMediaSource(MEDIA_SOURCE_MODE_PLAYBACK,
-                        ANOTHER_TEST_USER_ID))
-                .isEqualTo(MEDIA_COMPONENT);
-    }
-
-    @EnableFlags(FLAG_CLEAR_USER_DATA_ON_STOPPED)
     @Test
     public void testUserDataRemoved_onUserStopped() {
         mockGetCallingUserHandle(TEST_USER_ID);
@@ -547,14 +515,7 @@ public final class CarMediaServiceTest extends AbstractExtendedMockitoTestCase {
                 ANOTHER_TEST_USER_ID))
                 .isEqualTo(MEDIA_COMPONENT2);
 
-        // Background user becomes invisible. Flag is enabled, so it should NOT clear data.
-        sendUserLifecycleEvent(new UserLifecycleEvent(USER_LIFECYCLE_EVENT_TYPE_INVISIBLE,
-                ANOTHER_TEST_USER_ID));
-        assertThat(mCarMediaService.getMediaSource(MEDIA_SOURCE_MODE_PLAYBACK,
-                ANOTHER_TEST_USER_ID))
-                .isEqualTo(MEDIA_COMPONENT2);
-
-        // Background user stopped. Flag is enabled, so it should clear data.
+        // Background user stopped. Clear the user data.
         sendUserLifecycleEvent(new UserLifecycleEvent(USER_LIFECYCLE_EVENT_TYPE_STOPPED,
                 ANOTHER_TEST_USER_ID));
 
