@@ -44,6 +44,7 @@ import static android.media.AudioManager.FLAG_FROM_KEY;
 import static android.media.AudioManager.FLAG_PLAY_SOUND;
 import static android.media.AudioManager.FLAG_SHOW_UI;
 import static android.media.audiopolicy.Flags.enableFadeManagerConfiguration;
+import static android.media.audiopolicy.Flags.multiZoneAudio;
 import static android.view.KeyEvent.ACTION_DOWN;
 import static android.view.KeyEvent.KEYCODE_VOLUME_DOWN;
 import static android.view.KeyEvent.KEYCODE_VOLUME_MUTE;
@@ -921,6 +922,9 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             writer.printf("Run in legacy mode? %b\n", runInLegacyMode());
             writer.printf("Rely on core audio for volume? %b\n", mUseCoreAudioVolume);
             writer.printf("Rely on core audio for routing? %b\n",  mUseCoreAudioRouting);
+            writer.increaseIndent();
+            writer.printf("Multi-zone engine audio available? %b\n",  multiZoneAudio());
+            writer.decreaseIndent();
             writer.printf("Configured using audio control? %b\n", mCarAudioControlHalConfig);
             writer.printf("Audio Patch APIs enabled? %b\n", areAudioPatchAPIsEnabled());
             writer.printf("Persist master mute state? %b\n", persistMasterMuteState());
@@ -1466,6 +1470,13 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         enforcePermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS);
         requireNonLegacyRouting();
 
+        // If using core audio routing, MZ audio share is not supported.
+        if (mUseCoreAudioRouting) {
+            Slogf.d(TAG, "allowMediaAudioOnPrimaryZone Core Audio Routing is used. "
+                            + "MZ audio share is not supported.");
+            return false;
+        }
+
         boolean canApprove = mMediaRequestHandler.isAudioMediaCallbackRegistered(token);
         if (!allow || !canApprove) {
             if (!canApprove) {
@@ -1897,8 +1908,8 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
     }
 
     private String getOutputDeviceAddressForUsageInternal(int zoneId, int usage) {
-        int contextForUsage = getCarAudioContext()
-                .getContextForAudioAttribute(CarAudioContext.getAudioAttributeFromUsage(usage));
+        int contextForUsage = getCarAudioContext().getContextForAudioAttribute(
+                CarAudioContext.getAudioAttributeFromUsage(usage), zoneId);
         return getCarAudioZone(zoneId).getAddressForContext(contextForUsage);
     }
 
@@ -2034,7 +2045,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
                 continue;
             }
             CarAudioZone audioZone = getCarAudioZone(zoneId);
-            setUserIdDeviceAffinitiesLocked(audioZone, userId, zoneId);
+            setUserIdDeviceAffinitiesLocked(audioZone, userId);
         }
     }
 
@@ -2065,7 +2076,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             int zoneId = audioZones[count];
             int userId = getUserIdForZone(zoneId);
             CarAudioZone audioZone = getCarAudioZone(zoneId);
-            setUserIdDeviceAffinitiesLocked(audioZone, userId, zoneId);
+            setUserIdDeviceAffinitiesLocked(audioZone, userId);
         }
 
         return false;
@@ -2900,7 +2911,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         }
 
         @AudioContext int audioContext =
-                mCarAudioContext.getContextForAudioAttribute(audioAttributes);
+                mCarAudioContext.getContextForAudioAttribute(audioAttributes, zoneId);
         return getVolumeGroupIdForAudioContextLocked(zoneId, audioContext);
     }
 
@@ -3169,7 +3180,6 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
     private boolean shareUserIdMediaInMainZoneLocked(int userId, CarAudioZone audioZone) {
         List<AudioDeviceInfo> devices = getAudioDeviceInfos(audioZone);
         devices.add(getMediaDeviceForPrimaryZoneLocked());
-
         return setUserIdDeviceAffinityLocked(devices, userId, audioZone.getId());
     }
 
@@ -3256,6 +3266,28 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
 
     @GuardedBy("mImplLock")
     private boolean resetUserIdMediaInMainZoneLocked(int userId, CarAudioZone audioZone) {
+        return mUseCoreAudioRouting
+                ? resetUserIdMediaInMainZoneWithCoreAudioRoutingLocked(userId, audioZone)
+                : resetUserIdMediaInMainZoneWithLegacyRoutingLocked(userId, audioZone);
+    }
+
+    @GuardedBy("mImplLock")
+    private boolean resetUserIdMediaInMainZoneWithCoreAudioRoutingLocked(int userId,
+            CarAudioZone audioZone) {
+        var strategyId = CoreAudioHelper.getStrategyForAudioAttributes(MEDIA_AUDIO_ATTRIBUTE,
+                audioZone.getId());
+        var strategy = CoreAudioHelper.getStrategy(strategyId);
+        if (strategy == null) {
+            Slogf.e(TAG, "resetUserIdMediaInMainZoneLocked failed to get strategy id %d "
+                    + "for media in zone %d", strategyId, audioZone.getId());
+            return false;
+        }
+        return mAudioManagerWrapper.removePreferredDeviceForStrategy(strategy);
+    }
+
+    @GuardedBy("mImplLock")
+    private boolean resetUserIdMediaInMainZoneWithLegacyRoutingLocked(int userId,
+            CarAudioZone audioZone) {
         List<AudioDeviceInfo> devices = getAudioDeviceInfos(audioZone);
         return setUserIdDeviceAffinityLocked(devices, userId, audioZone.getId());
     }
@@ -3265,7 +3297,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             AudioAttributes audioAttributes) {
         enforcePermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS);
         requireNonLegacyRouting();
-        int contextForUsage = mCarAudioContext.getContextForAudioAttribute(audioAttributes);
+        int contextForUsage = mCarAudioContext.getContextForAudioAttribute(audioAttributes, zoneId);
         Preconditions.checkArgument(!CarAudioContext.isInvalidContextId(contextForUsage),
                 "Invalid audio attribute usage %s", audioAttributes);
         return getAudioDeviceInfoOrThrowIfNotFound(getCarAudioZoneLocked(zoneId)
@@ -3812,7 +3844,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         CarAudioZone primaryAudioZone = getCarAudioZoneLocked(PRIMARY_AUDIO_ZONE);
         AudioDeviceAttributes audioDeviceAttributes =
                 primaryAudioZone.getAudioDeviceForContext(mCarAudioContext
-                        .getContextForAudioAttribute(MEDIA_AUDIO_ATTRIBUTE));
+                        .getContextForAudioAttribute(MEDIA_AUDIO_ATTRIBUTE, PRIMARY_AUDIO_ZONE));
         return getAudioDeviceInfoOrThrowIfNotFound(audioDeviceAttributes);
     }
 
@@ -4030,7 +4062,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         // If the user has changed, be sure to remove from current routing
         // This would be true even if the new user is UserManagerHelper.USER_NULL,
         // as that indicates the user has logged out.
-        removeUserIdDeviceAffinitiesLocked(prevUserId);
+        removeUserRoutingForZoneLocked(prevUserId);
 
         if (userId == UserManagerHelper.USER_NULL) {
             // Reset zone back to driver user id
@@ -4040,9 +4072,12 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         }
 
         // Only set user id device affinities for driver when it is the driver's occupant zone
+        // By default user settings are assigned to driver when there is no occupant in a zone
+        // but audio routing is not configured since it would conflict with the driver occupant.
         if (userId != driverUserId || occupantZoneId == occupantZoneForDriver) {
-            setUserIdDeviceAffinitiesLocked(audioZone, userId, audioZoneId);
+            setAudioRoutingForUserIdAndZoneLocked(audioZone, userId);
         }
+
         audioZone.updateVolumeGroupsSettingsForUser(userId);
         mFocusHandler.updateUserForZoneId(audioZoneId, userId);
         setUserIdForAudioZoneLocked(userId, audioZoneId);
@@ -4051,6 +4086,35 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         if (audioZoneId == PRIMARY_AUDIO_ZONE) {
             restoreAudioEffectsLocked(userId);
         }
+    }
+
+    @GuardedBy("mImplLock")
+    private void setAudioRoutingForUserIdAndZoneLocked(CarAudioZone zone, @UserIdInt  int userId) {
+        if (userId == UserManagerHelper.USER_NULL) {
+            return;
+        }
+        if (multiZoneAudio() && mUseCoreAudioRouting) {
+            if (!mAudioManagerWrapper.assignUserIdToAudioZone(userId, zone.getId())) {
+                Slogf.e(TAG, "assignUserIdToAudioZone for core audio routing failed for userId(%d) "
+                        + "and audioZoneId(%d)", userId, zone.getId());
+            }
+            return;
+        }
+        setUserIdDeviceAffinitiesLocked(zone, userId);
+    }
+
+    @GuardedBy("mImplLock")
+    private void removeUserRoutingForZoneLocked(@UserIdInt int userId) {
+        if (userId == UserManagerHelper.USER_NULL) {
+            return;
+        }
+        if (multiZoneAudio() && mUseCoreAudioRouting) {
+            if (!mAudioManagerWrapper.unassignUserIdFromAudioZone(userId)) {
+                Slogf.e(TAG, "unassignUserIdFromAudioZone failed for userId(%d)", userId);
+            }
+            return;
+        }
+        removeUserIdDeviceAffinitiesLocked(userId);
     }
 
     @GuardedBy("mImplLock")
@@ -4096,8 +4160,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
     }
 
     @GuardedBy("mImplLock")
-    private void setUserIdDeviceAffinitiesLocked(CarAudioZone zone, @UserIdInt int userId,
-            int audioZoneId) {
+    private void setUserIdDeviceAffinitiesLocked(CarAudioZone zone, @UserIdInt int userId) {
         if (mIsAudioServerDown || mRoutingAudioPolicy == null) {
             Slogf.w(TAG, "setUserIdDeviceAffinitiesLocked failed, audio policy not in bad state");
             return;
@@ -4107,7 +4170,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             throw new IllegalStateException(String.format(
                     "setUserIdDeviceAffinity for userId %d in zone %d Failed,"
                             + " could not set audio routing.",
-                    userId, audioZoneId));
+                    userId, zone.getId()));
         }
     }
 

@@ -632,10 +632,15 @@ public final class CarAudioContext {
     }
 
     Set<Integer> getUniqueContextsForAudioAttributes(List<AudioAttributes> audioAttributes) {
+        return getUniqueContextsForAudioAttributes(audioAttributes, PRIMARY_AUDIO_ZONE);
+    }
+
+    Set<Integer> getUniqueContextsForAudioAttributes(List<AudioAttributes> audioAttributes,
+            int zoneId) {
         Objects.requireNonNull(audioAttributes, "Audio attributes can not be null");
         Set<Integer> uniqueContexts = new ArraySet<>();
         for (int index = 0; index < audioAttributes.size(); index++) {
-            uniqueContexts.add(getContextForAudioAttribute(audioAttributes.get(index)));
+            uniqueContexts.add(getContextForAudioAttribute(audioAttributes.get(index), zoneId));
         }
 
         uniqueContexts.remove(INVALID);
