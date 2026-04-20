@@ -1085,7 +1085,7 @@ public final class VehiclePropertyIds {
     @RequiresPermission.Write(@RequiresPermission(Car.PERMISSION_ADJUST_RANGE_REMAINING))
     public static final int RANGE_REMAINING = 291504904;
     /**
-     * EV battery average temperature
+     * EV battery average temperature in Celsius.
      *
      * <p>Exposes the temperature of the battery in an EV. If multiple batteries exist in the EV, or
      * multiple temperature sensors exist, this property will be set to a meaningful weighted

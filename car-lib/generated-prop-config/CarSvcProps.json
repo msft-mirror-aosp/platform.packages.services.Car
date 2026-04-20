@@ -794,7 +794,7 @@
     "EV_BATTERY_AVERAGE_TEMPERATURE": {
       "propertyName": "EV_BATTERY_AVERAGE_TEMPERATURE",
       "propertyId": 291504910,
-      "description": "EV battery average temperature",
+      "description": "EV battery average temperature in Celsius.",
       "propertyType": "Float",
       "areaType": "GLOBAL",
       "changeMode": "CONTINUOUS",
