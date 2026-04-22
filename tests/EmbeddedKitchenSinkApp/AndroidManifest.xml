@@ -610,5 +610,18 @@
             android:exported="false">
         </receiver>
 
+        <service
+            android:name=".autofill.KitchenSinkAutofillService"
+            android:label="Kitchen Sink Autofill Service"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
      </application>
 </manifest>
