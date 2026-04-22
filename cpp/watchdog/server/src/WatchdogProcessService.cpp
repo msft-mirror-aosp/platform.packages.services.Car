@@ -1122,6 +1122,9 @@ Result<void> WatchdogProcessService::updateVhal(const VehiclePropValue& value) {
             ALOGW("%s", errorMsg.c_str());
             return Error() << errorMsg;
         }
+        if (mVhalService == nullptr) {
+            return Error() << "VHAL handle not available.";
+        }
         vhalService = mVhalService;
     }
 
@@ -1172,6 +1175,10 @@ void WatchdogProcessService::queryVhalProperties() {
     std::shared_ptr<IVhalClient> vhalService;
     {
         Mutex::Autolock lock(mMutex);
+        if (mVhalService == nullptr) {
+            ALOGE("VHAL handle not available.");
+            return;
+        }
         vhalService = mVhalService;
     }
     std::unordered_set<VehicleProperty> notSupportedProperties;
@@ -1193,6 +1200,10 @@ void WatchdogProcessService::queryVhalProperties() {
 void WatchdogProcessService::subscribeToVhalHeartBeat() {
     {
         Mutex::Autolock lock(mMutex);
+        if (mVhalSubscriptionClient == nullptr) {
+            ALOGE("VHAL subscription client not available.");
+            return;
+        }
         if (mNotSupportedVhalProperties.count(VehicleProperty::VHAL_HEARTBEAT) > 0) {
             ALOGW("VHAL doesn't support VHAL_HEARTBEAT. Checking VHAL health is disabled.");
             return;
