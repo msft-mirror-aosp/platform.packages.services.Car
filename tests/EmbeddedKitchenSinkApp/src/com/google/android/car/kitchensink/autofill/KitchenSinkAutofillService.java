@@ -88,7 +88,7 @@ public final class KitchenSinkAutofillService extends AutofillService {
         for (ViewNode node : fields) {
             AutofillId id = node.getAutofillId();
             String hint = getHint(node);
-            String value = getSampleValue1(hint, node);
+            String value = getSampleValue1(hint);
             if (value != null) {
                 RemoteViews presentation = createPresentation(value);
                 dataset1.setValue(id, AutofillValue.forText(value), presentation);
@@ -105,7 +105,7 @@ public final class KitchenSinkAutofillService extends AutofillService {
         for (ViewNode node : fields) {
             AutofillId id = node.getAutofillId();
             String hint = getHint(node);
-            String value = getSampleValue2(hint, node);
+            String value = getSampleValue2(hint);
             if (value != null) {
                 RemoteViews presentation = createPresentation(value);
                 dataset2.setValue(id, AutofillValue.forText(value), presentation);
@@ -154,7 +154,7 @@ public final class KitchenSinkAutofillService extends AutofillService {
         return "";
     }
 
-    private String getSampleValue1(String hint, ViewNode node) {
+    private String getSampleValue1(String hint) {
         if (hint.contains("email")) return "test@example.com";
         if (hint.contains("password")) return "password123";
         if (hint.contains("phone")) return "555-1234";
@@ -164,7 +164,7 @@ public final class KitchenSinkAutofillService extends AutofillService {
         return "Value 1";
     }
 
-    private String getSampleValue2(String hint, ViewNode node) {
+    private String getSampleValue2(String hint) {
         if (hint.contains("email")) return "another@example.com";
         if (hint.contains("password")) return "secret456";
         if (hint.contains("phone")) return "555-5678";

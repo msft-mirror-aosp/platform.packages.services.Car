@@ -96,6 +96,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="numberPassword"
+                android:autofillHints="password"
                 android:singleLine="true"/>
 
             <TextView
@@ -130,6 +131,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="phone"
+                android:autofillHints="phone"
                 android:singleLine="true"/>
 
             <TextView
@@ -141,11 +143,11 @@
                 android:text="Plain Text:"/>
 
             <EditText
-                android:id="@+id/plain_text_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="text"
+                android:hint="plain_text"
                 android:singleLine="true"/>
         </LinearLayout>
 
@@ -229,7 +231,6 @@
                 android:text="Cap Words:"/>
 
             <EditText
-                android:id="@+id/cap_words_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -245,11 +246,11 @@
                 android:text="Email Address:"/>
 
             <EditText
-                android:id="@+id/email_address_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textEmailAddress"
+                android:autofillHints="emailAddress"
                 android:singleLine="true"/>
         </LinearLayout>
 
@@ -265,7 +266,6 @@
                 android:text="Email Subject:"/>
 
             <EditText
-                android:id="@+id/email_subject_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -281,7 +281,6 @@
                 android:text="Filter:"/>
 
             <EditText
-                android:id="@+id/filter_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -301,7 +300,6 @@
                 android:text="IME Multiline:"/>
 
             <EditText
-                android:id="@+id/ime_multiline_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -317,7 +315,6 @@
                 android:text="Long Message:"/>
 
             <EditText
-                android:id="@+id/long_message_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -337,7 +334,6 @@
                 android:text="MultiLine:"/>
 
             <EditText
-                android:id="@+id/multiline_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -353,7 +349,6 @@
                 android:text="No Suggestions:"/>
 
             <EditText
-                android:id="@+id/no_suggestions_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -373,11 +368,11 @@
                 android:text="Password:"/>
 
             <EditText
-                android:id="@+id/password_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textPassword"
+                android:autofillHints="password"
                 android:singleLine="true"/>
 
             <TextView
@@ -389,11 +384,11 @@
                 android:text="Person Name:"/>
 
             <EditText
-                android:id="@+id/person_name_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textPersonName"
+                android:autofillHints="name"
                 android:singleLine="true"/>
         </LinearLayout>
 
@@ -409,11 +404,11 @@
                 android:text="Phonetic:"/>
 
             <EditText
-                android:id="@+id/phonetic_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textPhonetic"
+                android:autofillHints="name"
                 android:singleLine="true"/>
 
             <TextView
@@ -425,11 +420,11 @@
                 android:text="Postal Address:"/>
 
             <EditText
-                android:id="@+id/postal_address_edit"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textPostalAddress"
+                android:autofillHints="postalAddress"
                 android:singleLine="true"/>
         </LinearLayout>
 
@@ -483,6 +478,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textVisiblePassword"
+                android:autofillHints="password"
                 android:singleLine="true"/>
 
             <TextView
@@ -517,6 +513,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textWebEmailAddress"
+                android:autofillHints="emailAddress"
                 android:singleLine="true"/>
 
             <TextView
@@ -532,6 +529,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:inputType="textWebPassword"
+                android:autofillHints="password"
                 android:singleLine="true"/>
         </LinearLayout>
 
