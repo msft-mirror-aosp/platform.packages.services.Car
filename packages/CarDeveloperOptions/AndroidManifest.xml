@@ -3120,7 +3120,7 @@
         </activity>
 
         <activity
-            android:name="com.android.settings.Settings$AccessibilityEditShortcutsActivity"
+            android:name="com.android.settings.accessibility.AccessibilityEditShortcutsActivity"
             android:enabled="false"
             android:exported="false"
             tools:node="merge"
