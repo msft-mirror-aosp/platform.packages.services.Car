@@ -205,8 +205,13 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
                                     // PackageManager queries when we check for available
                                     // MediaBrowseServices, so we iterate to find the next available
                                     // source.
-                                    for (ComponentName component
-                                            : getLastMediaSourcesInternal(j, userId)) {
+                                    // Always add the default source at the end as a fallback,
+                                    // to ensure there is a valid media source, in case that the
+                                    // package being removed is the only one in the list.
+                                    ArrayList<ComponentName> sources =
+                                            getLastMediaSourcesInternal(j, userId);
+                                    sources.add(getDefaultMediaSource(userId));
+                                    for (ComponentName component : sources) {
                                         if (component == null) {
                                             Slogf.w(CarLog.TAG_MEDIA, "component is null, "
                                                     + "skip comparison");
