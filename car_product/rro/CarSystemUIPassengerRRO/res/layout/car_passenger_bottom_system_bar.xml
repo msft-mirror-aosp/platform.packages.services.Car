@@ -31,7 +31,7 @@
         android:layout_height="wrap_content"
         android:layoutDirection="ltr">
 
-        <!--TODO() b/260661022, HVACAreaId to dynamically change based on CarOccupantZoneId -->
+        <!-- HVACAreaId is hardcoded and does not dynamically change based on CarOccupantZoneId. See b/260661022 for context. -->
         <com.android.systemui.car.hvac.TemperatureControlView
             android:id="@+id/passenger_hvac"
             android:layout_width="wrap_content"
