@@ -611,14 +611,13 @@ Return<void> Enumerator::getDisplayIdList(getDisplayIdList_cb _list_cb) {
     return mServiceFactory->getService()->getDisplayIdList(_list_cb);
 }
 
-// TODO(b/149874793): Add implementation for EVS Manager and Sample driver
+// Implementation for ultrasonics support is currently missing. See b/149874793 for context.
 Return<void> Enumerator::getUltrasonicsArrayList(getUltrasonicsArrayList_cb _hidl_cb) {
     hardware::hidl_vec<UltrasonicsArrayDesc> ultrasonicsArrayDesc;
     _hidl_cb(ultrasonicsArrayDesc);
     return Void();
 }
 
-// TODO(b/149874793): Add implementation for EVS Manager and Sample driver
 Return<sp<IEvsUltrasonicsArray>> Enumerator::openUltrasonicsArray(
         const hidl_string& ultrasonicsArrayId) {
     (void)ultrasonicsArrayId;
@@ -626,7 +625,6 @@ Return<sp<IEvsUltrasonicsArray>> Enumerator::openUltrasonicsArray(
     return pEvsUltrasonicsArray;
 }
 
-// TODO(b/149874793): Add implementation for EVS Manager and Sample driver
 Return<void> Enumerator::closeUltrasonicsArray(
         const ::android::sp<IEvsUltrasonicsArray>& evsUltrasonicsArray) {
     (void)evsUltrasonicsArray;
