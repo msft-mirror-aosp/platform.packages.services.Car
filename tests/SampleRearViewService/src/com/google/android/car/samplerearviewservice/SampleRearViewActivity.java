@@ -75,9 +75,11 @@ public class SampleRearViewActivity extends Activity {
                 @Override
                 public void onCameraAvailable(String cameraId) {
                     Log.d(TAG, "Camera available: " + cameraId);
-                    // If we haven't found our camera yet, or this is it, try to open it.
-                    if (mCameraId == null || cameraId.equals(mCameraId)) {
-                        openCamera();
+                    if (mCameraId == null) {
+                        discoverRearCameraId();
+                    }
+                    if (cameraId.equals(mCameraId)) {
+                        checkConditionsAndOpen();
                     }
                 }
 
@@ -86,6 +88,87 @@ public class SampleRearViewActivity extends Activity {
                     Log.d(TAG, "Camera unavailable: " + cameraId);
                 }
             };
+
+    /**
+     * Attempts to find the automotive rear-view camera ID if not already found.
+     */
+    private void discoverRearCameraId() {
+        try {
+            String[] cameraIdList = mCameraManager.getCameraIdList();
+            if (cameraIdList == null || cameraIdList.length == 0) {
+                Log.w(TAG, "No cameras detected. Waiting for a camera to become available.");
+                return;
+            }
+
+            for (String cameraId : cameraIdList) {
+                CameraCharacteristics characteristics =
+                        mCameraManager.getCameraCharacteristics(cameraId);
+                if (isRearCamera(characteristics) && isRearFacingCamera(characteristics)) {
+                    mCameraId = cameraId;
+                    break;
+                }
+            }
+
+            if (mCameraId == null) {
+                Log.e(TAG, "Cameras are present, but no EXTERIOR_REAR camera found. Aborting.");
+                finish();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to get camera ID list", e);
+        }
+    }
+
+    private boolean isRearCamera(CameraCharacteristics characteristics) {
+        Integer cameraLocation =
+                characteristics.get(CameraCharacteristics.AUTOMOTIVE_LOCATION);
+        return cameraLocation != null
+                && cameraLocation == CameraCharacteristics.AUTOMOTIVE_LOCATION_EXTERIOR_REAR;
+    }
+
+    private boolean isRearFacingCamera(CameraCharacteristics characteristics) {
+        int[] cameraLensFacing =
+                characteristics.get(CameraCharacteristics.AUTOMOTIVE_LENS_FACING);
+        if (cameraLensFacing != null) {
+            for (int facing : cameraLensFacing) {
+                if (facing == CameraCharacteristics.AUTOMOTIVE_LENS_FACING_EXTERIOR_REAR) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Checks if all conditions are met to open the camera and initiates the process.
+     *
+     * <p>Conditions include:
+     * 1. Camera ID discovered.
+     * 2. Camera reported as available by CameraManager.
+     * 3. Surface ready for preview.
+     */
+    private void checkConditionsAndOpen() {
+        // Ensure this method, and thus the camera operations it triggers, are always run on
+        // the dedicated camera thread.
+        if (mHandler == null) {
+            return;
+        }
+        if (Thread.currentThread() != mHandler.getLooper().getThread()) {
+            mHandler.post(this::checkConditionsAndOpen);
+            return;
+        }
+
+        if ((mCameraId == null)
+                || !mSurfaceAvailable.get()
+                || (mCameraDevice != null)
+                || mOpeningCamera) {
+            Log.d(TAG, "Conditions not met: mCameraId=" + mCameraId
+                    + ", mSurfaceAvailable=" + mSurfaceAvailable.get()
+                    + ", mCameraDevice=" + mCameraDevice
+                    + ", mOpeningCamera=" + mOpeningCamera);
+            return;
+        }
+        openCamera();
+    }
 
     /**
      * Initiates the creation of a {@link CameraCaptureSession}.
@@ -181,9 +264,9 @@ public class SampleRearViewActivity extends Activity {
 
     private void stopPreview() {
         if (!mPreviewRunning.get()) {
-            Log.w(TAG, "Trying to stop the preview that is not running.");
             return;
         }
+        Log.d(TAG, "Stopping preview");
         if (mCaptureSession != null) {
             try {
                 mCaptureSession.stopRepeating();
@@ -359,85 +442,15 @@ public class SampleRearViewActivity extends Activity {
     /**
      * Opens the rear-view camera.
      *
-     * <p>This method enforces thread safety by ensuring all logic runs on {@code mHandler}. It
-     * selects the automotive rear-view camera and initiates the connection.
+     * <p>This method selects the automotive rear-view camera and initiates the connection.
      *
      * <p>On failure, it schedules a full camera reset and retry.
      */
-    public void openCamera() {
-        if (mHandler == null) {
-            return;
-        }
-
-        // Ensure all camera state management happens on the single handler thread.
-        if (Thread.currentThread() != mHandler.getLooper().getThread()) {
-            mHandler.post(() -> openCamera());
-            return;
-        }
-
-        if (mCameraDevice != null || mOpeningCamera) {
-            Log.w(TAG, "Camera already open or opening.");
-            return;
-        }
-
-        if (!mSurfaceAvailable.get()
-                || mSurfaceView == null
-                || !mSurfaceView.getHolder().getSurface().isValid()) {
-            Log.w(TAG, "Postponing openCamera: surface is not ready.");
-            return;
-        }
-
-        String[] cameraIdList = null;
+    private void openCamera() {
         try {
-            cameraIdList = mCameraManager.getCameraIdList();
-            for (String cameraId : cameraIdList) {
-                Log.d(TAG, "Found  camera with ID: " + cameraId);
-                CameraCharacteristics characteristics =
-                        mCameraManager.getCameraCharacteristics(cameraId);
-                int[] cameraLensFacing =
-                        characteristics.get(CameraCharacteristics.AUTOMOTIVE_LENS_FACING);
-                Integer cameraLocation =
-                        characteristics.get(CameraCharacteristics.AUTOMOTIVE_LOCATION);
-
-                boolean isAutomotiveRearFacing = false;
-                if (cameraLensFacing != null) {
-                    for (int facing : cameraLensFacing) {
-                        if (facing == CameraCharacteristics.AUTOMOTIVE_LENS_FACING_EXTERIOR_REAR) {
-                            isAutomotiveRearFacing = true;
-                            break;
-                        }
-                    }
-                }
-
-                boolean isRearLocation = false;
-                if (cameraLocation != null) {
-                    isRearLocation =
-                            (cameraLocation
-                                    == CameraCharacteristics.AUTOMOTIVE_LOCATION_EXTERIOR_REAR);
-                }
-
-                if (isAutomotiveRearFacing && isRearLocation) {
-                    mCameraId = cameraId;
-                    break;
-                }
-            }
-
-            if (mCameraId == null) {
-                if (cameraIdList == null || cameraIdList.length == 0) {
-                    // AvailabilityCallback will retry to open the camera when cameras become
-                    // available
-                    Log.w(TAG, "No cameras detected. Waiting for a camera to become available.");
-                } else {
-                    Log.e(TAG, "Cameras are present, but no EXTERIOR_REAR camera found. Aborting.");
-                    finish();
-                }
-            } else {
-                Log.i(TAG, "Opening camera with ID: " + mCameraId);
-                // Initiate asynchronous camera opening. The mOpeningCamera is held true until
-                // the CameraDevice.StateCallback#onOpened is called, or an error occurs.
-                mOpeningCamera = true;
-                mCameraManager.openCamera(mCameraId, mCameraStateListener, mHandler);
-            }
+            Log.i(TAG, "Opening camera with ID: " + mCameraId);
+            mOpeningCamera = true;
+            mCameraManager.openCamera(mCameraId, mCameraStateListener, mHandler);
         } catch (Exception e) {
             Log.e(TAG, "Failed to open camera.", e);
             closeCamera();
@@ -457,7 +470,10 @@ public class SampleRearViewActivity extends Activity {
         public void surfaceCreated(SurfaceHolder holder) {
             Log.i(TAG, "Surface created");
             mSurfaceAvailable.set(true);
-            openCamera();
+            if (mCameraId == null) {
+                discoverRearCameraId();
+            }
+            checkConditionsAndOpen();
         }
 
         @Override
@@ -499,6 +515,11 @@ public class SampleRearViewActivity extends Activity {
             Log.d(TAG, "Camera opened");
             mCameraDevice = camera;
             mOpeningCamera = false;
+            if (!mSurfaceAvailable.get()) {
+                Log.w(TAG, "Camera opened but surface no longer ready. Closing.");
+                closeCamera();
+                return;
+            }
             startCaptureSession();
         }
 
