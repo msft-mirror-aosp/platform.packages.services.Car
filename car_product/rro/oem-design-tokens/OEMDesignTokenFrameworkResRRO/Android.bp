@@ -59,23 +59,3 @@ runtime_resource_overlay {
     overrides: ["OEMDesignTokenFrameworkResRRO"],
 }
 
-runtime_resource_overlay {
-    name: "OEMNorthStarFrameworkResRRO",
-    resource_dirs: [
-        "res",
-    ],
-    certificate: "platform",
-    manifest: "AndroidManifest.xml",
-    sdk_version: "current",
-    aaptflags: [
-        "--no-resource-deduping",
-        "--no-resource-removal",
-    ],
-    resource_libs: [
-        "token-shared-lib-prebuilt",
-    ],
-    static_libs: [
-        "NorthStarBase",
-        "oem-token-lib",
-    ],
-}
