@@ -16,7 +16,7 @@ package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-android_app {
+runtime_resource_overlay {
     name: "OEMDesignTokenFrameworkResRRO",
     resource_dirs: [
         "res",
@@ -28,20 +28,16 @@ android_app {
         "--no-resource-deduping",
         "--no-resource-removal",
     ],
-    libs: [
+    resource_libs: [
         "token-shared-lib-prebuilt",
     ],
     static_libs: [
         "OEMDesignTokenBase",
         "oem-token-lib",
     ],
-    enforce_uses_libs: false,
-    dex_preopt: {
-        enabled: false,
-    },
 }
 
-android_app {
+runtime_resource_overlay {
     name: "OEMDesignTokenCwFrameworkResRRO",
     resource_dirs: [
         "res",
@@ -53,20 +49,17 @@ android_app {
         "--no-resource-deduping",
         "--no-resource-removal",
     ],
-    libs: [
+    resource_libs: [
         "token-shared-lib-prebuilt",
     ],
     static_libs: [
         "CwBase",
         "oem-token-lib",
     ],
-    enforce_uses_libs: false,
-    dex_preopt: {
-        enabled: false,
-    },
+    overrides: ["OEMDesignTokenFrameworkResRRO"],
 }
 
-android_app {
+runtime_resource_overlay {
     name: "OEMNorthStarFrameworkResRRO",
     resource_dirs: [
         "res",
@@ -78,15 +71,11 @@ android_app {
         "--no-resource-deduping",
         "--no-resource-removal",
     ],
-    libs: [
+    resource_libs: [
         "token-shared-lib-prebuilt",
     ],
     static_libs: [
         "NorthStarBase",
         "oem-token-lib",
     ],
-    enforce_uses_libs: false,
-    dex_preopt: {
-        enabled: false,
-    },
 }

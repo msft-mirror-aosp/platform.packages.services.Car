@@ -22,6 +22,7 @@ $(call inherit-product-if-exists, vendor/google/nexus_overlay/fonts/fonts.mk)
 
 # All RROs to be included in car_ui_portrait builds.
 PRODUCT_PACKAGES += \
+    OEMDesignTokenCwFrameworkResRRO \
     CarEvsCameraPreviewAppRRO \
     CarUiPortraitCarServiceRRO \
     CarUiPortraitDialerRRO \
