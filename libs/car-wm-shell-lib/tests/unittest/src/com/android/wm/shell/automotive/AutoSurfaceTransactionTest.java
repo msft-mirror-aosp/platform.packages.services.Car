@@ -191,4 +191,28 @@ public class AutoSurfaceTransactionTest {
 
         verify(mSurfaceTransaction).setPosition(mSurface, 100, 200);
     }
+
+    @Test
+    public void testSetTaskSurfaceScale() {
+        float scaleX = 0.5f;
+        float scaleY = 0.8f;
+
+        mTransaction.setTaskSurfaceScale(TEST_TASK_ID, scaleX, scaleY);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setScale(mSurface, scaleX, scaleY);
+    }
+
+    @Test
+    public void testSetTaskSurfaceMatrix() {
+        float dsdx = 1.0f;
+        float dtdx = 0.1f;
+        float dtdy = 0.2f;
+        float dsdy = 1.1f;
+
+        mTransaction.setTaskSurfaceMatrix(TEST_TASK_ID, dsdx, dtdx, dtdy, dsdy);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setMatrix(mSurface, dsdx, dtdx, dtdy, dsdy);
+    }
 }

@@ -207,6 +207,37 @@ public class AutoSurfaceTransaction {
     }
 
     /**
+     * Sets the task surface scale.
+     *
+     * @param taskId The taskId whose surface needs to be updated.
+     * @param scaleX The scale in X direction.
+     * @param scaleY The scale in Y direction.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setTaskSurfaceScale(int taskId, float scaleX, float scaleY) {
+        SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
+        mTransaction.setScale(surfaceControl, scaleX, scaleY);
+        return this;
+    }
+
+    /**
+     * Sets the task surface matrix.
+     *
+     * @param taskId The taskId whose surface needs to be updated.
+     * @param dsdx The X scale.
+     * @param dtdx The X skew.
+     * @param dtdy The Y skew.
+     * @param dsdy The Y scale.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setTaskSurfaceMatrix(int taskId, float dsdx, float dtdx,
+            float dtdy, float dsdy) {
+        SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
+        mTransaction.setMatrix(surfaceControl, dsdx, dtdx, dtdy, dsdy);
+        return this;
+    }
+
+    /**
      * Sets the alpha of an {@link AutoDecor}.
      * @param autoDecor The {@link AutoDecor} to update.
      * @param alpha The decor surface alpha.
