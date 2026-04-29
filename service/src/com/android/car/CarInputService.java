@@ -513,8 +513,6 @@ public class CarInputService extends ICarInput.Stub
         // Special case key code that have special "long press" handling for automotive
         switch (event.getKeyCode()) {
             case KeyEvent.KEYCODE_VOICE_ASSIST:
-                // TODO: b/288107028 - Pass target display type to handleVoiceAssistKey()
-                // when passenger displays support voice assist keys
                 handleVoiceAssistKey(event, targetDisplayType);
                 return;
             case KeyEvent.KEYCODE_CALL:
@@ -784,8 +782,6 @@ public class CarInputService extends ICarInput.Stub
                 return;
             }
 
-            // TODO: b/288107028 - Pass the actual target display type to onKeyEvent
-            // when passenger displays support voice assist keys
             if (mCaptureController.onKeyEvent(targetDisplayType, event)) {
                 return;
             }
