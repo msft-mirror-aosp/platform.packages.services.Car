@@ -21,7 +21,6 @@ import android.annotation.SystemApi;
 import android.annotation.UserIdInt;
 import android.content.Context;
 import android.content.pm.UserInfo;
-import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.os.UserManager;
 
@@ -165,13 +164,6 @@ public final class UserManagerHelper {
     public static boolean isVisibleBackgroundUsersOnDefaultDisplaySupported(
             @NonNull UserManager userManager) {
         return userManager.isVisibleBackgroundUsersOnDefaultDisplaySupported();
-    }
-
-    /** Check {@link UserManager#getMaxSupportedUsers()}. */
-    public static int getMaxSupportedUsers(@NonNull Context context) {
-        return Math.max(1, SystemProperties.getInt("fw.max_users",
-                context.getResources().getSystem().getInteger(
-                        com.android.internal.R.integer.config_multiuserMaximumUsers)));
     }
 
     /** Check {@link UserManager#getMainDisplayIdAssignedToUser()}. */
