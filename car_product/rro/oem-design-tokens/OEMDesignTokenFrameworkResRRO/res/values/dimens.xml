@@ -184,13 +184,22 @@
     <!-- Horizontal padding for the SeekBar.-->
     <dimen name="car_seekbar_horizontal_padding">24dp</dimen>
     <!-- The SeekBar track height.-->
-    <dimen name="car_seekbar_track_height">24dp</dimen>
+    <dimen name="car_seekbar_track_height">8dp</dimen>
     <!-- Vertical padding that extends the touch area for the SeekBar. -->
     <dimen name="car_seekbar_track_vertical_padding">26dp</dimen>
     <!-- The stroke with of the ring around the SeekBar thumb when selected. -->
     <dimen name="car_seekbar_thumb_selected_stroke_width">8dp</dimen>
     <!-- The size of the SeekBar thumb. -->
-    <dimen name="car_seekbar_thumb_size">68dp</dimen>
+    <dimen name="car_seekbar_thumb_size">36dp</dimen>
+    <dimen name="car_seekbar_thumb_width">8dp</dimen>
+    <dimen name="car_seekbar_thumb_height">36dp</dimen>
+    <dimen name="car_seekbar_thumb_radius">4dp</dimen>
+    <dimen name="car_seekbar_track_radius">8dp</dimen>
+    <dimen name="car_seekbar_gap">8dp</dimen>
+    <dimen name="car_seekbar_thumb_full_width">24dp</dimen>
+    <dimen name="car_seekbar_padding_top">16dp</dimen>
+    <dimen name="car_seekbar_thumb_pressed_width">12dp</dimen>
+    <dimen name="car_seekbar_thumb_pressed_height">54dp</dimen>
 
     <!-- Sets the Theme android:disabledAlpha value -->
     <dimen name="car_disabled_alpha">0.35</dimen>
