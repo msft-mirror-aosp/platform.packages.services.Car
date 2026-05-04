@@ -4135,5 +4135,12 @@
             tools:node="merge"
             tools:replace="android:exported,android:enabled" />
 
+        <activity
+            android:name="com.android.settings.binarytransparency.VerifyAnotherDeviceActivity"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported,android:enabled" />
+
     </application>
 </manifest>
