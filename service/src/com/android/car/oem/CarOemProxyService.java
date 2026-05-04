@@ -204,7 +204,7 @@ public final class CarOemProxyService implements CarServiceBase {
                 .setComponent(ComponentName.unflattenFromString(mComponentName));
 
         Slogf.i(TAG, "Binding to Oem Service with intent: %s", intent);
-        mHandlerThread = CarServiceUtils.getHandlerThread(HANDLER_THREAD_NAME);
+        mHandlerThread = CarServiceUtils.acquireHandlerThread(HANDLER_THREAD_NAME);
         mHandler = handler == null ? new Handler(mHandlerThread.getLooper()) : handler;
 
         mIsOemServiceBound = mContext.bindServiceAsUser(intent, mCarOemServiceConnection,

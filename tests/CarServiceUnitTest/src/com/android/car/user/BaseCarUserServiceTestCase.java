@@ -284,7 +284,7 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
 
     @Before
     public void setupHandlerThread() {
-        mHandlerThread = CarServiceUtils.getHandlerThread(mHandlerThreadName);
+        mHandlerThread = CarServiceUtils.acquireHandlerThread(mHandlerThreadName);
         mHandler = new Handler(mHandlerThread.getLooper());
     }
 

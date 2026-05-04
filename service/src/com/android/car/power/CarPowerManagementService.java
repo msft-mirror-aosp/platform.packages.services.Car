@@ -227,16 +227,16 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private final PowerHalService mHal;
     private final SystemInterface mSystemInterface;
     private final String mHandlerThreadName = getClass().getSimpleName();
-    private final HandlerThread mHandlerThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(
             mHandlerThreadName);
     private final PowerHandler mHandler = new PowerHandler(mHandlerThread.getLooper(), this);
     // TODO(b/409037873): replace a handler thread with a short-living thread.
     @VisibleForTesting
     final PowerStateNotificationHandler mStateNotificationHandler =
-            new PowerStateNotificationHandler(CarServiceUtils.getHandlerThread(
+            new PowerStateNotificationHandler(CarServiceUtils.acquireHandlerThread(
                     POWER_STATE_NOTIFY_THREAD_NAME).getLooper());
     private final String mBroadcastHandlerThreadName = mHandlerThreadName + " broadcasts";
-    private final HandlerThread mBroadcastHandlerThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mBroadcastHandlerThread = CarServiceUtils.acquireHandlerThread(
             mBroadcastHandlerThreadName);
     private final Handler mBroadcastHandler = new Handler(mBroadcastHandlerThread.getLooper());
     // The listeners that complete simply by returning from onStateChanged()
@@ -650,7 +650,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     }
 
     @VisibleForTesting
-    protected HandlerThread getHandlerThread() {
+    protected HandlerThread acquireHandlerThread() {
         return mHandlerThread;
     }
 

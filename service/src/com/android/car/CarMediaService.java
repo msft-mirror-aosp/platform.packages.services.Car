@@ -29,7 +29,7 @@ import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_VISIBLE;
 
 import static com.android.car.CarServiceUtils.assertPermission;
 import static com.android.car.CarServiceUtils.getCommonHandlerThread;
-import static com.android.car.CarServiceUtils.getHandlerThread;
+import static com.android.car.CarServiceUtils.acquireHandlerThread;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 
 import android.annotation.NonNull;
@@ -165,7 +165,7 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
             getCommonHandlerThread().getLooper());
 
     private final String mClassName = getClass().getSimpleName();
-    private final HandlerThread mHandlerThread  = getHandlerThread(mClassName);
+    private final HandlerThread mHandlerThread  = acquireHandlerThread(mClassName);
     // Handler to receive PlaybackState callbacks from the active media controller.
     private final Handler mHandler = new Handler(mHandlerThread.getLooper());
     private final Object mLock = new Object();

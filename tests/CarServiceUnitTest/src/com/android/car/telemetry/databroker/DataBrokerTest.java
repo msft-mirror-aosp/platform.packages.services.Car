@@ -152,7 +152,7 @@ public final class DataBrokerTest extends AbstractExtendedMockitoCarServiceTestC
 
     @Before
     public void setUp() throws Exception {
-        mHandlerThread = CarServiceUtils.getHandlerThread(HANDLER_THREAD_NAME);
+        mHandlerThread = CarServiceUtils.acquireHandlerThread(HANDLER_THREAD_NAME);
         mockPackageManager();
 
         mFakeScriptExecutor = new FakeScriptExecutor();

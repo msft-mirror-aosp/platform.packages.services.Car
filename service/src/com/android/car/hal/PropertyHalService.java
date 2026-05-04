@@ -469,7 +469,7 @@ public class PropertyHalService extends HalServiceBase {
     private final VehicleHal mVehicleHal;
     private final HalPropValueBuilder mPropValueBuilder;
     private final HandlerThread mHandlerThread =
-            CarServiceUtils.getHandlerThread(getClass().getSimpleName());
+            CarServiceUtils.acquireHandlerThread(getClass().getSimpleName());
     private final Handler mHandler = new Handler(mHandlerThread.getLooper());
     private final TimeoutCallback mTimeoutCallback = new AsyncRequestTimeoutCallback();
 

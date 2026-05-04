@@ -184,7 +184,7 @@ public final class CarFeatureController implements CarServiceBase {
     private final List<String> mDisabledFeaturesFromVhal;
 
     private final String mClassName = getClass().getSimpleName();
-    private final HandlerThread mHandlerThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(
             mClassName);
     private final Handler mHandler = new Handler(mHandlerThread.getLooper());
     private final Object mLock = new Object();

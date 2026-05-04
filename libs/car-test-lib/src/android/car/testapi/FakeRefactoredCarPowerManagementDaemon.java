@@ -115,7 +115,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
 
     public FakeRefactoredCarPowerManagementDaemon(@Nullable File fileKernelSilentMode,
             @Nullable int[] customComponents) throws Exception {
-        HandlerThread handlerThread = CarServiceUtils.getHandlerThread(TAG);
+        HandlerThread handlerThread = CarServiceUtils.acquireHandlerThread(TAG);
         mHandler = new Handler(handlerThread.getLooper());
         mFileKernelSilentMode = (fileKernelSilentMode == null)
                 ? new File("KERNEL_SILENT_MODE") : fileKernelSilentMode;
