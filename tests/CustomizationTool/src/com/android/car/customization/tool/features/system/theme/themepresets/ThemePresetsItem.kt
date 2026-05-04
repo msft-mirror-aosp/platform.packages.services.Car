@@ -120,7 +120,6 @@ private fun getUserRroPackages(theme: String): List<String> = listOf(
     "com.android.settings.intelligence.googlecarui.theme.$theme.rro",
     "com.android.car.settings.googlecarui.theme.$theme.rro",
     "com.android.car.home.googlecarui.theme.$theme.rro",
-    "com.android.car.dialer.googlecarui.theme.$theme.rro",
     "com.android.car.notification.googlecarui.theme.$theme.rro",
     "com.android.car.linkviewer.googlecarui.theme.$theme.rro",
     "com.android.car.themeplayground.googlecarui.theme.$theme.rro",

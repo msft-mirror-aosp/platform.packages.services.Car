@@ -25,7 +25,6 @@ PRODUCT_PACKAGES += \
     OEMDesignTokenCwFrameworkResRRO \
     CarEvsCameraPreviewAppRRO \
     CarUiPortraitCarServiceRRO \
-    CarUiPortraitDialerRRO \
     CarUiPortraitMediaCommonRRO \
     CarUiPortraitMediaRRO \
     CarUiPortraitNotificationRRO \
@@ -50,8 +49,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
 PORTRAIT_RRO_PACKAGES := com.android.car.calendar.googlecaruiportrait.rro; \
     com.android.car.carlauncher.googlecaruiportrait.rro; \
     com.android.car.developeroptions.googlecaruiportrait.rro; \
-    com.android.car.dialer.googlecaruiportrait.rro; \
-    com.android.car.dialer.googlecaruiportrait.toolbar.rro; \
     com.android.car.faceenroll.googlecaruiportrait.rro; \
     com.android.car.home.googlecaruiportrait.rro; \
     com.android.car.linkviewer.googlecaruiportrait.rro; \
