@@ -521,7 +521,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             }
             throw e;
         }
-        mHandlerThread = CarServiceUtils.getHandlerThread(REQUEST_HANDLER_THREAD_NAME);
+        mHandlerThread = CarServiceUtils.acquireHandlerThread(REQUEST_HANDLER_THREAD_NAME);
         mHandler = new Handler(mHandlerThread.getLooper());
     }
 

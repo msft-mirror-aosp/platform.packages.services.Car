@@ -324,7 +324,7 @@ public final class CarWatchdogServiceUnitTest extends AbstractExtendedMockitoTes
         mockBuildStatsEventCalls();
 
         mTimeSource.updateNow(/* numDaysAgo= */ 0);
-        mServiceHandler = new Handler(CarServiceUtils.getHandlerThread(TAG).getLooper());
+        mServiceHandler = new Handler(CarServiceUtils.acquireHandlerThread(TAG).getLooper());
         mCarWatchdogService = new CarWatchdogService(mMockContext, mMockBuiltinPackageContext,
                 mSpiedWatchdogStorage, mTimeSource, mServiceHandler, mMockWatchdogProcessHandler,
                 mMockWatchdogPerfHandler, mCarStatsLogWrapper);

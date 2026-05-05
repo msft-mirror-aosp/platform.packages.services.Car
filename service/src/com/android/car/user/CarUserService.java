@@ -25,7 +25,7 @@ import static android.car.drivingstate.CarUxRestrictions.UX_RESTRICTIONS_NO_SETU
 import static android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
 import static android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
 
-import static com.android.car.CarServiceUtils.getHandlerThread;
+import static com.android.car.CarServiceUtils.acquireHandlerThread;
 import static com.android.car.CarServiceUtils.isMultipleUsersOnMultipleDisplaysSupported;
 import static com.android.car.CarServiceUtils.isVisibleBackgroundUsersOnDefaultDisplaySupported;
 import static com.android.car.CarServiceUtils.startHomeForUserAndDisplay;
@@ -281,12 +281,13 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
 
     private final UserHalService mHal;
 
-    private final HandlerThread mHandlerThread = getHandlerThread(HANDLER_THREAD_NAME);
+    private final HandlerThread mHandlerThread = acquireHandlerThread(HANDLER_THREAD_NAME);
     private final Handler mHandler;
 
     /** This Handler is for running background tasks which can wait. */
     @VisibleForTesting
-    final Handler mBgHandler = new Handler(getHandlerThread(BG_HANDLER_THREAD_NAME).getLooper());
+    final Handler mBgHandler =
+            new Handler(acquireHandlerThread(BG_HANDLER_THREAD_NAME).getLooper());
 
     /**
      * Internal listeners to be notified on new user activities events.

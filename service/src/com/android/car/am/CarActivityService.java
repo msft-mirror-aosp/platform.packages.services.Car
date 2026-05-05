@@ -174,7 +174,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     @GuardedBy("mLock")
     private final ArrayList<RootTaskListener> mRootTaskListeners = new ArrayList<>();
 
-    private final HandlerThread mMonitorHandlerThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mMonitorHandlerThread = CarServiceUtils.acquireHandlerThread(
             CLASS_NAME);
     private final Handler mHandler = new Handler(mMonitorHandlerThread.getLooper());
 

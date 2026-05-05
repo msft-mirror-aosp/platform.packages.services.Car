@@ -29,7 +29,7 @@ import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPING
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_SWITCHING;
 
 import static com.android.car.CarServiceUtils.checkCalledByPackage;
-import static com.android.car.CarServiceUtils.getHandlerThread;
+import static com.android.car.CarServiceUtils.acquireHandlerThread;
 import static com.android.car.CarServiceUtils.releaseHandlerThread;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 
@@ -173,7 +173,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     private final CarServiceHelperWrapper mCarServiceHelperWrapper;
     private final IBinder mWindowManagerBinder;
 
-    private final HandlerThread mHandlerThread = getHandlerThread(HANDLER_THREAD_NAME);
+    private final HandlerThread mHandlerThread = acquireHandlerThread(HANDLER_THREAD_NAME);
     private final PackageHandler mHandler = new PackageHandler(mHandlerThread.getLooper(), this);
     private final Object mLock = new Object();
 

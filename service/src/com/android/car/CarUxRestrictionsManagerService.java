@@ -153,7 +153,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     private final CarPropertyService mCarPropertyService;
     private final CarOccupantZoneService mCarOccupantZoneService;
     private final String mClassName = getClass().getSimpleName();
-    private final HandlerThread mClientDispatchThread  = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mClientDispatchThread  = CarServiceUtils.acquireHandlerThread(
             mClassName);
     private final Handler mClientDispatchHandler  = new Handler(mClientDispatchThread.getLooper());
     private final RemoteCallbackList<ICarUxRestrictionsChangeListener> mUxRClients =

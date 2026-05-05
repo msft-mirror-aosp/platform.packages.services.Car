@@ -194,7 +194,7 @@ public class CarPropertyService extends ICarProperty.Stub
     private final SparseArray<SparseArray<CarPropertyServiceClient>> mSetOpClientByAreaIdByPropId =
             new SparseArray<>();
     private final String mClassName = getClass().getSimpleName();
-    private final HandlerThread mHandlerThread = CarServiceUtils.getHandlerThread(mClassName);
+    private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(mClassName);
     private final Handler mHandler = new Handler(mHandlerThread.getLooper());
     // Use SparseArray instead of map to save memory.
     @GuardedBy("mLock")

@@ -574,7 +574,8 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     @Before
     public void setUp() throws Exception {
         mCarAudioServices = new ArrayList<>();
-        mHandlerThread = CarServiceUtils.getHandlerThread(CarAudioService.class.getSimpleName());
+        mHandlerThread =
+                CarServiceUtils.acquireHandlerThread(CarAudioService.class.getSimpleName());
         mHandler = new Handler(mHandlerThread.getLooper());
         mContext = ApplicationProvider.getApplicationContext();
 

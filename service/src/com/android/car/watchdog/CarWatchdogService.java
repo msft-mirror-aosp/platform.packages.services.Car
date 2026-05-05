@@ -29,7 +29,7 @@ import static android.content.Intent.ACTION_USER_REMOVED;
 import static com.android.car.CarLog.TAG_WATCHDOG;
 import static com.android.car.CarServiceUtils.assertAnyPermission;
 import static com.android.car.CarServiceUtils.assertPermission;
-import static com.android.car.CarServiceUtils.getHandlerThread;
+import static com.android.car.CarServiceUtils.acquireHandlerThread;
 import static com.android.car.CarServiceUtils.isEventAnyOfTypes;
 import static com.android.car.CarServiceUtils.releaseHandlerThread;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
@@ -289,7 +289,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
             mCreatedServiceHandlerThread = null;
             mServiceHandler = handler;
         } else {
-            mCreatedServiceHandlerThread = getHandlerThread(HANDLER_THREAD_NAME);
+            mCreatedServiceHandlerThread = acquireHandlerThread(HANDLER_THREAD_NAME);
             mServiceHandler = new Handler(mCreatedServiceHandlerThread.getLooper());
         }
         mPackageInfoHandler = new PackageInfoHandler(mContext.getPackageManager());

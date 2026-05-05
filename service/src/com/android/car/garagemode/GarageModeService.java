@@ -37,7 +37,7 @@ public class GarageModeService implements CarServiceBase {
     private static final String HANDLER_THREAD_NAME = "GarageModeService";
 
     private final GarageModeController mController;
-    private final HandlerThread mHandlerThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(
             HANDLER_THREAD_NAME);
 
     public GarageModeService(Context context) {

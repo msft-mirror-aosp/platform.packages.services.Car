@@ -206,7 +206,8 @@ abstract class CarZonesAudioFocusTestBase {
     protected SparseArray<CarAudioZone> mCarAudioZones;
 
     public void setUp() {
-        mHandlerThread = CarServiceUtils.getHandlerThread(CarAudioService.class.getSimpleName());
+        mHandlerThread =
+                CarServiceUtils.acquireHandlerThread(CarAudioService.class.getSimpleName());
         mHandler = new Handler(mHandlerThread.getLooper());
         mCarAudioZones = generateAudioZones();
         CarLocalServices.removeServiceForTest(CarOemProxyService.class);

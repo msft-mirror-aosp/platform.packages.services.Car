@@ -295,7 +295,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
             .withDisplayInterface(mDisplayInterface)
             .withSystemStateInterface(mSystemStateInterface)
             .withIOInterface(mIOInterface).build();
-        var handlerThread = CarServiceUtils.getHandlerThread(TAG);
+        var handlerThread = CarServiceUtils.acquireHandlerThread(TAG);
         mScreenOffHandler = new FakeScreenOffHandler(
                 mContext, mSystemInterface, handlerThread.getLooper());
 
@@ -980,7 +980,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         // Should wait until Handler has finished ON processing
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.CAN_SLEEP));
@@ -1020,7 +1020,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         // Should wait until Handler has finished ON processing
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         if (mRefactoredCarPowerManagementDaemon.isWaitingForListeners(CarPowerManager.STATE_ON)) {
             mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
@@ -1454,7 +1454,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 isSuccess).isTrue();
 
         // Allow the service to finish processing state changes.
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         assertPowerPolicyApplied(policyId, listenerToWait);
     }
@@ -1866,7 +1866,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 VehicleApPowerStateShutdownParam.HIBERNATE_IMMEDIATELY));
 
         // Allow the service to finish processing state changes.
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
         expectDaemonReceivedPowerState(CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE);
         mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                 CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE);
@@ -1876,7 +1876,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         expectDaemonReceivedPowerState(CarPowerManager.STATE_HIBERNATION_ENTER);
 
         // Allow the service to finish processing state changes.
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
         assertWithMessage("Daemon should be waiting for listener completion").that(
                 mRefactoredCarPowerManagementDaemon.isWaitingForListeners(
                         CarPowerManager.STATE_HIBERNATION_ENTER)).isTrue();
@@ -2920,7 +2920,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.initializePowerPolicy();
 
         // 4. Verify it's replayed to the daemon
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         assertThat(mRefactoredCarPowerManagementDaemon.getNotifiedPowerStates())
                 .contains(ICarPowerManagementDelegate.PowerState.ON);
@@ -3130,7 +3130,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         // Should wait until Handler has finished ON processing.
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         verify(mUserService).onResume();
 
