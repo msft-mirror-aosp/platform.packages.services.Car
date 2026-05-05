@@ -2504,17 +2504,10 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                 continue;
             }
             if (ActivityManagerHelper.startUserInBackground(user)) {
-                if (mUserManager.isUserUnlockingOrUnlocked(UserHandle.of(user))) {
-                    // already unlocked / unlocking. No need to unlock.
-                    startedUsers.add(user);
-                } else if (ActivityManagerHelper.unlockUser(user)) {
-                    startedUsers.add(user);
-                } else { // started but cannot unlock
+                startedUsers.add(user);
+                if (!mUserManager.isUserUnlockingOrUnlocked(UserHandle.of(user))
+                        && !ActivityManagerHelper.unlockUser(user)) {
                     Slogf.w(TAG, "Background user started but cannot be unlocked: %s", user);
-                    if (mUserManager.isUserRunning(UserHandle.of(user))) {
-                        // add to started list so that it can be stopped later.
-                        startedUsers.add(user);
-                    }
                 }
             }
         }
