@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!--
+<!-- 
     Copyright 2019 The Android Open Source Project
 
     Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,6 +17,6 @@
 
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
-    <string name="owner_name" msgid="8354667862218433758">"Chauffeur"</string>
-    <string name="permlab_accessCoarseLocation" msgid="1761992503775040108">"alleen toegang tot geschatte locatie op de voorgrond"</string>
+    <string name="owner_name" msgid="8582989417560268848">"Chauffeur"</string>
+    <string name="permlab_accessCoarseLocation" msgid="3148440937736567153">"alleen toegang tot geschatte locatie op de voorgrond"</string>
 </resources>
