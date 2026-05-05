@@ -314,7 +314,7 @@ public final class CarPackageManager extends CarManagerBase {
      * @hide
      */
     @SystemApi
-    public boolean isActivityBackedBySafeActivity(ComponentName activityName) {
+    public boolean isActivityBackedBySafeActivity(@NonNull ComponentName activityName) {
         try {
             return mService.isActivityBackedBySafeActivity(activityName);
         } catch (RemoteException e) {
@@ -345,7 +345,8 @@ public final class CarPackageManager extends CarManagerBase {
      * @return true if the activity is distraction optimized, false if it isn't or if the value
      *         could not be determined.
      */
-    public boolean isActivityDistractionOptimized(String packageName, String className) {
+    public boolean isActivityDistractionOptimized(@NonNull String packageName,
+            @NonNull String className) {
         try {
             return mService.isActivityDistractionOptimized(packageName, className);
         } catch (RemoteException e) {
@@ -377,7 +378,8 @@ public final class CarPackageManager extends CarManagerBase {
      * @param className
      * @return
      */
-    public boolean isServiceDistractionOptimized(String packageName, String className) {
+    public boolean isServiceDistractionOptimized(@NonNull String packageName,
+            @NonNull String className) {
         try {
             return mService.isServiceDistractionOptimized(packageName, className);
         } catch (RemoteException e) {

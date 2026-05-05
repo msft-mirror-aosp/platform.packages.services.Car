@@ -16,6 +16,7 @@
 
 package android.car;
 
+import android.annotation.NonNull;
 import android.annotation.SystemApi;
 
 /**
@@ -30,5 +31,5 @@ public interface ResultCallback<V> {
     /**
      * Called when result is available.
      */
-    void onResult(V result);
+    void onResult(@NonNull V result);
 }

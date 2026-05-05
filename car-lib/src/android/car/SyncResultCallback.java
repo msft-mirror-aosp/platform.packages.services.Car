@@ -83,7 +83,7 @@ public final class SyncResultCallback<V> implements ResultCallback<V> {
      * This method should be called internally only.
      */
     @Override
-    public void onResult(V result) {
+    public void onResult(@Nullable V result) {
         mResult.set(result);
         mLatch.countDown();
     }

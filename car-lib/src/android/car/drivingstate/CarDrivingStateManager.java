@@ -87,7 +87,7 @@ public final class CarDrivingStateManager extends CarManagerBase {
          *
          * @param event Car's driving state.
          */
-        void onDrivingStateChanged(CarDrivingStateEvent event);
+        void onDrivingStateChanged(@NonNull CarDrivingStateEvent event);
     }
 
     /**
@@ -198,7 +198,7 @@ public final class CarDrivingStateManager extends CarManagerBase {
         }
 
         @Override
-        public void onDrivingStateChanged(CarDrivingStateEvent event) {
+        public void onDrivingStateChanged(@NonNull CarDrivingStateEvent event) {
             CarDrivingStateManager manager = mDrvStateMgr.get();
             if (manager != null) {
                 manager.handleDrivingStateChanged(event);

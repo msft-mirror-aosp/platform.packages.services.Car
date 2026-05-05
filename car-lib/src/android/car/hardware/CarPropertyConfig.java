@@ -436,7 +436,7 @@ public final class CarPropertyConfig<T> implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeInt(mAccess);
         dest.writeInt(mAreaType);
         dest.writeInt(mChangeMode);
@@ -574,7 +574,7 @@ public final class CarPropertyConfig<T> implements Parcelable {
         }
 
         @Override
-        public void writeToParcel(Parcel dest, int flags) {
+        public void writeToParcel(@NonNull Parcel dest, int flags) {
             dest.writeValue(mMinValue);
             dest.writeValue(mMaxValue);
         }

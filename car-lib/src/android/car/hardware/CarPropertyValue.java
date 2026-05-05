@@ -260,7 +260,7 @@ public final class CarPropertyValue<T> implements Parcelable {
          * @hide
          */
         @TestApi
-        public Builder<T> setValue(T value) {
+        public Builder<T> setValue(@NonNull T value) {
             Objects.requireNonNull(value, "value for propertyId: "
                     + VehiclePropertyIds.toString(mPropertyId) + ", areaId: "
                     + toAreaIdString(mPropertyId, mAreaId)
@@ -513,7 +513,7 @@ public final class CarPropertyValue<T> implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeInt(mPropertyId);
         dest.writeInt(mAreaId);
         dest.writeInt(mSystemStatus);

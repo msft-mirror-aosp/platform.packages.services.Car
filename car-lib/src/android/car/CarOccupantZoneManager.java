@@ -226,7 +226,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
         }
 
         @Override
-        public void writeToParcel(Parcel dest, int flags) {
+        public void writeToParcel(@NonNull Parcel dest, int flags) {
             dest.writeInt(zoneId);
             dest.writeInt(occupantType);
             dest.writeInt(seat);

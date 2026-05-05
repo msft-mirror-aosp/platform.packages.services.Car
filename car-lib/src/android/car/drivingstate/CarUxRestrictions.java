@@ -331,7 +331,7 @@ public final class CarUxRestrictions implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeInt(mActiveRestrictions);
         dest.writeLong(mTimeStamp);
         dest.writeInt(mRequiresDistractionOptimization ? 1 : 0);
@@ -443,7 +443,7 @@ public final class CarUxRestrictions implements Parcelable {
      * @param other the other CarUxRestrictions object
      * @return true if the restrictions are same, false otherwise
      */
-    public boolean isSameRestrictions(CarUxRestrictions other) {
+    public boolean isSameRestrictions(@NonNull CarUxRestrictions other) {
         if (other == null) {
             return false;
         }

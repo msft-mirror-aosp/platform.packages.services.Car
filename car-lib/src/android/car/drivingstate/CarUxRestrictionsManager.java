@@ -98,7 +98,7 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
          *
          * @param restrictionInfo The new UX restriction information
          */
-        void onUxRestrictionsChanged(CarUxRestrictions restrictionInfo);
+        void onUxRestrictionsChanged(@NonNull CarUxRestrictions restrictionInfo);
     }
 
     /**
@@ -343,7 +343,7 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         }
 
         @Override
-        public void onUxRestrictionsChanged(CarUxRestrictions restrictionInfo) {
+        public void onUxRestrictionsChanged(@NonNull CarUxRestrictions restrictionInfo) {
             CarUxRestrictionsManager manager = mUxRestrictionsManager.get();
             if (manager != null) {
                 manager.handleUxRestrictionsChanged(restrictionInfo);

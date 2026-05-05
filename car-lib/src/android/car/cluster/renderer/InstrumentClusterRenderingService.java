@@ -531,7 +531,7 @@ public abstract class InstrumentClusterRenderingService extends Service {
         }
 
         @Override
-        public void onKeyEvent(KeyEvent keyEvent) throws RemoteException {
+        public void onKeyEvent(@NonNull KeyEvent keyEvent) throws RemoteException {
             mUiHandler.post(() -> InstrumentClusterRenderingService.this.onKeyEvent(keyEvent));
         }
     }

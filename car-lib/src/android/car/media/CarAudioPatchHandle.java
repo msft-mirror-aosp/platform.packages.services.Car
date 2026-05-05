@@ -76,7 +76,7 @@ public final class CarAudioPatchHandle implements Parcelable {
      * Serialize our internal data to a parcel
      */
     @Override
-    public void writeToParcel(Parcel out, int flags) {
+    public void writeToParcel(@NonNull Parcel out, int flags) {
         out.writeInt(mHandleId);
         out.writeString(mSourceAddress);
         out.writeString(mSinkAddress);
