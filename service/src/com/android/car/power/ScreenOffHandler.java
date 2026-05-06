@@ -150,6 +150,8 @@ class ScreenOffHandler {
 
     void init() {
         if (!mIsAutoPowerSaving) {
+            mSystemInterface.scheduleActionForBootCompleted(() -> ensureDisplaysAreAlwaysOn(),
+                    Duration.ZERO);
             return;
         }
         mOccupantZoneService.registerCallback(mOccupantZoneCallback);
@@ -320,6 +322,22 @@ class ScreenOffHandler {
     private void handleSetDisplayState(int displayId, boolean on) {
         Slogf.i(TAG, "Setting display state for displayId: " + displayId + " to " + on);
         mSystemInterface.setDisplayState(displayId, on);
+    }
+
+    private void ensureDisplaysAreAlwaysOn() {
+        List<OccupantZoneInfo> occupantZoneInfos = mOccupantZoneService.getAllOccupantZones();
+        for (int i = 0; i < occupantZoneInfos.size(); i++) {
+            OccupantZoneInfo zoneInfo = occupantZoneInfos.get(i);
+            int displayId = getMainTypeDisplayId(zoneInfo.zoneId);
+            if (displayId == Display.INVALID_DISPLAY) {
+                Slogf.w(TAG, "No main display associated with occupant zone(id: %d)",
+                        zoneInfo.zoneId);
+                continue;
+            }
+            mEventHandler.post(() -> {
+                handleSetDisplayState(displayId, /* on= */ true);
+            });
+        }
     }
 
     private final ICarOccupantZoneCallback mOccupantZoneCallback =
