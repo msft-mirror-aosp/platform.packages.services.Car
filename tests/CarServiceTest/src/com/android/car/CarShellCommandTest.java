@@ -17,11 +17,17 @@ package com.android.car;
 
 import static android.car.feature.Flags.FLAG_DISPLAY_COMPATIBILITY_V2;
 
+import static com.android.dx.mockito.inline.extended.ExtendedMockito.doReturn;
+import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
 import static com.google.common.truth.Truth.assertThat;
 
+import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -29,9 +35,12 @@ import static org.mockito.Mockito.when;
 import android.annotation.UserIdInt;
 import android.car.VehiclePropertyIds;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Process;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
-import android.util.ArrayMap;
+import android.car.builtin.os.BuildHelper;
+import android.car.builtin.util.Slogf;
 import android.view.Display;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -44,13 +53,17 @@ import com.android.car.systeminterface.SystemInterface;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import android.util.ArrayMap;
+
 import org.mockito.Mock;
+import org.mockito.MockitoSession;
+import org.mockito.quality.Strictness;
 
 import java.util.Map;
 
 @RunWith(AndroidJUnit4.class)
 public class CarShellCommandTest extends MockedCarTestBase {
-    private static final int CURRENT_USER_ID = 15;
+    private static final int CURRENT_USER_ID = 0;
     private static final int RESULT_OK = 0;
     private static final int RESULT_ERROR = -1;
     private static final String COMMAND_GET_DENSITY_SCALE_FACTOR = "get-density-scale-factor";
@@ -80,6 +93,16 @@ public class CarShellCommandTest extends MockedCarTestBase {
     @Mock
     private CarPackageManagerService mCarPackageManagerService;
     private CarShellCommand mCarShellCommand;
+    private int mCallingUid = Process.ROOT_UID;
+
+    @Override
+    protected MockitoSession createMockingSession() {
+        return mockitoSession()
+                .initMocks(this)
+                .spyStatic(BuildHelper.class)
+                .strictness(Strictness.LENIENT)
+                .startMocking();
+    }
 
     @Override
     public void setUp() throws Exception {
@@ -93,6 +116,11 @@ public class CarShellCommandTest extends MockedCarTestBase {
                     @UserIdInt
                     int getActivityManagerCurrentUser() {
                         return CURRENT_USER_ID;
+                    }
+
+                    @Override
+                    int getCallingUid() {
+                        return mCallingUid;
                     }
                 };
     }
@@ -614,5 +642,73 @@ public class CarShellCommandTest extends MockedCarTestBase {
         assertThat(resultCode).isEqualTo(RESULT_ERROR);
         verify(mIndentingPrintWriter).printf(eq("%s is an invalid flag.\n"), eq("extra_arg"));
         verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void emulateDrivingState_noPermission_fails() {
+        String testCmd = "emulate-driving-state";
+        mCallingUid = 10000; // Not root, not shell
+
+        assertThrows(SecurityException.class, () -> mCarShellCommand.exec(
+                new String[]{testCmd, "drive"}, mIndentingPrintWriter));
+    }
+
+    @Test
+    public void emulateDrivingState_withPermission_succeeds() {
+        String testCmd = "emulate-driving-state";
+        mCallingUid = Process.ROOT_UID;
+
+        int resultCode = mCarShellCommand.exec(
+                new String[]{testCmd, "park"}, mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal, atLeastOnce()).injectVhalEvent(
+                anyInt(), anyInt(), anyString(), anyInt());
+    }
+
+    @Test
+    public void injectVhalEvent_noPermission_fails() {
+        String testCmd = "inject-vhal-event";
+        mCallingUid = 10000; // Not root, not shell
+
+        assertThrows(SecurityException.class, () -> mCarShellCommand.exec(
+                new String[]{testCmd, "PERF_VEHICLE_SPEED", "0", "10"}, mIndentingPrintWriter));
+    }
+
+    @Test
+    public void injectVhalEvent_withPermission_succeeds() {
+        String testCmd = "inject-vhal-event";
+        mCallingUid = Process.ROOT_UID;
+
+        int resultCode = mCarShellCommand.exec(
+                new String[]{testCmd, "PERF_VEHICLE_SPEED", "0", "10"}, mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(anyInt(), anyInt(), anyString(), anyInt());
+    }
+
+    @Test
+    public void emulateDrivingState_onUserBuild_fails() {
+        String testCmd = "emulate-driving-state";
+        doReturn(true).when(BuildHelper::isUserBuild);
+        mCallingUid = Process.ROOT_UID;
+
+        SecurityException exception = assertThrows(SecurityException.class,
+                () -> mCarShellCommand.exec(
+                        new String[]{testCmd, "drive"}, mIndentingPrintWriter));
+        assertThat(exception).hasMessageThat().contains("requires non-user build");
+    }
+
+    @Test
+    public void injectVhalEvent_onUserBuild_fails() {
+        String testCmd = "inject-vhal-event";
+        doReturn(true).when(BuildHelper::isUserBuild);
+        mCallingUid = Process.ROOT_UID;
+
+        SecurityException exception = assertThrows(SecurityException.class,
+                () -> mCarShellCommand.exec(
+                        new String[]{testCmd, "PERF_VEHICLE_SPEED", "0", "10"},
+                        mIndentingPrintWriter));
+        assertThat(exception).hasMessageThat().contains("requires non-user build");
     }
 }

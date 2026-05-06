@@ -1246,9 +1246,17 @@ class CarShellCommand extends BasicShellCommandHandler {
             Slogf.v(TAG, "cmd: " + cmd + ", requiredPermissions: "
                     + Arrays.toString(requiredPermissions));
         }
-        if (BuildHelper.isUserBuild() && requiredPermissions == null) {
-            throw new SecurityException("The command '" + cmd + "' requires non-user build");
+
+        if (requiredPermissions == null) {
+            if (BuildHelper.isUserBuild()) {
+                throw new SecurityException("The command '" + cmd + "' requires non-user build");
+            }
+            if (getCallingUid() != Process.SHELL_UID
+                    && getCallingUid() != Process.ROOT_UID) {
+                throw new SecurityException("This command can only be run via adb shell");
+            }
         }
+
         if (requiredPermissions != null) {
             assertHasAtLeastOnePermission(cmd, requiredPermissions);
         }
@@ -2001,7 +2009,7 @@ class CarShellCommand extends BasicShellCommandHandler {
     }
 
     private void enableDisableFeature(String[] args, IndentingPrintWriter writer, boolean enable) {
-        if (Binder.getCallingUid() != Process.ROOT_UID) {
+        if (getCallingUid() != Process.ROOT_UID) {
             writer.println("Only allowed to root/su");
             return;
         }
@@ -3025,7 +3033,7 @@ class CarShellCommand extends BasicShellCommandHandler {
     private CarUserManager getCarUserManager(IndentingPrintWriter writer,
             @UserIdInt int userId) {
         Context context = getContextForUser(userId);
-        int actualUserId = Binder.getCallingUid();
+        int actualUserId = getCallingUid();
         if (actualUserId != userId) {
             writer.printf("Emulating call for user id %d, but caller's user id is %d, so that's "
                     + "what CarUserService will use when calling HAL.\n", userId, actualUserId);
@@ -4872,5 +4880,10 @@ class CarShellCommand extends BasicShellCommandHandler {
     @UserIdInt
     int getActivityManagerCurrentUser() {
         return ActivityManager.getCurrentUser();
+    }
+
+    @VisibleForTesting
+    int getCallingUid() {
+        return Binder.getCallingUid();
     }
 }
