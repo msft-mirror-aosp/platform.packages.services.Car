@@ -76,7 +76,7 @@ public final class EvChargingConnectorType {
     public static final int IEC_TYPE_1_CCS_DC = 5;
 
     /**
-     * IEC 62196 Type EE connector
+     * IEC 62196 Type FF connector
      *
      * <p>Also known as the “CCS2 connector” or “Combo2 connector”.
      */
