@@ -980,6 +980,38 @@ public final class ScreenOffHandlerUnitTest extends AbstractExtendedMockitoTestC
         }
     }
 
+    @Test
+    public void testInit_autoPowerSavingDisabled_setsDisplayStateOnAtBoot() throws Exception {
+        when(mResources.getBoolean(R.bool.config_enablePassengerDisplayPowerSaving))
+                .thenReturn(false);
+
+        List<OccupantZoneInfo> occupantZoneInfos = mCarOccupantZoneService.getAllOccupantZones();
+
+        MockDisplays mockDisplays = new MockDisplays(mDisplayManager);
+        for (OccupantZoneInfo info : occupantZoneInfos) {
+            int displayId = mCarOccupantZoneService.getDisplayForOccupant(
+                    info.zoneId, CarOccupantZoneManager.DISPLAY_TYPE_MAIN);
+            if (displayId != Display.INVALID_DISPLAY) {
+                mockDisplays.addDisplay(createMockDisplay(displayId));
+            }
+        }
+        mockDisplays.create();
+
+        ScreenOffHandler handler = new ScreenOffHandler(mContext, mSystemInterface,
+                mTestLooper.getLooper(), mClock::now);
+        handler.init();
+        bootComplete();
+        mTestLooper.dispatchAll();
+
+        for (OccupantZoneInfo info : occupantZoneInfos) {
+            int displayId = mCarOccupantZoneService.getDisplayForOccupant(
+                    info.zoneId, CarOccupantZoneManager.DISPLAY_TYPE_MAIN);
+            if (displayId != Display.INVALID_DISPLAY) {
+                verify(mSystemInterface).setDisplayState(displayId, true);
+            }
+        }
+    }
+
     private static final class MockDisplays {
         private final List<Display> mDisplays;
         private final DisplayManager mDisplayManager;
