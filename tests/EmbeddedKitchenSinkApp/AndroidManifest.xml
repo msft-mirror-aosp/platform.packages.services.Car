@@ -594,6 +594,16 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".ace.AceBootReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
         <activity android:name=".perfetto.PerfettoTraceListActivity"
             android:theme="@style/KitchenSinkActivityTheme"
             android:label="@string/perfetto_trace_list_activity"

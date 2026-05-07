@@ -48,6 +48,7 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.car.kitchensink.ace.AceFragment;
 import com.google.android.car.kitchensink.activitylaunch.ActivityLaunchFragment;
 import com.google.android.car.kitchensink.activityresolver.ActivityResolverFragment;
 import com.google.android.car.kitchensink.admin.DevicePolicyFragment;
@@ -378,7 +379,8 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("oem car service", OemCarServiceTestFragment.class),
             new Pair<>("Camera2", Camera2TestFragment.class),
             new Pair<>(RadioTestFragment.FRAGMENT_NAME, RadioTestFragment.class),
-            new Pair<>("App Widgets", AppWidgetPickerFragment.class));
+            new Pair<>("App Widgets", AppWidgetPickerFragment.class),
+            new Pair<>("ACE", AceFragment.class));
 
     public KitchenSinkActivity() {
         for (Pair<String, Class> entry : MENU_ENTRIES) {
