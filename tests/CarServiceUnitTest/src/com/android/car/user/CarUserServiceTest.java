@@ -985,6 +985,38 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    public void testStartAllBackgroundUsersInGarageMode_highLoadRaceCondition() throws Exception {
+        int currentUser = TEST_USER_ID;
+        int bgUser = TEST_USER_ID + 1;
+
+        // 1. Setup: Make bgUser a background user to restart
+        mockGetCurrentUser(bgUser);
+        sendUserUnlockedEvent(UserHandle.USER_SYSTEM);
+        sendUserUnlockedEvent(bgUser);
+
+        mockGetCurrentUser(currentUser);
+        sendUserUnlockedEvent(currentUser);
+
+        assertThat(mCarUserService.getBackgroundUsersToRestart())
+                .containsExactly(bgUser, currentUser);
+
+        // 2. Mock high load scenario where start is delayed
+        mockAmStartUserInBackground(bgUser, true);
+        mockAmStartUserInBackground(currentUser, false);
+        when(mMockedUserManager.isUserUnlockingOrUnlocked(any())).thenReturn(false);
+        when(mMockedUserManager.isUserRunning(any())).thenReturn(false);
+        // Static mock for unlockUser
+        doReturn(false).when(() -> ActivityManagerHelper.unlockUser(anyInt()));
+
+        // 3. Call startAllBackgroundUsersInGarageMode
+        ArrayList<Integer> startedUsers =
+                mCarUserService.startAllBackgroundUsersInGarageMode();
+
+        // 4. Assert: the user should still be tracked if startUserInBackground returned true
+        assertThat(startedUsers).containsExactly(bgUser);
+    }
+
+    @Test
     public void testStopUser_success() throws Exception {
         mockStopUserWithDelayedLocking(TEST_USER_ID, ActivityManager.USER_OP_SUCCESS);
 
