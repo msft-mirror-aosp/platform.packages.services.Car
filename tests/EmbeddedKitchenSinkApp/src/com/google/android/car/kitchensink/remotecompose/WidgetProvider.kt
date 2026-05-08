@@ -19,7 +19,6 @@ package com.google.android.car.kitchensink.remotecompose
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.car.widget.remotecompose.CarRemoteComposeApplier
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -131,8 +130,6 @@ class WidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 views.setOnClickPendingIntent(1001, pendingIntent)
-
-                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views)
 
                 appWidgetManager.updateAppWidget(appWidgetId, views)
                 Log.d(

@@ -22,6 +22,7 @@ import android.appwidget.flags.Flags;
 import android.car.builtin.remotecompose.CarRemoteComposeDocumentLifecycleListener;
 import android.car.builtin.remotecompose.CarRemoteComposePlayerFactory;
 import android.car.builtin.remotecompose.RemoteViewsPlatformHelper;
+import android.car.widget.remotecompose.support.CarPropertySupport;
 import android.car.widget.remotecompose.support.OemTokenSupport;
 import android.content.Context;
 import android.util.AttributeSet;
@@ -48,9 +49,11 @@ public final class CarRemoteComposeApplier {
      * instead of the standard framework player.
      *
      * @param remoteViews the RemoteViews object to prepare.
+     * @param providerPackage the package name of the widget provider.
      */
     @FlaggedApi(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
-    public static void applyCarRemoteComposePlayer(@NonNull RemoteViews remoteViews) {
+    public static void applyCarRemoteComposePlayer(@NonNull RemoteViews remoteViews,
+            @NonNull String providerPackage) {
         if (!Flags.replaceableRemoteComposePlayer()) {
             return;
         }
@@ -63,8 +66,7 @@ public final class CarRemoteComposeApplier {
                             List<CarRemoteComposeDocumentLifecycleListener> listeners =
                                     new ArrayList<>();
                             listeners.add(new OemTokenSupport());
-                            // TODO: b/505892562 - Add Car Property support
-                            // listeners.add(new CarPropertySupport());
+                            listeners.add(new CarPropertySupport(providerPackage));
                             return CarRemoteComposePlayerFactory.createPlayer(context, attrs,
                                     listeners);
                         }

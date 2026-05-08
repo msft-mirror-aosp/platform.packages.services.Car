@@ -52,7 +52,8 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
     @Test
     @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
     public void applyCarRemoteComposePlayer_flagEnabled_setsFactory() {
-        CarRemoteComposeApplier.applyCarRemoteComposePlayer(mRemoteViews);
+        CarRemoteComposeApplier.applyCarRemoteComposePlayer(
+                mRemoteViews, "android.car.test.provider");
 
         verify(mRemoteViews).setLayoutInflaterFactory(any(LayoutInflater.Factory2.class));
     }
@@ -60,7 +61,8 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
     @Test
     @DisableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
     public void applyCarRemoteComposePlayer_flagDisabled_doesNothing() {
-        CarRemoteComposeApplier.applyCarRemoteComposePlayer(mRemoteViews);
+        CarRemoteComposeApplier.applyCarRemoteComposePlayer(
+                mRemoteViews, "android.car.test.provider");
 
         verify(mRemoteViews, never()).setLayoutInflaterFactory(any());
     }
@@ -69,7 +71,8 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
     @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
     @DisabledOnRavenwood(reason = "RemoteComposePlayer ViewGroup is not supported under Ravenwood")
     public void applyCarRemoteComposePlayer_factoryInterceptsRemoteComposePlayer() {
-        CarRemoteComposeApplier.applyCarRemoteComposePlayer(mRemoteViews);
+        CarRemoteComposeApplier.applyCarRemoteComposePlayer(
+                mRemoteViews, "android.car.test.provider");
 
         ArgumentCaptor<LayoutInflater.Factory2> captor =
                 ArgumentCaptor.forClass(LayoutInflater.Factory2.class);
