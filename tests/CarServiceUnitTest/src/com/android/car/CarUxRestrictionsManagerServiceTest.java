@@ -42,6 +42,9 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import android.car.Car;
+import android.car.CarOccupantZoneManager;
+import android.car.CarOccupantZoneManager.OccupantZoneInfo;
+import android.car.VehicleAreaType;
 import android.car.VehiclePropertyIds;
 import android.car.drivingstate.CarDrivingStateEvent;
 import android.car.drivingstate.CarUxRestrictions;
@@ -54,8 +57,10 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.hardware.automotive.vehicle.VehicleProperty;
+import android.os.Binder;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.os.UserHandle;
 import android.util.JsonWriter;
 import android.view.Display;
 
@@ -64,6 +69,7 @@ import androidx.test.runner.AndroidJUnit4;
 
 import com.android.car.internal.util.IntArray;
 import com.android.car.systeminterface.SystemInterface;
+import com.android.dx.mockito.inline.extended.ExtendedMockito;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -72,8 +78,8 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnit;
-import org.mockito.junit.MockitoRule;
+import org.mockito.MockitoSession;
+import org.mockito.quality.Strictness;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.File;
@@ -97,8 +103,6 @@ public class CarUxRestrictionsManagerServiceTest {
     private CarUxRestrictionsManagerService mService;
 
     @Rule
-    public final MockitoRule rule = MockitoJUnit.rule();
-    @Rule
     public NoActiveHandlerThreadCheckerRule mNoActiveHandlerThreadCheckerRule =
             new NoActiveHandlerThreadCheckerRule();
 
@@ -114,9 +118,16 @@ public class CarUxRestrictionsManagerServiceTest {
     private Context mSpyContext;
     private SystemInterface mOriginalSystemInterface;
     private File mTempSystemCarDir;
+    private MockitoSession mMemorySession;
 
     @Before
     public void setUp() throws Exception {
+        mMemorySession = ExtendedMockito.mockitoSession()
+                .initMocks(this)
+                .spyStatic(Binder.class)
+                .strictness(Strictness.LENIENT)
+                .startMocking();
+
         // Spy context because service needs to access xml resource during init.
         mSpyContext = spy(getInstrumentation().getTargetContext());
         mOriginalSystemInterface = CarLocalServices.getService(SystemInterface.class);
@@ -137,10 +148,18 @@ public class CarUxRestrictionsManagerServiceTest {
 
     @After
     public void tearDown() throws Exception {
-        mService.destroy();
-        mService = null;
-        CarLocalServices.removeServiceForTest(SystemInterface.class);
-        CarLocalServices.addService(SystemInterface.class, mOriginalSystemInterface);
+        try {
+            if (mService != null) {
+                mService.destroy();
+            }
+            mService = null;
+            CarLocalServices.removeServiceForTest(SystemInterface.class);
+            CarLocalServices.addService(SystemInterface.class, mOriginalSystemInterface);
+        } finally {
+            if (mMemorySession != null) {
+                mMemorySession.finishMocking();
+            }
+        }
     }
 
     @Test
@@ -169,6 +188,159 @@ public class CarUxRestrictionsManagerServiceTest {
         doThrow(new IOException()).when(spyConfig).writeJson(any(JsonWriter.class));
 
         assertFalse(mService.saveUxRestrictionsConfigurationForNextBoot(Arrays.asList(spyConfig)));
+    }
+
+    /**
+     * Verifies that a passenger app cannot configure restrictions for the driver's occupant zone.
+     */
+    @Test
+    public void testSaveConfig_PassengerCannotPoisonDriverConfig() throws Exception {
+        // Assume we have passenger zones.
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
+
+        // Mock current caller as a passenger user (e.g., user 111).
+        int passengerUserId = 111;
+        UserHandle passengerUser = UserHandle.of(passengerUserId);
+        ExtendedMockito.doReturn(passengerUser).when(Binder::getCallingUserHandle);
+
+        OccupantZoneInfo passengerZone = new OccupantZoneInfo(1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_REAR_PASSENGER,
+                VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(passengerUser))
+                .thenReturn(passengerZone);
+
+        // Create a config that targets the driver zone (zone 0).
+        CarUxRestrictionsConfiguration driverConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setOccupantZoneId(0)
+                        .setDisplayType(DISPLAY_TYPE_MAIN)
+                        .build();
+
+        // The passenger app calls saveUxRestrictionsConfigurationForNextBoot.
+        // This should throw SecurityException.
+        SecurityException e = Assert.assertThrows(SecurityException.class,
+                () -> mService.saveUxRestrictionsConfigurationForNextBoot(
+                        Arrays.asList(driverConfig)));
+        assertTrue(e.getMessage().contains("is not allowed to set configuration for zone"));
+    }
+
+    /**
+     * Verifies that a large configuration payload (exceeding 1MB) is rejected.
+     */
+    @Test
+    public void testSaveConfig_LargePayloadFails() throws Exception {
+        List<CarUxRestrictionsConfiguration> largeConfigs = new ArrayList<>();
+        // Create a large number of configs to exceed 1MB.
+        for (int i = 0; i < 5000; i++) {
+            largeConfigs.add(new CarUxRestrictionsConfiguration.Builder()
+                    .setOccupantZoneId(i)
+                    .setDisplayType(DISPLAY_TYPE_MAIN)
+                    .build());
+        }
+
+        // This should return false.
+        assertFalse("Large payload should fail",
+                mService.saveUxRestrictionsConfigurationForNextBoot(largeConfigs));
+
+        File staged = new File(mTempSystemCarDir, CONFIG_FILENAME_STAGED);
+        assertFalse("Staged file should not exist for large payload", staged.exists());
+    }
+
+    /**
+     * Verifies that the driver (primary user) can save any configuration.
+     */
+    @Test
+    public void testSaveConfig_DriverCanSaveAnyConfig() throws Exception {
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
+
+        // Mock current caller as the driver (user 0).
+        int driverUserId = 0;
+        UserHandle driverUser = UserHandle.of(driverUserId);
+        ExtendedMockito.doReturn(driverUser).when(Binder::getCallingUserHandle);
+
+        OccupantZoneInfo driverZone = new OccupantZoneInfo(0,
+                CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER,
+                VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(driverUser))
+                .thenReturn(driverZone);
+
+        // Driver sets config for a passenger zone (zone 1).
+        CarUxRestrictionsConfiguration passengerConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setOccupantZoneId(1)
+                        .setDisplayType(DISPLAY_TYPE_MAIN)
+                        .build();
+
+        assertTrue("Driver should be able to save any config",
+                mService.saveUxRestrictionsConfigurationForNextBoot(
+                        Arrays.asList(passengerConfig)));
+
+        File staged = new File(mTempSystemCarDir, CONFIG_FILENAME_STAGED);
+        assertTrue(staged.exists());
+    }
+
+    /**
+     * Verifies that a passenger can save configuration for their own zone.
+     */
+    @Test
+    public void testSaveConfig_PassengerCanSaveOwnZoneConfig() throws Exception {
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
+
+        // Mock current caller as a passenger user (e.g., user 111 in zone 1).
+        int passengerUserId = 111;
+        UserHandle passengerUser = UserHandle.of(passengerUserId);
+        ExtendedMockito.doReturn(passengerUser).when(Binder::getCallingUserHandle);
+
+        OccupantZoneInfo passengerZone = new OccupantZoneInfo(1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_REAR_PASSENGER,
+                VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(passengerUser))
+                .thenReturn(passengerZone);
+
+        // Passenger sets config for their own zone (zone 1).
+        CarUxRestrictionsConfiguration ownConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setOccupantZoneId(1)
+                        .setDisplayType(DISPLAY_TYPE_MAIN)
+                        .build();
+
+        assertTrue("Passenger should be able to save config for their own zone",
+                mService.saveUxRestrictionsConfigurationForNextBoot(
+                        Arrays.asList(ownConfig)));
+
+        File staged = new File(mTempSystemCarDir, CONFIG_FILENAME_STAGED);
+        assertTrue(staged.exists());
+    }
+
+    /**
+     * Verifies that validateConfigs correctly identifies when a passenger targets another zone.
+     */
+    @Test
+    public void testValidateConfigs_PassengerCannotTargetAnotherZone() throws Exception {
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
+
+        // Mock current caller as a passenger user in zone 1.
+        int passengerUserId = 111;
+        UserHandle passengerUser = UserHandle.of(passengerUserId);
+        ExtendedMockito.doReturn(passengerUser).when(Binder::getCallingUserHandle);
+
+        OccupantZoneInfo passengerZone = new OccupantZoneInfo(1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_REAR_PASSENGER,
+                VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(passengerUser))
+                .thenReturn(passengerZone);
+
+        // Create a config that targets the driver zone (zone 0).
+        CarUxRestrictionsConfiguration driverConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setOccupantZoneId(0)
+                        .setDisplayType(DISPLAY_TYPE_MAIN)
+                        .build();
+
+        // Directly call validateConfigs.
+        SecurityException e = Assert.assertThrows(SecurityException.class,
+                () -> mService.validateConfigs(Arrays.asList(driverConfig)));
+        assertTrue(e.getMessage().contains("is not allowed to set configuration for zone"));
     }
 
     // TODO(b/241589812): Change assertions to go/truth expectatons.
@@ -568,26 +740,23 @@ public class CarUxRestrictionsManagerServiceTest {
 
     @Test(expected = SecurityException.class)
     public void testSetRestrictionMode_missingPermission_throwsException() throws Exception {
-        when(mSpyContext.checkCallingOrSelfPermission(
-                Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION))
-                .thenReturn(PackageManager.PERMISSION_DENIED);
+        doReturn(PackageManager.PERMISSION_DENIED).when(mSpyContext).checkCallingOrSelfPermission(
+                eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
         mService.setRestrictionMode(UX_RESTRICTION_MODE_BASELINE);
     }
 
     @Test(expected = SecurityException.class)
     public void testGetRestrictionMode_missingPermission_throwsException() throws Exception {
-        when(mSpyContext.checkCallingOrSelfPermission(
-                Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION))
-                .thenReturn(PackageManager.PERMISSION_DENIED);
+        doReturn(PackageManager.PERMISSION_DENIED).when(mSpyContext).checkCallingOrSelfPermission(
+                eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
         mService.getRestrictionMode();
     }
 
     @Test(expected = SecurityException.class)
     public void testSaveUxRestrictionsConfigurationForNextBoot_missingPermission_throwsException()
             throws Exception {
-        when(mSpyContext.checkCallingOrSelfPermission(
-                Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION))
-                .thenReturn(PackageManager.PERMISSION_DENIED);
+        doReturn(PackageManager.PERMISSION_DENIED).when(mSpyContext).checkCallingOrSelfPermission(
+                eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
         mService.saveUxRestrictionsConfigurationForNextBoot(new ArrayList<>());
     }
 
