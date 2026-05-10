@@ -32,8 +32,6 @@ import java.util.Objects;
 
 /**
  * Information about how many bytes were written to a filesystem during its lifetime.
- *
- * @hide
  */
 @SystemApi
 public final class LifetimeWriteInfo implements Parcelable {

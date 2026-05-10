@@ -33,8 +33,6 @@ import java.util.Objects;
 
 /**
  * Class to encapsulate car volume group evaluation Results
- *
- * @hide
  */
 @SystemApi
 @DataClass(

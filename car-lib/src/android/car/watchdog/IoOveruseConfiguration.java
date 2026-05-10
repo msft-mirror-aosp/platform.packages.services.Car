@@ -31,8 +31,6 @@ import java.util.Map;
 
 /**
  * Disk I/O overuse configuration for a component.
- *
- * @hide
  */
 @SystemApi
 @DataClass(genToString = true, genBuilder = true, genHiddenConstDefs = true)

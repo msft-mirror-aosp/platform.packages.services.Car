@@ -36,8 +36,6 @@ import java.util.Objects;
  * Contains information about I/O activity that can be attributed to processes running on
  * behalf of one user of the system, as collected by the kernel.
  *
- * @hide
- *
  * @deprecated use {@link android.car.watchdog.CarWatchdogManager} and its related classes
  * for I/O related tasks.
  */

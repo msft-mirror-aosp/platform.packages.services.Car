@@ -33,8 +33,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * User switch results.
- *
- * @hide
  */
 @DataClass(
         genToString = true,

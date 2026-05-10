@@ -39,8 +39,6 @@ import java.util.concurrent.Executor;
 
 /**
  * Class to encapsulate car audio zone configuration information.
- *
- * @hide
  */
 @SystemApi
 public final class CarAudioZoneConfigInfo implements Parcelable {

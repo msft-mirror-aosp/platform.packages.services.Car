@@ -39,8 +39,6 @@ import com.android.car.internal.util.DataClass;
  * </ul>
  *
  * See the Vehicle Maps Service partner documentation for the set of valid types and subtypes.
- *
- * @hide
  */
 @SystemApi
 @DataClass(genAidl = true, genEqualsHashCode = true, genToString = true)

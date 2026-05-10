@@ -52,7 +52,6 @@ import java.util.List;
  *
  * One or both of the MOVE/POSITION parameters may be implemented depending upon the
  * capability of the hardware.
- * @hide
  * @deprecated Use {@link CarPropertyManager} instead.
  */
 @Deprecated

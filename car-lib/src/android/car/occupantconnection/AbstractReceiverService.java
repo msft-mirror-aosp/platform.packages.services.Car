@@ -83,8 +83,6 @@ import java.util.Set;
  * all senders that were connected to this client will be notified via {@link
  * CarOccupantConnectionManager.ConnectionRequestCallback#onDisconnected}. In addition, the cached
  * Payload will be lost, if any. The senders are responsible for resending the Payload if needed.
- *
- * @hide
  */
 @SystemApi
 public abstract class AbstractReceiverService extends Service {

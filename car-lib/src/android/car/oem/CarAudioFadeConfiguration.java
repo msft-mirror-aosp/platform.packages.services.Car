@@ -30,8 +30,6 @@ import java.util.Objects;
 
 /**
  * Class to encapsulate the fade configuration settings from a car oem audio service
- *
- * @hide
  */
 @SystemApi
 @FlaggedApi(FLAG_CAR_AUDIO_FADE_MANAGER_CONFIGURATION)

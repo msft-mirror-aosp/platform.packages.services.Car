@@ -27,8 +27,6 @@ import java.util.List;
 
 /**
  * API for testing only. Allows mocking vehicle hal.
- *
- * @hide
  */
 @TestApi
 public final class CarTestManager extends CarManagerBase {
@@ -37,8 +35,6 @@ public final class CarTestManager extends CarManagerBase {
 
     /**
      * Constructs a new {@link CarTestManager}
-     *
-     * @hide
      */
     @TestApi
     public CarTestManager(@NonNull Car car, @NonNull IBinder carServiceBinder) {
@@ -59,8 +55,6 @@ public final class CarTestManager extends CarManagerBase {
      * interference between testing and real instances of Car Service. For example changing audio
      * focus in CarAudioService may affect framework's AudioManager listeners. AudioManager has a
      * lot of complex logic which is hard to mock.
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_TEST_SERVICE)
@@ -76,8 +70,6 @@ public final class CarTestManager extends CarManagerBase {
      * Re-initializes previously released car service.
      *
      * @see {@link #stopCarService(IBinder)}
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_TEST_SERVICE)
@@ -97,8 +89,6 @@ public final class CarTestManager extends CarManagerBase {
      * dumping all the info before returning. As a result, {@code waitTimeoutMs} is used to regulate
      * how long CarTestService would wait before it determines that VHAL is dead or stuck and
      * returns error.
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_TEST_SERVICE)
@@ -113,8 +103,6 @@ public final class CarTestManager extends CarManagerBase {
 
     /**
      * Returns whether AIDL VHAL is used for VHAL backend.
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_TEST_SERVICE)
@@ -124,8 +112,6 @@ public final class CarTestManager extends CarManagerBase {
 
     /**
      * Returns OEM service name.
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_TEST_SERVICE)

@@ -27,8 +27,6 @@ import com.android.internal.util.Preconditions;
 
 /**
  * User start request.
- *
- * @hide
  */
 @DataClass(
         genParcelable = true,

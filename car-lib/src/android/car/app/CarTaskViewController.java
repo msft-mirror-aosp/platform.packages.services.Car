@@ -42,7 +42,6 @@ import java.util.concurrent.Executor;
 
 /**
  * This class is used for creating task views & is created on a per activity basis.
- * @hide
  */
 @SystemApi
 public final class CarTaskViewController {

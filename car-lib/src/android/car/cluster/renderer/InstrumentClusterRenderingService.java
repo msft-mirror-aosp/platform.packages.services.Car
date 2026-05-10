@@ -85,8 +85,6 @@ import java.util.stream.Collectors;
  * &lt;/service></pre>
  * <p>Also, you will need to register this service in the following configuration file:
  * {@code packages/services/Car/service/res/values/config.xml}
- *
- * @hide
  */
 @SystemApi
 public abstract class InstrumentClusterRenderingService extends Service {

@@ -30,7 +30,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Holds options related to navigation for the car's instrument cluster.
- * @hide
  */
 @SystemApi
 public final class CarNavigationInstrumentCluster implements Parcelable {

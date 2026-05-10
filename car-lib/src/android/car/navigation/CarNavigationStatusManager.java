@@ -27,7 +27,6 @@ import android.os.RemoteException;
 
 /**
  * API for providing navigation status for instrument cluster.
- * @hide
  */
 @SystemApi
 public final class CarNavigationStatusManager extends CarManagerBase {

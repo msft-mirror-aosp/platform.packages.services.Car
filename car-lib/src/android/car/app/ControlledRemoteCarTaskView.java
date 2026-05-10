@@ -56,8 +56,6 @@ import java.util.concurrent.Executor;
  * <p> The activity in the task view can be replaced by calling
  * {@link #replaceActivityIntent(Intent)}. When the activity is replaced, the existing task
  * in the task view will be removed and a new task will be started.
- *
- * @hide
  */
 @SystemApi
 public final class ControlledRemoteCarTaskView extends RemoteCarTaskView {

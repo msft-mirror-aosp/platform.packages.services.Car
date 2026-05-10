@@ -31,8 +31,6 @@ import com.android.car.internal.util.DataClass;
  *
  * <p>A custom input event representing HW_CUSTOM_INPUT event defined in
  * {@code hardware/interfaces/automotive/vehicle/2.0/types.hal}.
- *
- * @hide
  */
 @SystemApi
 @DataClass(

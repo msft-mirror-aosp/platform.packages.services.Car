@@ -39,8 +39,6 @@ import java.util.Objects;
 
 /**
  * Class to encapsulate the audio focus result from the OEM audio service
- *
- * @hide
  */
 @SystemApi
 public final class OemCarAudioFocusResult implements Parcelable {

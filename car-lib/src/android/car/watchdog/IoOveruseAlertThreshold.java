@@ -28,8 +28,6 @@ import com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport;
 
 /**
  * System-wide disk I/O overuse alert threshold.
- *
- * @hide
  */
 @SystemApi
 public final class IoOveruseAlertThreshold implements Parcelable {
@@ -59,7 +57,6 @@ public final class IoOveruseAlertThreshold implements Parcelable {
      *   Alert I/O overuse on reaching the written bytes/second over {@link #mDurationInSeconds}.
      *
      *   <p>Must provide non-zero bytes.
-     * @hide
      */
     @TestApi
     public IoOveruseAlertThreshold(

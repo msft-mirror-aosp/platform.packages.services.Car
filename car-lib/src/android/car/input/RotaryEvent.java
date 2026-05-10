@@ -33,8 +33,6 @@ import java.util.Arrays;
  *
  * <p>A rotary input event can be either clockwise or counterclockwise and can contain more than 1
  * click. Each click has its own event time.
- *
- * @hide
  */
 @SystemApi
 @DataClass(

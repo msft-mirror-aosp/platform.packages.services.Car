@@ -52,8 +52,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
 
     /**
      * Baseline restriction mode is the default UX restrictions used for driving state.
-     *
-     * @hide
      */
     @SystemApi
     public static final String UX_RESTRICTION_MODE_BASELINE = "baseline";
@@ -78,7 +76,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         mUserManager = getContext().getSystemService(UserManager.class);
     }
 
-    /** @hide */
     @Override
     @SystemApi
     public void onCarDisconnected() {
@@ -123,7 +120,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
     }
 
     /**
-     * @hide
      * @deprecated use {@link CarUxRestrictionsManager#registerListener} instead.
      */
     @SystemApi
@@ -189,7 +185,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * @param configs Map of display Id to UX restrictions configurations to be persisted.
      * @return {@code true} if input config was successfully saved; {@code false} otherwise.
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @SystemApi
@@ -212,9 +207,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         return getCurrentCarUxRestrictions(getDisplayId());
     }
 
-    /**
-     * @hide
-     */
     @Nullable
     @SystemApi
     public CarUxRestrictions getCurrentCarUxRestrictions(int displayId) {
@@ -238,8 +230,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * <p>If a configuration was set for a passenger mode before an upgrade to Android R, that
      * passenger configuration is now called "passenger".
-     *
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @SystemApi
@@ -259,8 +249,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * <p>If a configuration was set for a passenger mode before an upgrade to Android R, that
      * passenger configuration is now called "passenger".
-     *
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @NonNull
@@ -281,7 +269,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * @param config UX restrictions configuration to be persisted.
      * @return {@code true} if input config was successfully saved; {@code false} otherwise.
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @SystemApi
@@ -300,7 +287,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      * This methods is only for test purpose, please do not use in production.
      *
      * @return current staged configuration, {@code null} if it's not available
-     * @hide
      */
     @Nullable
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
@@ -317,7 +303,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      * Gets the current configurations.
      *
      * @return current configurations that is in effect.
-     * @hide
      */
     @Nullable
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)

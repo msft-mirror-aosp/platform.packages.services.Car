@@ -38,7 +38,6 @@ import java.util.concurrent.Callable;
 
 /**
  * Provide access to {@code android.app.IActivityManager} calls.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class ActivityManagerHelper {

@@ -25,8 +25,6 @@ import com.android.car.internal.util.DataClass;
 
 /**
  * User stop request.
- *
- * @hide
  */
 @DataClass(
         genParcelable = true,

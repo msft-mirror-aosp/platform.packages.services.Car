@@ -22,8 +22,6 @@ import android.annotation.SystemApi;
  * Callback for generic results.
  *
  * @param <V> refer to a Parcelable object.
- *
- * @hide
  */
 @SystemApi
 public interface ResultCallback<V> {

@@ -93,14 +93,12 @@ public final class CarAudioManager extends CarManagerBase {
 
     /**
      * Zone id of the primary audio zone.
-     * @hide
      */
     @SystemApi
     public static final int PRIMARY_AUDIO_ZONE = 0x0;
 
     /**
      * Zone id of the invalid audio zone.
-     * @hide
      */
     @SystemApi
     public static final int INVALID_AUDIO_ZONE = 0xffffffff;
@@ -218,8 +216,6 @@ public final class CarAudioManager extends CarManagerBase {
 
     /**
      * Use to identify if the request from {@link #requestMediaAudioOnPrimaryZone} is invalid
-     *
-     * @hide
      */
     @SystemApi
     public static final long INVALID_REQUEST_ID = -1;
@@ -230,8 +226,6 @@ public final class CarAudioManager extends CarManagerBase {
      * including {@link android.media.AudioManager#AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK}.
      * The requester must hold {@link Car#PERMISSION_RECEIVE_CAR_AUDIO_DUCKING_EVENTS}; otherwise,
      * this extra is ignored.
-     *
-     * @hide
      */
     @SystemApi
     public static final String AUDIOFOCUS_EXTRA_RECEIVE_DUCKING_EVENTS =
@@ -251,32 +245,24 @@ public final class CarAudioManager extends CarManagerBase {
 
     /**
      * Use to inform media request callbacks about approval of a media request
-     *
-     * @hide
      */
     @SystemApi
     public static final int AUDIO_REQUEST_STATUS_APPROVED = 1;
 
     /**
      * Use to inform media request callbacks about rejection of a media request
-     *
-     * @hide
      */
     @SystemApi
     public static final int AUDIO_REQUEST_STATUS_REJECTED = 2;
 
     /**
      * Use to inform media request callbacks about cancellation of a pending request
-     *
-     * @hide
      */
     @SystemApi
     public static final int AUDIO_REQUEST_STATUS_CANCELLED = 3;
 
     /**
      * Use to inform media request callbacks about the stop of a media request
-     *
-     * @hide
      */
     @SystemApi
     public static final int AUDIO_REQUEST_STATUS_STOPPED = 4;
@@ -294,8 +280,6 @@ public final class CarAudioManager extends CarManagerBase {
     /**
      * This will be returned by {@link #canEnableAudioMirror()} in case there is an error when
      * calling the car audio service
-     *
-     * @hide
      */
     @SystemApi
     public static final int AUDIO_MIRROR_INTERNAL_ERROR = -1;
@@ -303,8 +287,6 @@ public final class CarAudioManager extends CarManagerBase {
     /**
      * This will be returned by {@link #canEnableAudioMirror()} and determines that it is possible
      * to enable audio mirroring using the {@link #enableMirrorForAudioZones(List)}
-     *
-     * @hide
      */
     @SystemApi
     public static final int AUDIO_MIRROR_CAN_ENABLE = 1;
@@ -313,8 +295,6 @@ public final class CarAudioManager extends CarManagerBase {
      * This will be returned by {@link #canEnableAudioMirror()} and determines that it is not
      * possible to enable audio mirroring using the {@link #enableMirrorForAudioZones(List)}.
      * This informs that there are no more audio mirror output devices available to route audio.
-     *
-     * @hide
      */
     @SystemApi
     public static final int AUDIO_MIRROR_OUT_OF_OUTPUT_DEVICES = 2;
@@ -339,8 +319,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * <p><b>Note</b> This API will only be triggered when a configuration's active status has
      * changed due to a device connection state changing.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_CAR_AUDIO_DYNAMIC_DEVICES)
@@ -352,8 +330,6 @@ public final class CarAudioManager extends CarManagerBase {
      * <p><b>Note</b> The list of devices on audio
      * {@link AudioZoneConfigurationsChangeCallback#onAudioZoneConfigurationsChanged(List, int)},
      * will contain the previously selected configuration and the newly selected configuration only.
-     *
-     *  @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_CAR_AUDIO_DYNAMIC_DEVICES)
@@ -373,8 +349,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @see #getFadeTowardFront()
      * @see #setFadeTowardFront(float)
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_AUDIO_FADE_BALANCE_GETTER_APIS)
@@ -386,8 +360,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @see #getBalanceTowardRight()
      * @see #setBalanceTowardRight(float)
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_AUDIO_FADE_BALANCE_GETTER_APIS)
@@ -497,8 +469,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @return Whether dynamic routing is enabled or not.
      *
      * @deprecated use {@link #isAudioFeatureEnabled(int AUDIO_FEATURE_DYNAMIC_ROUTING)} instead.
-     *
-     * @hide
      */
     @TestApi
     @Deprecated
@@ -531,7 +501,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Sets the volume index for a volume group in primary zone.
      *
      * @see #setGroupVolume(int, int, int, int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -548,7 +517,6 @@ public final class CarAudioManager extends CarManagerBase {
      *            {@link #getGroupMaxVolume(int, int)} for the largest valid value.
      * @param flags One or more flags (e.g., {@link android.media.AudioManager#FLAG_SHOW_UI},
      *              {@link android.media.AudioManager#FLAG_PLAY_SOUND})
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -564,7 +532,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Returns the maximum volume index for a volume group in primary zone.
      *
      * @see #getGroupMaxVolume(int, int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -578,7 +545,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param zoneId The zone id whose volume group is queried.
      * @param groupId The volume group id whose maximum volume index is returned.
      * @return The maximum valid volume index for the given group.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -594,7 +560,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Returns the minimum volume index for a volume group in primary zone.
      *
      * @see #getGroupMinVolume(int, int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -608,7 +573,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param zoneId The zone id whose volume group is queried.
      * @param groupId The volume group id whose minimum volume index is returned.
      * @return The minimum valid volume index for the given group, non-negative
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -624,7 +588,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Returns the current volume index for a volume group in primary zone.
      *
      * @see #getGroupVolume(int, int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -641,7 +604,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @see #getGroupMaxVolume(int, int)
      * @see #setGroupVolume(int, int, int, int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -663,8 +625,6 @@ public final class CarAudioManager extends CarManagerBase {
      *                                  greater than 1.0
      * @see #setBalanceTowardRight(float)
      * @see #getFadeTowardFront()
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -691,8 +651,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @see #setFadeTowardFront(float)
      * @see #AUDIO_FEATURE_PERSIST_FADE_BALANCE_VALUES
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -715,8 +673,6 @@ public final class CarAudioManager extends CarManagerBase {
      *                                  greater than 1.0
      * @see #setFadeTowardFront(float)
      * @see #getBalanceTowardRight()
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -743,8 +699,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @see #setBalanceTowardRight(float)
      * @see #AUDIO_FEATURE_PERSIST_FADE_BALANCE_VALUES
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -770,7 +724,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @deprecated use {@link AudioManager#getDevices(int)} with
      * {@link AudioManager#GET_DEVICES_INPUTS} instead
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -804,7 +757,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @see #releaseAudioPatch(CarAudioPatchHandle)
      *
      * @deprecated use {@link android.media.HwAudioSource} instead
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -829,7 +781,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @see #createAudioPatch(String, int, int)
      *
      * @deprecated use {@link android.media.HwAudioSource} instead
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -847,7 +798,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Gets the count of available volume groups in primary zone.
      *
      * @see #getVolumeGroupCount(int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -860,7 +810,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @param zoneId The zone id whois count of volume groups is queried.
      * @return Count of volume groups
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -876,7 +825,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Gets the volume group id for a given {@link AudioAttributes} usage in primary zone.
      *
      * @see #getVolumeGroupIdForUsage(int, int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -890,7 +838,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param zoneId The zone id whose volume group is queried.
      * @param usage The {@link AudioAttributes} usage to get a volume group from.
      * @return The volume group id where the usage belongs to
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -906,7 +853,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Gets array of {@link AudioAttributes} usages for a volume group in primary zone.
      *
      * @see #getUsagesForVolumeGroupId(int, int)
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -925,8 +871,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalArgumentException if the audio zone or group id are invalid
      *
      * @return the current volume group info
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -960,8 +904,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws SecurityException if the caller does not hold the
      *         {@link Car#PERMISSION_CAR_CONTROL_AUDIO_VOLUME} permission.
      * @throws IllegalStateException if volume group events are not enabled
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -987,8 +929,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalArgumentException if the audio zone is invalid
      *
      * @return all the current volume group info's for the zone id
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -1008,8 +948,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws NullPointerException if the volume group info is {@code null}
      *
      * @return list of audio attributes associated with the volume group info
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -1029,7 +967,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param zoneId The zone id whose volume group is queried.
      * @param groupId The volume group id whose associated audio usages is returned.
      * @return Array of {@link AudioAttributes} usages for a given volume group id
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -1047,8 +984,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param zoneId The zone id whose volume group is queried.
      * @param groupId The volume group id whose associated audio usages is returned.
      * @return {@code true} if the group has active playback, {@code false} otherwise
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -1071,8 +1006,6 @@ public final class CarAudioManager extends CarManagerBase {
      *      throws {@link RemoteException}
      * @throws IllegalStateException if dynamic audio routing is not enabled
      * @throws IllegalArgumentException if the audio zone id is invalid
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1097,8 +1030,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @return all the car audio zone configuration info for the zone id
      * @throws IllegalStateException if dynamic audio routing is not enabled
      * @throws IllegalArgumentException if the audio zone id is invalid
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1128,8 +1059,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if the audio zone is currently in a mirroring configuration
      *                               or sharing audio with primary audio zone
      * @throws IllegalArgumentException if the audio zone configuration is invalid
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1168,8 +1097,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws NullPointerException if either executor or callback are {@code null}
      * @throws IllegalStateException if dynamic audio routing is not enabled
      * @throws IllegalStateException if there is a callback already set
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1223,8 +1150,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Clears the currently set {@link AudioZoneConfigurationsChangeCallback}
      *
      * @throws IllegalStateException if dynamic audio routing is not enabled
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1252,7 +1177,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Gets the audio zones currently available
      *
      * @return audio zone ids
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1325,8 +1249,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws NullPointerException if either executor or callback are {@code null}
      * @throws IllegalStateException if dynamic audio routing is not enabled
      * @throws IllegalStateException if there is a callback already set
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1362,8 +1284,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Clears the currently set {@link PrimaryZoneMediaAudioRequestCallback}
      *
      * @throws IllegalStateException if dynamic audio routing is not enabled
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1393,8 +1313,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param requestId Request id to cancel
      * @return {@code true} if request is successfully cancelled
      * @throws IllegalStateException if dynamic audio routing is not enabled
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1426,8 +1344,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if dynamic audio routing is not enabled, or if audio mirroring
      * is currently enabled for the audio zone owned by the occupant as configured by
      * {@link #enableMirrorForAudioZones(List)}
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1471,8 +1387,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if dynamic audio routing is not enabled, or if audio mirroring
      * is currently enabled for the audio zone owned by the occupant as configured by
      * {@link #enableMirrorForAudioZones(List)}
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1499,8 +1413,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @return {@code true} if audio is successfully reset, {@code false} otherwise including case
      * where audio is not currently assigned
      * @throws IllegalStateException if dynamic audio routing is not enabled
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1518,8 +1430,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param info Occupant zone info to query
      * @return {@code true} if audio playback from occupant is allowed in primary zone
      * @throws IllegalStateException if dynamic audio routing is not enabled
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1545,8 +1455,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1604,8 +1512,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1639,8 +1545,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1672,8 +1576,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1710,8 +1612,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1743,8 +1643,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1769,8 +1667,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1796,8 +1692,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @NonNull
@@ -1821,8 +1715,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws IllegalStateException if audio mirroring feature is disabled, which can be verified
      * using {@link #isAudioFeatureEnabled(int)} with the {@link #AUDIO_FEATURE_AUDIO_MIRRORING}
      * feature flag
-     *
-     * @hide
      */
     @SystemApi
     @NonNull
@@ -1848,8 +1740,6 @@ public final class CarAudioManager extends CarManagerBase {
      * an active audio device. This is different from the using an invalid value for
      * {@link AudioAttributes} usage. In the latter case the query will fail with a
      * RuntimeException indicating the issue.
-     *
-     * @hide
      */
     @SystemApi
     @Nullable
@@ -1877,7 +1767,6 @@ public final class CarAudioManager extends CarManagerBase {
      * Gets the input devices for an audio zone
      *
      * @return list of input devices
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1902,8 +1791,6 @@ public final class CarAudioManager extends CarManagerBase {
      * feature is enabled.
      *
      * @return current list of focus enforceable audio attributes usages
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1926,8 +1813,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @param enabled Whether focus enforcement should be enabled or disabled. Will enable the
      * focus enforcement if {@code true} is passed.
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1955,8 +1840,6 @@ public final class CarAudioManager extends CarManagerBase {
      *  invoked.
      *  @param callback The {@link EnforceableAudioFocusCallback} to register.
      *  @throws IllegalStateException if a callback is already registered.
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -1988,8 +1871,6 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * <p>Note: This API is only effective if the {@link #AUDIO_FEATURE_FOCUS_ENFORCEMENT}
      * feature is enabled.
-     *
-     * @hide
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -2099,8 +1980,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws NullPointerException if executor or callback parameters is {@code null}
      * @throws IllegalStateException if dynamic audio routing is not enabled
      * @throws IllegalStateException if volume group events are not enabled
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -2157,8 +2036,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @throws NullPointerException if callback is {@code null}
      * @throws IllegalStateException if dynamic audio routing is not enabled
      * @throws IllegalStateException if volume group events are not enabled
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -2213,8 +2090,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param groupId The volume group id whose mute state is returned.
      * @return {@code true} if the volume group is muted, {@code false}
      * otherwise
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)
@@ -2237,8 +2112,6 @@ public final class CarAudioManager extends CarManagerBase {
      * @param mute {@code true} to mute volume group, {@code false} otherwise
      * @param flags One or more flags (e.g., {@link android.media.AudioManager#FLAG_SHOW_UI},
      * {@link android.media.AudioManager#FLAG_PLAY_SOUND})
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME)

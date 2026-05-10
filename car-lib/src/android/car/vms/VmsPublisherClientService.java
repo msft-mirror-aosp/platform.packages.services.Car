@@ -50,7 +50,6 @@ import com.android.internal.annotations.VisibleForTesting;
  * Publishers must also register a publisher ID by calling {@link #getPublisherId(byte[])}.
  *
  * @deprecated Use {@link VmsClientManager} instead
- * @hide
  */
 @RequiredFeature(Car.VEHICLE_MAP_SERVICE)
 @Deprecated

@@ -40,8 +40,6 @@ import java.util.Set;
 
 /**
  * Class to encapsulate car volume group information.
- *
- * @hide
  */
 @SystemApi
 public final class CarVolumeGroupInfo implements Parcelable {

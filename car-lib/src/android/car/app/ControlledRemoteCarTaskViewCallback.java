@@ -22,8 +22,6 @@ import android.app.ActivityManager;
 
 /**
  * A callback interface for {@link ControlledRemoteCarTaskView}.
- *
- * @hide
  */
 @SystemApi
 public interface ControlledRemoteCarTaskViewCallback

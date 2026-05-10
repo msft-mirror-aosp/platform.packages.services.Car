@@ -36,8 +36,6 @@ import java.util.concurrent.Executor;
 
 /**
  * Car Service manager for connecting clients to the Vehicle Map Service.
- *
- * @hide
  */
 @RequiredFeature(Car.VEHICLE_MAP_SERVICE)
 @SystemApi

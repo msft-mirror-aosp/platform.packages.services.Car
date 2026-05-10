@@ -219,7 +219,6 @@ public final class CarAppFocusManager extends CarManagerBase {
 
     /**
      * Returns application types currently active in the system.
-     * @hide
      */
     @TestApi
     public int[] getActiveAppTypes() {
@@ -236,8 +235,6 @@ public final class CarAppFocusManager extends CarManagerBase {
      * owner uses the "android:sharedUserId" feature.
      * @param appType the app type. For example, {@link #APP_FOCUS_TYPE_NAVIGATION}.
      * @return the package names of the current focus owner of the given {@code appType}.
-     *
-     * @hide
      */
     @FlaggedApi(FLAG_CLUSTER_HEALTH_MONITORING)
     @SystemApi

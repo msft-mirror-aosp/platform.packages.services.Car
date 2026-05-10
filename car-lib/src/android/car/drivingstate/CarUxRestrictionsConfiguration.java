@@ -59,8 +59,6 @@ import java.util.Set;
 
 /**
  * Configuration for Car UX Restrictions service.
- *
- * @hide
  */
 @SystemApi
 public final class CarUxRestrictionsConfiguration implements Parcelable {

@@ -28,8 +28,6 @@ import android.view.SurfaceControl;
 
 /**
  * This is a blueprint to implement the host part of {@link CarTaskViewClient}.
- *
- * @hide
  */
 @SystemApi
 public interface CarTaskViewHost {

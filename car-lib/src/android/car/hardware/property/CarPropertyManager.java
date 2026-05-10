@@ -586,8 +586,6 @@ public class CarPropertyManager extends CarManagerBase {
          *
          * @return the vendor error code if it is set, otherwise 0. A vendor error code will have a
          * range from 0x0000 to 0xffff.
-         *
-         * @hide
          */
         @SystemApi
         @RequiresPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE)

@@ -21,7 +21,6 @@ import android.annotation.SystemApi;
 
 /**
  * Callback interface required to monitor the lifecycle of {@link CarTaskViewController}.
- * @hide
  */
 @SystemApi
 public interface CarTaskViewControllerCallback {

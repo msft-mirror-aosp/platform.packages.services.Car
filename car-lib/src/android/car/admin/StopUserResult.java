@@ -28,8 +28,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Result of a {@link CarDevicePolicyManager#stopUser} operation.
- *
- * @hide
  */
 @TestApi
 public final class StopUserResult {

@@ -53,8 +53,6 @@ import java.util.Set;
 
 /**
  * Helper for Audio related operations.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class AudioManagerHelper {

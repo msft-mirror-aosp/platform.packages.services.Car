@@ -53,8 +53,6 @@ import java.util.concurrent.Executor;
 
 /**
  * Provides the api to manage {@code ClusterHome}.
- *
- * @hide
  */
 @FlaggedApi(FLAG_CLUSTER_HEALTH_MONITORING)
 @SystemApi

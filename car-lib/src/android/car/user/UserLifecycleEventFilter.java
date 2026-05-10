@@ -40,8 +40,6 @@ import java.util.Objects;
 
 /**
  * Filter for user lifecycle event receivers to selectively receive events.
- *
- * @hide
  */
 @DataClass(
         genParcelable = true,

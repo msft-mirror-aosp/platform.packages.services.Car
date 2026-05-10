@@ -36,8 +36,6 @@ import java.util.Map;
 
 /**
  * Resource overuse configuration for a component.
- *
- * @hide
  */
 @SystemApi
 @DataClass(genToString = true, genBuilder = true, genHiddenConstDefs = true)

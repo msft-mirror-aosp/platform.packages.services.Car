@@ -31,8 +31,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@link #get()} and {@link #get(long, TimeUnit)} methods can be used to get the result.
  *
  * @param <V> refer to a Parcelable object.
- *
- * @hide
  */
 @SystemApi
 public final class SyncResultCallback<V> implements ResultCallback<V> {

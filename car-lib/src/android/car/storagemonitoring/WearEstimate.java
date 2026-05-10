@@ -40,8 +40,6 @@ import java.util.Objects;
  * Current technology offers wear data in increments of 10% (i.e. from 0 == new device up to
  * 100 == worn-out device). It is possible for a storage device to only support one type of memory
  * cell, in which case it is expected that the storage type not supported will have UNKNOWN wear.
- *
- * @hide
  */
 @SystemApi
 public final class WearEstimate implements Parcelable {

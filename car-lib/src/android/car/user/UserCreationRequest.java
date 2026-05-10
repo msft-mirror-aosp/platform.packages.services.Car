@@ -27,8 +27,6 @@ import java.util.Objects;
 
 /**
  * User creation request.
- *
- * @hide
  */
 @DataClass(
         genParcelable = true,

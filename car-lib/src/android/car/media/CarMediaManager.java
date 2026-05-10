@@ -37,7 +37,6 @@ import java.util.Map;
 
 /**
  * API for updating and receiving updates to the primary media source in the car.
- * @hide
  */
 @SystemApi
 public final class CarMediaManager extends CarManagerBase {
@@ -192,7 +191,6 @@ public final class CarMediaManager extends CarManagerBase {
      * Returns whether the browse and playback sources can be changed independently.
      * @return true if the browse and playback sources can be changed independently, false if it
      * isn't or if the value could not be determined.
-     * @hide
      */
     @TestApi
     @RequiresPermission(value = android.Manifest.permission.MEDIA_CONTENT_CONTROL)
@@ -207,7 +205,6 @@ public final class CarMediaManager extends CarManagerBase {
     /**
      * Sets whether the browse and playback sources can be changed independently.
      * @param independent whether the browse and playback sources can be changed independently.
-     * @hide
      */
     @TestApi
     @RequiresPermission(value = android.Manifest.permission.MEDIA_CONTENT_CONTROL)

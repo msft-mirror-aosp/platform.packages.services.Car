@@ -31,8 +31,6 @@ import java.lang.annotation.RetentionPolicy;
 /**
  * Driving State related events.  Driving State of a car conveys if the car is currently parked,
  * idling or moving.
- *
- * @hide
  */
 @SystemApi
 public final class CarDrivingStateEvent implements Parcelable {

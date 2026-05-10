@@ -29,7 +29,6 @@ import java.util.Arrays;
 
 /**
  * Contains application blocking policy
- * @hide
  */
 @SystemApi
 public final class CarAppBlockingPolicy implements Parcelable {

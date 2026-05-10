@@ -50,8 +50,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Provides an application interface for interacting with the Car Telemetry Service.
- *
- * @hide
  */
 @RequiredFeature(Car.CAR_TELEMETRY_SERVICE)
 @SystemApi
@@ -143,8 +141,6 @@ public final class CarTelemetryManager extends CarManagerBase {
     /**
      * Application must pass a {@link AddMetricsConfigCallback} to use {@link
      * #addMetricsConfig(String, byte[], Executor, AddMetricsConfigCallback)}
-     *
-     * @hide
      */
     @SystemApi
     public interface AddMetricsConfigCallback {
@@ -163,8 +159,6 @@ public final class CarTelemetryManager extends CarManagerBase {
      * Application must pass a {@link MetricsReportCallback} object to receive finished reports from
      * {@link #getFinishedReport(String, Executor, MetricsReportCallback)} and {@link
      * #getAllFinishedReports(Executor, MetricsReportCallback)}.
-     *
-     * @hide
      */
     @SystemApi
     public interface MetricsReportCallback {
@@ -195,8 +189,6 @@ public final class CarTelemetryManager extends CarManagerBase {
      * to receive report ready notifications. Upon receiving the notification, client can use
      * {@link #getFinishedReport(String, Executor, MetricsReportCallback)} on the received
      * metricsConfigName.
-     *
-     * @hide
      */
     @SystemApi
     public interface ReportReadyListener {
@@ -253,7 +245,6 @@ public final class CarTelemetryManager extends CarManagerBase {
      * @param executor The {@link Executor} on which the callback will be invoked.
      * @param callback A callback for receiving addMetricsConfig status codes.
      * @throws IllegalArgumentException if the MetricsConfig size exceeds limit.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE)
@@ -284,7 +275,6 @@ public final class CarTelemetryManager extends CarManagerBase {
      * nothing will be removed.
      *
      * @param metricsConfigName that identify the MetricsConfig.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE)
@@ -299,8 +289,6 @@ public final class CarTelemetryManager extends CarManagerBase {
     /**
      * Removes all MetricsConfigs from {@link com.android.car.telemetry.CarTelemetryService}. This
      * will also remove all MetricsConfig outputs.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE)
@@ -321,7 +309,6 @@ public final class CarTelemetryManager extends CarManagerBase {
      * @param metricsConfigName to identify the MetricsConfig.
      * @param executor The {@link Executor} on which the callback will be invoked.
      * @param callback A callback for receiving finished reports.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE)
@@ -345,7 +332,6 @@ public final class CarTelemetryManager extends CarManagerBase {
      *
      * @param executor The {@link Executor} on which the callback will be invoked.
      * @param callback A callback for receiving finished reports.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE)
@@ -373,7 +359,6 @@ public final class CarTelemetryManager extends CarManagerBase {
      * @param executor The {@link Executor} on which the callback will be invoked.
      * @param listener The listener to receive report ready notifications.
      * @throws IllegalStateException if the listener is already set.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE)
@@ -393,8 +378,6 @@ public final class CarTelemetryManager extends CarManagerBase {
 
     /**
      * Clears the listener for receiving telemetry report ready notifications.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE)

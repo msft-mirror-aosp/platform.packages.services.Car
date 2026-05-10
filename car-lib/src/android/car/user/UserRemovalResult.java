@@ -31,8 +31,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * User remove result.
- *
- * @hide
  */
 @DataClass(
         genToString = true,

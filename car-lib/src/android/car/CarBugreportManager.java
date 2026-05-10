@@ -37,7 +37,6 @@ import java.util.Objects;
 
 /**
  * Car specific bugreport manager. Only available for userdebug and eng builds.
- * @hide
  */
 @SystemApi
 public final class CarBugreportManager extends CarManagerBase {

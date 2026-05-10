@@ -19,8 +19,6 @@ import android.annotation.SystemApi;
 
 /**
  * Record of data as extracted from /proc/uid_io/stats
- *
- * @hide
  */
 @SystemApi
 public final class UidIoRecord {

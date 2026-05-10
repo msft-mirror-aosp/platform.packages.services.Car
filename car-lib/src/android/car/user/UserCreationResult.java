@@ -36,8 +36,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * User creation results.
- *
- * @hide
  */
 @DataClass(
         genToString = true,
@@ -126,7 +124,6 @@ public final class UserCreationResult implements Parcelable, OperationResult {
         return mStatus == STATUS_SUCCESSFUL;
     }
 
-    /** @hide */
     @TestApi
     public UserCreationResult(@Status int status) {
         this(status, /* user= */ null);

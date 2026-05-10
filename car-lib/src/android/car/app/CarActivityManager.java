@@ -59,8 +59,6 @@ import java.util.concurrent.Executor;
 
 /**
  * API to manage {@link android.app.Activity} in Car.
- *
- * @hide
  */
 @SystemApi
 public final class CarActivityManager extends CarManagerBase {
@@ -427,7 +425,6 @@ public final class CarActivityManager extends CarManagerBase {
      * @param carSystemUIProxy the implementation of the {@link CarSystemUIProxy}.
      * @throws UnsupportedOperationException when called more than once for the same SystemUi
      *         process.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_REGISTER_CAR_SYSTEM_UI_PROXY)
@@ -441,8 +438,6 @@ public final class CarActivityManager extends CarManagerBase {
 
     /**
      * Returns true if the {@link CarSystemUIProxy} is registered, false otherwise.
-     *
-     * @hide
      */
     @SystemApi
     public boolean isCarSystemUIProxyRegistered() {
@@ -464,7 +459,6 @@ public final class CarActivityManager extends CarManagerBase {
      * @param carTaskViewControllerCallback the callback which the client can use to monitor the
      *                                      lifecycle of the {@link CarTaskViewController}.
      * @param hostActivity the activity that will host the taskviews.
-     * @hide
      */
     @SystemApi
     @RequiresPermission(allOf = {Car.PERMISSION_MANAGE_CAR_SYSTEM_UI, INTERACT_ACROSS_USERS})

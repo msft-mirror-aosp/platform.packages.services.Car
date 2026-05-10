@@ -59,8 +59,6 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Provides an application interface for interativing with the Extended View System service.
- *
- * @hide
  * @deprecated EVS functionality and APIs are deprecated. Applications should use the standard
  *     Android <a href="https://developer.android.com/media/camera/camera2">Camera2 API
  *     (android.hardware.camera2)</a> for camera access and management. Use either the Camera2 NDK

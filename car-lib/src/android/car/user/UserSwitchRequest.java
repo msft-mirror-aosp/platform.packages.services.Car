@@ -28,8 +28,6 @@ import java.util.Objects;
 
 /**
  * User switch request.
- *
- * @hide
  */
 @DataClass(
         genParcelable = true,

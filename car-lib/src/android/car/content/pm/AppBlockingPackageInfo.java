@@ -32,7 +32,6 @@ import java.util.Arrays;
 
 /**
  * Parcelable to hold information on app blocking allowlist or denylist for a package.
- * @hide
  */
 @SystemApi
 public final class AppBlockingPackageInfo implements Parcelable {
