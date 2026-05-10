@@ -2708,6 +2708,66 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
                 .hasMessageThat().contains("Build is not eng or user-debug");
     }
 
+    @Test
+    public void testGetAndDispatchInitialValue_syncOperationLimitReached_initialValueRetrieved()
+            throws Exception {
+        CountDownLatch startCd = new CountDownLatch(16);
+        CountDownLatch finishCd = new CountDownLatch(16);
+        CountDownLatch returnCd = new CountDownLatch(1);
+
+        // Mock getProperty to return a valid value
+        when(mHalService.getProperty(SPEED_ID, 0))
+                .thenReturn(new CarPropertyValue<>(SPEED_ID, 0, 20.0f));
+
+        // Mock setProperty to block so we can fill up the sync op limit
+        doAnswer(
+                        (invocation) -> {
+                            startCd.countDown();
+                            returnCd.await(10, TimeUnit.SECONDS);
+                            return null;
+                        })
+                .when(mHalService)
+                .setProperty(any());
+
+        // Start 16 concurrent sync operations to reach the limit
+        Executor executor = Executors.newFixedThreadPool(16);
+        for (int i = 0; i < 16; i++) {
+            executor.execute(
+                    () -> {
+                        mService.setProperty(
+                                new CarPropertyValue<>(
+                                        WRITE_ONLY_INT_PROPERTY_ID,
+                                        GLOBAL_AREA_ID,
+                                        Integer.valueOf(11)),
+                                mICarPropertyEventListener);
+                        finishCd.countDown();
+                    });
+        }
+
+        // Wait until 16 requests are ongoing
+        startCd.await(10, TimeUnit.SECONDS);
+
+        // Now call getAndDispatchInitialValue
+        ICarPropertyEventListener mockListener = createMockEventListener();
+        List<PropIdAreaId> propIdAreaIds = List.of(newPropIdAreaId(SPEED_ID, 0));
+
+        mService.getAndDispatchInitialValue(propIdAreaIds, mockListener);
+
+        // Verify that the listener receives a CarPropertyEvent with STATUS_AVAILABLE
+        verify(mockListener, timeout(DEFAULT_CALLBACK_TIMEOUT))
+                .onEvent(mPropertyEventCaptor.capture());
+
+        List<CarPropertyEvent> events = mPropertyEventCaptor.getValue();
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getCarPropertyValue().getStatus())
+                .isEqualTo(CarPropertyValue.STATUS_AVAILABLE);
+
+        // Unblock the operations
+        returnCd.countDown();
+        finishCd.await(10, TimeUnit.SECONDS);
+    }
+
     private ICarPropertyEventListener createMockEventListener() {
         ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
         IBinder mockBinder = mock(IBinder.class);
