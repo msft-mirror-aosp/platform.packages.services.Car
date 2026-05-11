@@ -56,7 +56,6 @@ import com.android.car.power.CarPowerManagementService;
 import com.android.car.user.CarUserService;
 
 import org.junit.After;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -151,7 +150,7 @@ public class CarBluetoothServiceTest {
             when(mMockCarPerUserService.getBluetoothUserService()).thenReturn(
                     mMockBluetoothUserService);
         } catch (RemoteException e) {
-            Assert.fail();
+            throw new AssertionError("RemoteException in setup", e);
         }
         CarLocalServices.addService(CarPowerManagementService.class,
                 mMockCarPowerManagementService);
@@ -189,7 +188,7 @@ public class CarBluetoothServiceTest {
                 R.bool.useDefaultBluetoothConnectionPolicy)).thenReturn(true);
         initServiceUnderTest();
 
-        Assert.assertTrue(mCarBluetoothService.isUsingDefaultConnectionPolicy());
+        assertThat(mCarBluetoothService.isUsingDefaultConnectionPolicy()).isTrue();
     }
 
     /**
@@ -208,7 +207,7 @@ public class CarBluetoothServiceTest {
                 R.bool.useDefaultBluetoothConnectionPolicy)).thenReturn(false);
         initServiceUnderTest();
 
-        Assert.assertFalse(mCarBluetoothService.isUsingDefaultConnectionPolicy());
+        assertThat(mCarBluetoothService.isUsingDefaultConnectionPolicy()).isFalse();
     }
 
     /**
@@ -227,7 +226,7 @@ public class CarBluetoothServiceTest {
                 R.bool.useDefaultBluetoothPowerPolicy)).thenReturn(true);
         initServiceUnderTest();
 
-        Assert.assertTrue(mCarBluetoothService.isUsingDefaultPowerPolicy());
+        assertThat(mCarBluetoothService.isUsingDefaultPowerPolicy()).isTrue();
     }
 
     /**
@@ -246,7 +245,7 @@ public class CarBluetoothServiceTest {
                 R.bool.useDefaultBluetoothPowerPolicy)).thenReturn(false);
         initServiceUnderTest();
 
-        Assert.assertFalse(mCarBluetoothService.isUsingDefaultPowerPolicy());
+        assertThat(mCarBluetoothService.isUsingDefaultPowerPolicy()).isFalse();
     }
 
     //--------------------------------------------------------------------------------------------//
@@ -373,8 +372,8 @@ public class CarBluetoothServiceTest {
     public void testIsProfileInhibited_defaultFalse() {
         initServiceUnderTest();
 
-        Assert.assertFalse(mCarBluetoothService.isProfileInhibited(mock(BluetoothDevice.class),
-                A2DP_SINK, mToken));
+        assertThat(mCarBluetoothService.isProfileInhibited(mock(BluetoothDevice.class),
+                A2DP_SINK, mToken)).isFalse();
     }
 
     @Test
@@ -388,7 +387,7 @@ public class CarBluetoothServiceTest {
 
         mCarBluetoothService.requestProfileInhibit(device, A2DP_SINK, mToken);
 
-        Assert.assertTrue(mCarBluetoothService.isProfileInhibited(device, A2DP_SINK, mToken));
+        assertThat(mCarBluetoothService.isProfileInhibited(device, A2DP_SINK, mToken)).isTrue();
     }
 
     @Test
@@ -401,7 +400,7 @@ public class CarBluetoothServiceTest {
         initServiceUnderTest();
         mCarBluetoothService.requestProfileInhibit(device, A2DP_SINK, mToken);
 
-        Assert.assertTrue(mCarBluetoothService.isProfileInhibited(device, A2DP_SINK, mToken));
+        assertThat(mCarBluetoothService.isProfileInhibited(device, A2DP_SINK, mToken)).isTrue();
     }
 
     @Test
