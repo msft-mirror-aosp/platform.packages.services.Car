@@ -18,6 +18,7 @@ package com.android.wm.shell.automotive
 
 import android.app.ActivityManager
 import android.app.ActivityTaskManager.INVALID_TASK_ID
+import android.util.Slog
 import android.app.WindowConfiguration.ACTIVITY_TYPE_ASSISTANT
 import android.app.WindowConfiguration.ACTIVITY_TYPE_RECENTS
 import android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
@@ -78,6 +79,8 @@ class AutoTaskStackControllerImpl @Inject constructor(
     private val mTaskStackStateTranslator = TaskStackStateTranslator()
     private val appTasksMap = mutableMapOf<Int, ActivityManager.RunningTaskInfo>()
     private val defaultRootTaskPerDisplay = mutableMapOf<Int, Int>()
+
+    private val rootTdaVisibilityTracker = RootTdaVisibilityTracker()
 
     override fun initialize() {
         AutoTaskStackNameRegistry.setRepository(autoTaskRepository)
@@ -177,6 +180,63 @@ class AutoTaskStackControllerImpl @Inject constructor(
                 return
             }
             wct.setSafeRegionBounds(taskStack.rootTaskInfo.token, safeRegionBounds)
+        }
+    }
+
+    inner class RootTdaVisibilityTracker {
+        // Maps displayId -> last known visibility of its root TDA
+        private val tdaVisibilityMap = mutableMapOf<Int, Boolean>()
+
+        fun onTransition(
+            info: TransitionInfo,
+            startTransaction: SurfaceControl.Transaction,
+            finishTransaction: SurfaceControl.Transaction
+        ) {
+            val displayIds = rootTdaOrganizer.displayIds
+
+            // First pass: update visibility map based on TDA changes
+            for (chg in info.changes) {
+                if (chg.taskInfo != null) continue
+
+                // Check if this change is for a root TDA on some display
+                var matchedDisplayId = -1
+                for (displayId in displayIds) {
+                    val rootTdaInfo = rootTdaOrganizer.getDisplayAreaInfo(displayId)
+                    if (rootTdaInfo != null && rootTdaInfo.token == chg.container) {
+                        matchedDisplayId = displayId
+                        break
+                    }
+                }
+
+                if (matchedDisplayId != -1) {
+                    if (TransitionUtil.isOpeningMode(chg.mode)) {
+                        tdaVisibilityMap[matchedDisplayId] = true
+                    } else if (TransitionUtil.isClosingMode(chg.mode)) {
+                        tdaVisibilityMap[matchedDisplayId] = false
+                    }
+                }
+            }
+
+            // Second pass: apply workaround for opening tasks on invisible TDAs
+            for (chg in info.changes) {
+                val taskInfo = chg.taskInfo ?: continue
+                if (TransitionUtil.isOpeningMode(chg.mode)) {
+                    val displayId = taskInfo.displayId
+                    if (tdaVisibilityMap[displayId] == false) {
+                        tdaVisibilityMap[displayId] = true
+                        val leash = rootTdaOrganizer.getDisplayAreaLeash(displayId)
+                        if (leash != null) {
+                            ProtoLog.wtf(
+                                CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                                "b/504667229: Workaround applied. Forcing visibility for invisible root TDA on display %d due to task opening",
+                                displayId
+                            )
+                            startTransaction.show(leash)
+                            finishTransaction.show(leash)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1072,6 +1132,7 @@ class AutoTaskStackControllerImpl @Inject constructor(
 
         checkAndScheduleRecoveryReparenting(info)
 
+        rootTdaVisibilityTracker.onTransition(info, startTransaction, finishTransaction)
         val pending: PendingTransition? = findPending(transition)
         var changedTaskStacks: List<TaskStackStateChange> = emptyList()
         if (pending != null) {

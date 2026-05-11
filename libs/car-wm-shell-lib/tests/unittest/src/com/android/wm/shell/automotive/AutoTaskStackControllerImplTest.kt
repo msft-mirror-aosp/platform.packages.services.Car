@@ -1820,4 +1820,62 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
 
         assertThat(wct.toString()).isEqualTo(expectedWct.toString())
     }
+
+    @Test
+    fun startAnimation_openingTaskOnInvisibleTda_forcesTdaVisible() {
+        // Arrange
+        val displayId = DEFAULT_DISPLAY
+        val tdaToken = android.window.WindowContainerToken.createProxy("test")
+        val tdaLeash = mock(SurfaceControl::class.java)
+        val taskLeash = mock(SurfaceControl::class.java)
+        val taskInfo = TestRunningTaskInfoBuilder()
+            .setTaskId(100)
+            .setDisplayId(displayId)
+            .build()
+
+        whenever(rootTdaOrganizer.displayIds).thenReturn(intArrayOf(displayId))
+        whenever(rootTdaOrganizer.getDisplayAreaInfo(displayId)).thenReturn(
+            android.window.DisplayAreaInfo(tdaToken, displayId, 1)
+        )
+        whenever(rootTdaOrganizer.getDisplayAreaLeash(displayId)).thenReturn(tdaLeash)
+
+        val startTransaction = mock(SurfaceControl.Transaction::class.java)
+        val finishTransaction = mock(SurfaceControl.Transaction::class.java)
+
+        // Transition 1: TDA becomes invisible
+        val tdaCloseInfo = TransitionInfoBuilder(TRANSIT_TO_BACK)
+            .addChange(TransitionInfo.Change(tdaToken, tdaLeash).apply {
+                mode = TRANSIT_TO_BACK
+            })
+            .build()
+
+        controller.startAnimation(
+            Binder(),
+            tdaCloseInfo,
+            mock(SurfaceControl.Transaction::class.java),
+            mock(SurfaceControl.Transaction::class.java),
+            mock(TransitionFinishCallback::class.java)
+        )
+
+        // Transition 2: Task opens on that display
+        val taskOpenInfo = TransitionInfoBuilder(TRANSIT_OPEN)
+            .addChange(TransitionInfo.Change(taskInfo.token, taskLeash).apply {
+                this.taskInfo = taskInfo
+                mode = TRANSIT_OPEN
+            })
+            .build()
+
+        // Act
+        controller.startAnimation(
+            Binder(),
+            taskOpenInfo,
+            startTransaction,
+            finishTransaction,
+            mock(TransitionFinishCallback::class.java)
+        )
+
+        // Assert
+        verify(startTransaction).show(tdaLeash)
+        verify(finishTransaction).show(tdaLeash)
+    }
 }
