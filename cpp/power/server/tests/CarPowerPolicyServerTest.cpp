@@ -47,12 +47,12 @@
 #include <AidlHalPropValue.h>
 #include <IVhalClient.h>
 #include <android_car_feature.h>
+#include <semaphore.h>
 #include <tinyxml2.h>
 
 #include <chrono>  // NOLINT(build/c++11)
 #include <functional>
-#include <mutex>   // NOLINT(build/c++11)
-#include <semaphore.h>
+#include <mutex>  // NOLINT(build/c++11)
 #include <thread>  // NOLINT(build/c++11)
 #include <unordered_set>
 #include <utility>
@@ -379,6 +379,16 @@ public:
     }
 
     void release() { finalizeLooper(); }
+
+    void setIsCarServiceInOperation() {
+        std::lock_guard<std::mutex> lock(mServer->mMutex);
+        mServer->mIsCarServiceInOperation = true;
+    }
+
+    bool isCarServiceInOperation() {
+        std::lock_guard<std::mutex> lock(mServer->mMutex);
+        return mServer->mIsCarServiceInOperation;
+    }
 
     void onPowerPolicyClientBinderDied(void* cookie) {
         mServer->onPowerPolicyChangeClientBinderDied(cookie);
@@ -1652,6 +1662,45 @@ TEST_F(CarPowerPolicyServerTest, TestVhalConnectionTooManyRetries) {
 
     EXPECT_DEATH(server->notifyCarServiceReady(callback, &initData), HasSubstr(""))
             << "Notifying car service ready should fail";
+}
+
+TEST_F(CarPowerPolicyServerTest, TestNotifyCarServiceReady_ReconnectionWithoutPolicy) {
+    sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
+    std::shared_ptr<MockPowerManagementDelegateCallback> callback =
+            ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
+    server->expectLinkToDeathStatus(callback->asBinder().get(), STATUS_OK);
+    server->init(/* initializePowerPolicy= */ false);
+    setSystemCallingUid();
+
+    // Simulate that CarService is already running (reconnection)
+    server->setIsCarServiceInOperation();
+
+    PowerPolicyInitData initData;
+    ScopedAStatus status = server->notifyCarServiceReady(callback, &initData);
+
+    ASSERT_TRUE(status.isOk()) << "notifyCarServiceReady should return OK on reconnection even if "
+                                  "power policy is null";
+}
+
+TEST_F(CarPowerPolicyServerTest, TestNotifyCarServiceReady_UpdatesCarServiceInOperationFlag) {
+    sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
+    std::shared_ptr<MockPowerManagementDelegateCallback> callback =
+            ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
+    EXPECT_CALL(*callback, onPowerPolicyChanged(_)).WillRepeatedly([] {
+        return ScopedAStatus::ok();
+    });
+    server->expectLinkToDeathStatus(callback->asBinder().get(), STATUS_OK);
+    server->init(/* initializePowerPolicy= */ true);
+    setSystemCallingUid();
+
+    ASSERT_FALSE(server->isCarServiceInOperation()) << "Flag should be false initially during boot";
+
+    PowerPolicyInitData initData;
+    ScopedAStatus status = server->notifyCarServiceReady(callback, &initData);
+
+    ASSERT_TRUE(status.isOk());
+    ASSERT_TRUE(server->isCarServiceInOperation()) << "notifyCarServiceReadyInternal must update "
+                                                      "mIsCarServiceInOperation to true";
 }
 
 }  // namespace powerpolicy
