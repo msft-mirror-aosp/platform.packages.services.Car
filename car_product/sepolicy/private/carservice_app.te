@@ -72,6 +72,7 @@ allow carservice_app system_app_data_file:{ file lnk_file } create_file_perms;
 # R/W /data/system/car
 allow carservice_app system_car_data_file:dir create_dir_perms;
 allow carservice_app system_car_data_file:{ file lnk_file } create_file_perms;
+allow pcc_component carservice_service:service_manager find;
 
 net_domain(carservice_app)
 
