@@ -239,6 +239,13 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private final HandlerThread mBroadcastHandlerThread = CarServiceUtils.acquireHandlerThread(
             mBroadcastHandlerThreadName);
     private final Handler mBroadcastHandler = new Handler(mBroadcastHandlerThread.getLooper());
+    private final String mPowerPolicyHandlerThreadName = mHandlerThreadName + " power policy";
+    private final HandlerThread mPowerPolicyHandlerThread =
+            com.android.car.CarServiceUtils.acquireHandlerThread(mPowerPolicyHandlerThreadName);
+    // Handler used to sequence callbacks from carpowerpolicyd to avoid race conditions
+    // between component state updates and policy application results.
+    private final PowerPolicyHandler mPowerPolicyHandler =
+            new PowerPolicyHandler(mPowerPolicyHandlerThread.getLooper());
     // The listeners that complete simply by returning from onStateChanged()
     private final PowerManagerCallbackList<ICarPowerStateListener> mPowerManagerListeners =
             new PowerManagerCallbackList<>(
@@ -625,9 +632,14 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @Override
     public void destroy() {
         mPolicyCallbackHelper.stop();
+        mHandler.cancelAll();
+        mPowerPolicyHandler.cancelAll();
+        mStateNotificationHandler.cancelAll();
+        mBroadcastHandler.removeCallbacksAndMessages(null);
         try {
             CarServiceUtils.releaseHandlerThread(mHandlerThreadName);
             CarServiceUtils.releaseHandlerThread(mBroadcastHandlerThreadName);
+            CarServiceUtils.releaseHandlerThread(mPowerPolicyHandlerThreadName);
             CarServiceUtils.releaseHandlerThread(POWER_STATE_NOTIFY_THREAD_NAME);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -689,7 +701,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 mCarPowerPolicyDaemon = null;
             }
             mHandler.cancelAll();
+            mPowerPolicyHandler.cancelAll();
             mStateNotificationHandler.cancelAll();
+            mBroadcastHandler.removeCallbacksAndMessages(null);
             mListenersWeAreWaitingFor.clear();
             if (NativePowerNotificationsFlag.isFeatureSupported()) {
                 mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
@@ -2329,67 +2343,78 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         @Override
         public void updatePowerComponents(
                 android.frameworks.automotive.powerpolicy.CarPowerPolicy policy) {
-            mPowerComponentHandler.applyPowerPolicy(convertPowerPolicyFromDaemon(policy));
+            mPowerPolicyHandler.post(() ->
+                    mPowerComponentHandler.applyPowerPolicy(convertPowerPolicyFromDaemon(policy)));
         }
 
         @Override
         public void onApplyPowerPolicySucceeded(int requestId,
                 android.frameworks.automotive.powerpolicy.CarPowerPolicy accumulatedPolicy,
                 boolean deferred) {
-            Slogf.i(TAG, "onApplyPowerPolicySucceeded: requestId = %d, policyId = %s, "
-                    + "deferred = %b", requestId, accumulatedPolicy.policyId, deferred);
-            AsyncPolicyRequest policyRequest;
-            synchronized (mLock) {
-                policyRequest = mRequestIdToPolicyRequest.get(requestId);
-            }
-            if (policyRequest == null) {
-                Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
-                return;
-            }
-            CarPowerPolicy accumulatedPowerPolicy = convertPowerPolicyFromDaemon(accumulatedPolicy);
-            policyRequest.onPolicyRequestSucceeded(accumulatedPowerPolicy, deferred);
+            mPowerPolicyHandler.post(() -> {
+                Slogf.i(TAG, "onApplyPowerPolicySucceeded: requestId = %d, policyId = %s, "
+                        + "deferred = %b", requestId, accumulatedPolicy.policyId, deferred);
+                AsyncPolicyRequest policyRequest;
+                synchronized (mLock) {
+                    policyRequest = mRequestIdToPolicyRequest.get(requestId);
+                }
+                if (policyRequest == null) {
+                    Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
+                    return;
+                }
+                CarPowerPolicy accumulatedPowerPolicy =
+                        convertPowerPolicyFromDaemon(accumulatedPolicy);
+                policyRequest.onPolicyRequestSucceeded(accumulatedPowerPolicy, deferred);
+            });
         }
 
         @Override
         public void onApplyPowerPolicyFailed(int requestId, int reason) {
-            Slogf.i(TAG, "onApplyPowerPolicyFailed: requestId = %d, reason = %d", requestId,
-                    reason);
-            AsyncPolicyRequest policyRequest;
-            synchronized (mLock) {
-                policyRequest = mRequestIdToPolicyRequest.get(requestId);
-            }
-            if (policyRequest == null) {
-                Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
-                return;
-            }
-            policyRequest.onPolicyRequestFailed(reason);
+            mPowerPolicyHandler.post(() -> {
+                Slogf.i(TAG, "onApplyPowerPolicyFailed: requestId = %d, reason = %d", requestId,
+                        reason);
+                AsyncPolicyRequest policyRequest;
+                synchronized (mLock) {
+                    policyRequest = mRequestIdToPolicyRequest.get(requestId);
+                }
+                if (policyRequest == null) {
+                    Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
+                    return;
+                }
+                policyRequest.onPolicyRequestFailed(reason);
+            });
         }
 
         @Override
         public void onPowerPolicyChanged(
                 android.frameworks.automotive.powerpolicy.CarPowerPolicy accumulatedPolicy) {
-            CarPowerPolicy currentAccumulatedPolicy =
-                    convertPowerPolicyFromDaemon(accumulatedPolicy);
-            updateCurrentPowerPolicy(currentAccumulatedPolicy);
-            String policyId = accumulatedPolicy.policyId;
-            Slogf.i(TAG, "Queueing power policy notification (ID: %s) in the handler", policyId);
-            mHandler.handlePowerPolicyNotification(new PowerPolicyChangeNotification(
-                    mPowerComponentHandler.getLastModifiedComponents(),
-                    currentAccumulatedPolicy, /* legacyNotification= */ false));
+            mPowerPolicyHandler.post(() -> {
+                CarPowerPolicy currentAccumulatedPolicy =
+                        convertPowerPolicyFromDaemon(accumulatedPolicy);
+                updateCurrentPowerPolicy(currentAccumulatedPolicy);
+                String policyId = accumulatedPolicy.policyId;
+                Slogf.i(TAG, "Queueing power policy notification (ID: %s) in the handler",
+                        policyId);
+                mHandler.handlePowerPolicyNotification(new PowerPolicyChangeNotification(
+                        mPowerComponentHandler.getLastModifiedComponents(),
+                        currentAccumulatedPolicy, /* legacyNotification= */ false));
+            });
         }
 
         @Override
         public void onAllPowerStateChangeListenersComplete(int changeId) {
-            synchronized (mLock) {
-                if (changeId == mWaitingNativeListenerChangeId) {
-                    mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
-                    mListenerCompletionSem.release();
-                } else {
-                    Slogf.i(TAG, "Native power state change listeners completed for change "
-                            + "ID %d, but currently waiting for change ID %d to finish",
-                            changeId, mWaitingNativeListenerChangeId);
+            mPowerPolicyHandler.post(() -> {
+                synchronized (mLock) {
+                    if (changeId == mWaitingNativeListenerChangeId) {
+                        mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
+                        mListenerCompletionSem.release();
+                    } else {
+                        Slogf.i(TAG, "Native power state change listeners completed for change "
+                                + "ID %d, but currently waiting for change ID %d to finish",
+                                changeId, mWaitingNativeListenerChangeId);
+                    }
                 }
-            }
+            });
         }
     }
 
@@ -3315,11 +3340,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
 
         private void cancelAll() {
-            removeMessages(MSG_POWER_STATE_CHANGE);
-            removeMessages(MSG_DISPLAY_BRIGHTNESS_CHANGE);
-            removeMessages(MSG_DISPLAY_STATE_CHANGE);
-            removeMessages(MSG_PROCESSING_COMPLETE);
-            removeMessages(MSG_POWER_POLICY_NOTIFICATION);
+            removeCallbacksAndMessages(null);
         }
 
         @Override
@@ -3399,7 +3420,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
 
         private void cancelAll() {
-            // No more messages to cancel as we use runOrSchedule which posts Runnables
+            removeCallbacksAndMessages(null);
         }
 
         // TODO(b/384052834): Move logic into car power daemon
@@ -3462,6 +3483,16 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         @Override
         public void handleMessage(Message msg) {
             Slogf.w(TAG, "handleMessage invalid message type: %d", msg.what);
+        }
+    }
+
+    private final class PowerPolicyHandler extends Handler {
+        private PowerPolicyHandler(Looper looper) {
+            super(looper);
+        }
+
+        private void cancelAll() {
+            removeCallbacksAndMessages(null);
         }
     }
 
