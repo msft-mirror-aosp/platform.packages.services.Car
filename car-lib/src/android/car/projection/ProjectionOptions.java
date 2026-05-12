@@ -30,8 +30,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * This class holds OEM customization for projection receiver app.  It is created by Car Service.
- *
- * @hide
  */
 @SystemApi
 public class ProjectionOptions {

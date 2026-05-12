@@ -86,10 +86,9 @@ public class CarPowerManager extends CarManagerBase {
 
     // The following power state definitions must match the ones located in the native
     // CarPowerManager: packages/services/Car/car-lib/native/include/CarPowerManager.h
+
     /**
      * Power state to represent the current one is unavailable, unknown, or invalid.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_INVALID = 0;
@@ -97,8 +96,6 @@ public class CarPowerManager extends CarManagerBase {
     /**
      * Power state to represent Android is up, but waits for the vendor to give a signal to start
      * main functionality.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_WAIT_FOR_VHAL = 1;
@@ -109,16 +106,12 @@ public class CarPowerManager extends CarManagerBase {
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for suspend
      * enter is 5 seconds by default and can be configured by setting
      * {@code config_shutdownEnterTimeout} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_SUSPEND_ENTER = 2;
 
     /**
      * Power state to represent the system wakes up from suspend.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_SUSPEND_EXIT = 3;
@@ -129,16 +122,12 @@ public class CarPowerManager extends CarManagerBase {
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for shutdown
      * enter is 5 seconds by default and can be configured by setting
      * {@code config_shutdownEnterTimeout} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_SHUTDOWN_ENTER = 5;
 
     /**
      * Power state to represent the system is at on state.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_ON = 6;
@@ -149,16 +138,12 @@ public class CarPowerManager extends CarManagerBase {
      *
      * <p>The maximum duration of shutdown preprare is 15 minutes by default, and can be increased
      * by setting {@code maxGarageModeRunningDurationInSecs} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_SHUTDOWN_PREPARE = 7;
 
     /**
      * Power state to represent shutdown is cancelled, returning to normal state.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_SHUTDOWN_CANCELLED = 8;
@@ -169,16 +154,12 @@ public class CarPowerManager extends CarManagerBase {
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for hibernation
      * enter is 5 seconds by default and can be configured by setting
      * {@code config_shutdownEnterTimeout} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_HIBERNATION_ENTER = 9;
 
     /**
      * Power state to represent the system wakes up from hibernation.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_HIBERNATION_EXIT = 10;
@@ -190,8 +171,6 @@ public class CarPowerManager extends CarManagerBase {
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for pre shutdown
      * prepare is 5 seconds by default and can be configured by setting
      * {@code config_preShutdownPrepareTimeout} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_PRE_SHUTDOWN_PREPARE = 11;
@@ -203,8 +182,6 @@ public class CarPowerManager extends CarManagerBase {
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for post suspend
      * enter is 5 seconds by default and can be configured by setting
      * {@code config_postShutdownEnterTimeout} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_POST_SUSPEND_ENTER = 12;
@@ -216,8 +193,6 @@ public class CarPowerManager extends CarManagerBase {
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for post
      * shutdown enter is 5 seconds by default and can be configured by setting
      * {@code config_postShutdownEnterTimeout} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_POST_SHUTDOWN_ENTER = 13;
@@ -229,8 +204,6 @@ public class CarPowerManager extends CarManagerBase {
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for post
      * hibernation enter is 5 seconds by default and can be configured by setting
      * {@code config_postShutdownEnterTimeout} in the car service resource.
-     *
-     * @hide
      */
     @SystemApi
     public static final int STATE_POST_HIBERNATION_ENTER = 14;
@@ -261,8 +234,6 @@ public class CarPowerManager extends CarManagerBase {
      *
      * <p>The listener uses this interface to tell {@link CarPowerManager} that it completed the
      * task relevant to the power state change.
-     *
-     * @hide
      */
     @SystemApi
     public interface CompletablePowerStateChangeFuture {
@@ -282,8 +253,6 @@ public class CarPowerManager extends CarManagerBase {
 
     /**
      * Applications set a {@link CarPowerStateListener} for power state event updates.
-     *
-     * @hide
      */
     @SystemApi
     public interface CarPowerStateListener {
@@ -298,8 +267,6 @@ public class CarPowerManager extends CarManagerBase {
     /**
      * Applications set a {@link CarPowerStateListenerWithCompletion} for power state
      * event updates where a {@link CompletablePowerStateChangeFuture} is used.
-     *
-     * @hide
      */
     @SystemApi
     public interface CarPowerStateListenerWithCompletion {
@@ -393,8 +360,6 @@ public class CarPowerManager extends CarManagerBase {
      * Returns the current power state.
      *
      * @return One of the values defined in {@link CarPowerStateListener}.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_POWER)
@@ -415,8 +380,6 @@ public class CarPowerManager extends CarManagerBase {
      * @param listener The listener which will receive the power state change.
      * @throws IllegalStateException When a listener is already set for the power state change.
      * @throws IllegalArgumentException When the given listener is null.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_POWER)
@@ -448,8 +411,6 @@ public class CarPowerManager extends CarManagerBase {
      * @param listener The listener which will receive the power state change.
      * @throws IllegalStateException When a listener is already set for the power state change.
      * @throws IllegalArgumentException When the given listener is null.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CONTROL_SHUTDOWN_PROCESS)
@@ -470,8 +431,6 @@ public class CarPowerManager extends CarManagerBase {
 
     /**
      * Removes the power state listener.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_POWER)
@@ -532,8 +491,6 @@ public class CarPowerManager extends CarManagerBase {
      *
      * @param policyId ID of power policy.
      * @throws IllegalArgumentException if {@code policyId} is {@code null}.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CONTROL_CAR_POWER_POLICY)
@@ -557,8 +514,6 @@ public class CarPowerManager extends CarManagerBase {
      *
      * @param policyGroupId ID of power policy group.
      * @throws IllegalArgumentException if {@code policyGroupId} is null.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CONTROL_CAR_POWER_POLICY)
@@ -662,8 +617,6 @@ public class CarPowerManager extends CarManagerBase {
      * @param displayId ID of the display
      * @param enable Display power state to set
      * @throws UnsupportedOperationException When trying to change the driver display power state.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_POWER)
@@ -692,8 +645,6 @@ public class CarPowerManager extends CarManagerBase {
 
     /**
      * Returns whether listen completion is allowed for {@code state}.
-     *
-     * @hide
      */
     @TestApi
     public static boolean isCompletionAllowed(@CarPowerState int state) {

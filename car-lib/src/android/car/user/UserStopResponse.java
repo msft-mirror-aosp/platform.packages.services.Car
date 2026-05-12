@@ -31,8 +31,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * User stop response.
- *
- * @hide
  */
 @DataClass(
         genAidl = true,
@@ -125,7 +123,6 @@ public final class UserStopResponse implements Parcelable, OperationResult {
     @DataClass.Generated.Member
     public @interface Status {}
 
-    /** @hide */
     @DataClass.Generated.Member
     @ExcludeFromCodeCoverageGeneratedReport(reason = BOILERPLATE_CODE)
     @SystemApi

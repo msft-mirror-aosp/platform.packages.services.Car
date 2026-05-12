@@ -48,8 +48,6 @@ import java.util.concurrent.Executor;
  * foreground user in an occupant zone, while a peer client means an app that has the same package
  * name as the caller app and runs as another foreground user (in another occupant zone or even
  * another Android system).
- *
- * @hide
  */
 @SystemApi
 public final class CarRemoteDeviceManager extends CarManagerBase {

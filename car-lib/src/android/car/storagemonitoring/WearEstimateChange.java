@@ -34,8 +34,6 @@ import java.util.Objects;
  *
  * Contains information about the first cycle during which the system detected a change
  * in wear-out information of the flash storage.
- *
- * @hide
  */
 @SystemApi
 public final class WearEstimateChange implements Parcelable {

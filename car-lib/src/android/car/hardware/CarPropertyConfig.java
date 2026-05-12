@@ -337,8 +337,6 @@ public final class CarPropertyConfig<T> implements Parcelable {
      *
      * @return {@code true} when returned from
      * {@link CarPropertySimulationManager#startRecordingVehicleProperties} {@code false} otherwise.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_SIMULATION)
@@ -592,7 +590,6 @@ public final class CarPropertyConfig<T> implements Parcelable {
      * Prepare an instance of {@link CarPropertyConfig}
      *
      * @return Builder<T>
-     * @hide
      * @deprecated marked as deprecated because clients should not have direct access to the
      * CarPropertyConfig.Builder class
      */
@@ -619,7 +616,6 @@ public final class CarPropertyConfig<T> implements Parcelable {
      * Builder for making new {@code CarPropertyConfig} objects.
      *
      * @param <T>
-     * @hide
      * @deprecated marked as deprecated because clients should not have direct access to the
      * CarPropertyConfig.Builder class
      */

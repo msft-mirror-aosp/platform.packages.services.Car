@@ -210,8 +210,6 @@ public final class CarPropertyValue<T> implements Parcelable {
      * @param <T> refer to {@link Parcel#writeValue(java.lang.Object)} to get a list of all
      *            supported types. The class should be visible to framework as default class loader
      *            is being used here.
-     *
-     * @hide
      */
     @TestApi
     public static class Builder<T> {
@@ -243,8 +241,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          *                       <li>{@code VehicleAreaMirror}</li>
          *                       <li>{@link android.car.VehicleAreaWheel}</li>
          *                     </ul>
-         *
-         * @hide
          */
         @TestApi
         public Builder(int propertyId, int areaId) {
@@ -256,8 +252,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets the property value.
          *
          * @param value Value of Property
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setValue(T value) {
@@ -291,8 +285,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets the property timestamp in Nanoseconds.
          *
          * @param timestampNanos  Elapsed time in nanoseconds since boot
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setTimestampNanos(long timestampNanos) {
@@ -304,8 +296,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets the property system status.
          *
          * Must be one of {@link CarPropertyStatus}.
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setSystemStatus(@CarPropertyStatus int systemStatus) {
@@ -315,8 +305,6 @@ public final class CarPropertyValue<T> implements Parcelable {
 
         /**
          * Sets the property vendor status.
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setVendorStatus(int vendorStatus) {
@@ -328,8 +316,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets whether the property is a Simulation property.
          *
          * @param isSimulationPropId If the property is a Simulation property.
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setIsSimulationPropId(boolean isSimulationPropId) {
@@ -339,8 +325,6 @@ public final class CarPropertyValue<T> implements Parcelable {
 
         /**
          * Sets that the client has the permission to call {@link getPropertyVendorStatus}.
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setHasPermissionToReadPropertyVendorStatus(boolean hasPermission) {
@@ -355,8 +339,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * {@link setRawPropertyValue}.
          *
          * @return The built instance.
-         *
-         * @hide
          */
         @TestApi
         public CarPropertyValue<T> build() {
@@ -535,8 +517,6 @@ public final class CarPropertyValue<T> implements Parcelable {
 
     /**
      * Sets that the client has the permission to call {@link getPropertyVendorStatus}.
-     *
-     * @hide
      */
     @TestApi
     public CarPropertyValue cloneWithPermissionToReadPropertyVendorStatus() {
@@ -611,8 +591,6 @@ public final class CarPropertyValue<T> implements Parcelable {
      * {@link CarPropertyEventCallback#onChangeEvent}.
      *
      * @return The vendor status code.
-     *
-     * @hide
      */
     @FlaggedApi(FLAG_CAR_PROPERTY_STATUS_DETAILED_NOT_AVAILABLE)
     @SystemApi
@@ -684,8 +662,6 @@ public final class CarPropertyValue<T> implements Parcelable {
      *
      * @return This will only be {@code true} if returned from
      * {@link android.car.hardware.property.CarPropertySimulationManager}.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_SIMULATION)

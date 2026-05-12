@@ -31,7 +31,6 @@ import java.lang.annotation.RetentionPolicy;
  * Developers can compare the property value with constants in this class to know which fan
  * direction is used in cars.
  * </p>
- * @hide
  */
 // This class is only designed to provide constants for car's fan direction. The constants should
 // exactly be same as VehicleHvacFanDirection in file

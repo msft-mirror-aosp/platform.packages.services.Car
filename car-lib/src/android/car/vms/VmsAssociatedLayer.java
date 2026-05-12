@@ -34,8 +34,6 @@ import java.util.Set;
 
 /**
  * A Vehicle Map Service layer with a list of publisher IDs it is associated with.
- *
- * @hide
  */
 @SystemApi
 public final class VmsAssociatedLayer implements Parcelable {

@@ -31,8 +31,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Result of a {@link CarDevicePolicyManager#createUser(String, int)} operation.
- *
- * @hide
  */
 @SystemApi
 public final class CreateUserResult {

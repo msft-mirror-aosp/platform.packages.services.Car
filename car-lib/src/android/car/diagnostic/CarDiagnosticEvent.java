@@ -36,8 +36,6 @@ import java.util.Objects;
 
 /**
  * A CarDiagnosticEvent object corresponds to a single diagnostic event frame coming from the car.
- *
- * @hide
  */
 @SystemApi
 public final class CarDiagnosticEvent implements Parcelable {

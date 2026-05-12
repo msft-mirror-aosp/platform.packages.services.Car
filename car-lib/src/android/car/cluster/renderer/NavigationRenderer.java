@@ -27,8 +27,6 @@ import com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport;
 
 /**
  * Contains methods specified for Navigation App renderer in instrument cluster.
- *
- * @hide
  */
 @SystemApi
 @UiThread

@@ -57,8 +57,6 @@ import java.lang.ref.WeakReference;
  *         {@link CarInputManager} for more details).
  *
  * @removed
- *
- * @hide
  */
 @SystemApi
 @Deprecated

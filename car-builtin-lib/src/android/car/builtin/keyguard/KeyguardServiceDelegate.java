@@ -48,8 +48,6 @@ import java.util.Arrays;
  *
  * Simplified version of com.android.server.policy.keyguard.KeyguardServiceDelegate. If something
  * is not working, check for oversimplification from that class.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class KeyguardServiceDelegate {

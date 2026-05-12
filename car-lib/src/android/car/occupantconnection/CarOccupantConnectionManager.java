@@ -172,8 +172,6 @@ import java.util.concurrent.Executor;
  *        will be notified via {@link ConnectionRequestCallback#onDisconnected}, and sender1B will
  *        not be notified since it didn't register register the {@link ConnectionRequestCallback}.
  * </ul>
- *
- * @hide
  */
 @SystemApi
 public final class CarOccupantConnectionManager extends CarManagerBase {

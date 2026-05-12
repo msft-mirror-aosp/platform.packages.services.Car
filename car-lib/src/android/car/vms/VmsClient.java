@@ -47,8 +47,6 @@ import java.util.function.Consumer;
  * API implementation for use by Vehicle Map Service clients.
  *
  * This API can be obtained by registering a callback with {@link VmsClientManager}.
- *
- * @hide
  */
 @SystemApi
 public final class VmsClient {

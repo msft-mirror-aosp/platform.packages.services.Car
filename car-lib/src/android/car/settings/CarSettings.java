@@ -23,8 +23,6 @@ import android.annotation.SystemApi;
 
 /**
  * System-level, car-related settings.
- *
- * @hide
  */
 @SystemApi
 public class CarSettings {
@@ -41,8 +39,6 @@ public class CarSettings {
      *
      * <p>To read/write the global car settings, use {@link android.provider.Settings.Global}
      * with the keys defined here.
-     *
-     * @hide
      */
     @SystemApi
     public static final class Global {
@@ -113,8 +109,6 @@ public class CarSettings {
          * <p>When system boots up, car service will allocate those users to the specified zones.
          * If any entry in the value is invalid or if there are duplicate entries, the value will be
          * ignored and no user will be assigned.
-         *
-         * @hide
          */
         @SystemApi
         public static final String GLOBAL_VISIBLE_USER_ALLOCATION_PER_ZONE =
@@ -130,7 +124,6 @@ public class CarSettings {
          * <p> Input lock will be applied to those passenger displays. If any entry in the value
          * is invalid, then the invalid entry is ignored. If there are duplicate entries, then
          * only one entry is valid and the other duplicates are ignored.
-         * @hide
          */
         @SystemApi
         public static final String DISPLAY_INPUT_LOCK =
@@ -157,8 +150,6 @@ public class CarSettings {
          * <li>2 indicates ALWAYS ON should be applied to keep the display on and allowed to
          * manually turn off the display
          * </ul>
-         *
-         * @hide
          */
         @SystemApi
         public static final String DISPLAY_POWER_MODE = "android.car.DISPLAY_POWER_MODE";
@@ -173,8 +164,6 @@ public class CarSettings {
          * <li>1 indicates the day UI mode should always be used
          * <li>2 indicates the night UI mode should always be used
          * </ul>
-         *
-         * @hide
          */
         @FlaggedApi(FLAG_CAR_NIGHT_GLOBAL_SETTING)
         @SystemApi
@@ -189,8 +178,6 @@ public class CarSettings {
          *
          * <p>When disabled, hotspot will turn off automatically if no devices are connected and
          * will no longer persist through drives.
-         *
-         * @hide
          */
         @SystemApi
         public static final String ENABLE_PERSISTENT_TETHERING =
@@ -211,9 +198,6 @@ public class CarSettings {
      */
     public static final int DEFAULT_GARAGE_MODE_MAINTENANCE_WINDOW = 10 * 60 * 1000;
 
-    /**
-     * @hide
-     */
     @SystemApi
     public static final class Secure {
 
@@ -234,8 +218,6 @@ public class CarSettings {
          * </ul>
          *
          * <p>Recommended {@code false} as default value.
-         *
-         * @hide
          */
         @SystemApi
         public static final String KEY_AUDIO_FOCUS_NAVIGATION_REJECTED_DURING_CALL =
@@ -248,8 +230,6 @@ public class CarSettings {
          * <li>1 indicates volume group mute states should be persisted across boot cycles.
          * <li>0 indicates volume group mute states should not be persisted across boot cycles.
          * </ul>
-         *
-         * @hide
          */
         @SystemApi
         public static final String KEY_AUDIO_PERSIST_VOLUME_GROUP_MUTE_STATES =
@@ -275,7 +255,6 @@ public class CarSettings {
          * Key to enable / disable rotary key event filtering. When enabled, a USB keyboard can be
          * used as a stand-in for a rotary controller.
          * The value is boolean (1 or 0).
-         * @hide
          */
         @SystemApi
         public static final String KEY_ROTARY_KEY_EVENT_FILTER =
@@ -285,7 +264,6 @@ public class CarSettings {
          * Key to enable / disable initial notice screen that will be shown for all user-starting
          * moments including cold boot, wake up from suspend, and user switching.
          * The value is boolean (1 or 0).
-         * @hide
          */
         @SystemApi
         public static final String KEY_ENABLE_INITIAL_NOTICE_SCREEN_TO_USER =
@@ -295,7 +273,6 @@ public class CarSettings {
          * Key to indicate Setup Wizard is in progress. It differs from USER_SETUP_COMPLETE in
          * that this flag can be reset to 0 in deferred Setup Wizard flow.
          * The value is boolean (1 or 0).
-         * @hide
          */
         @SystemApi
         public static final String KEY_SETUP_WIZARD_IN_PROGRESS =
@@ -313,7 +290,6 @@ public class CarSettings {
          *
          * <p>When an application (which is on this list) is enabled, CarService will immediately
          * remove the application's package name form the list.
-         * @hide
          */
         @SystemApi
         public static final String KEY_PACKAGES_DISABLED_ON_RESOURCE_OVERUSE =
@@ -334,8 +310,6 @@ public class CarSettings {
         * </ul>
         *
         * <p>Recommended 0 as default value.
-        *
-        * @hide
         */
        @SystemApi
        public static final String KEY_USER_TOS_ACCEPTED = "android.car.KEY_USER_TOS_ACCEPTED";
@@ -349,8 +323,6 @@ public class CarSettings {
         * {@code "com.company.maps,com.company.voiceassistant,com.company.appstore"}
         *
         * <p>Recommended "" as default value.
-        *
-        * @hide
         */
        @SystemApi
        public static final String KEY_UNACCEPTED_TOS_DISABLED_APPS =
@@ -366,8 +338,6 @@ public class CarSettings {
          * <p>If both {@link Global#VISIBLE_USER_ALLOCATION_PER_ZONE} and this value is
          * set, this value will be used and {@link Global#VISIBLE_USER_ALLOCATION_PER_ZONE} will
          * be ignored.
-         *
-         * @hide
          */
         @SystemApi
         public static final String VISIBLE_USER_ALLOCATION_PER_ZONE =
@@ -380,8 +350,6 @@ public class CarSettings {
          * <p>This is per user setting and the drvier's Media Control Center app will query this
          * to check whether it can connect/control other user's media session.
          * The value type is boolean (1 for true, or 0 for false. false by default).
-         *
-         * @hide
          */
         @SystemApi
         public static final String KEY_DRIVER_ALLOWED_TO_CONTROL_MEDIA =

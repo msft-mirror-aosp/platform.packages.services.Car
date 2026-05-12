@@ -27,8 +27,6 @@ import java.util.Objects;
 
 /**
  * Class to encapsulate the focus information of evaluation from a car oem audio focus service
- *
- * @hide
  */
 @SystemApi
 public final class AudioFocusEntry implements Parcelable {

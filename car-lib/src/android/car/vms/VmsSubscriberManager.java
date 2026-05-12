@@ -42,7 +42,6 @@ import java.util.concurrent.TimeUnit;
  * {@link #setVmsSubscriberClientCallback} must be called before any subscription operations.
  *
  * @deprecated Use {@link VmsClientManager} instead
- * @hide
  */
 @RequiredFeature(Car.VMS_SUBSCRIBER_SERVICE)
 @Deprecated

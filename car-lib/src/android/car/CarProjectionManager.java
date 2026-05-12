@@ -73,8 +73,6 @@ import java.util.concurrent.Executor;
  *
  * A client must have {@link Car#PERMISSION_CAR_PROJECTION} permission in order to access this
  * manager.
- *
- * @hide
  */
 @SystemApi
 public final class CarProjectionManager extends CarManagerBase {

@@ -22,7 +22,6 @@ import android.annotation.SystemApi;
 /**
  * A blueprint for the system ui proxy which is meant to host all the system ui interaction that is
  * required by other apps.
- * @hide
  */
 @SystemApi
 public interface CarSystemUIProxy {

@@ -35,8 +35,6 @@ import java.lang.annotation.RetentionPolicy;
  * ({@code SCHED_FIFO}, {@code SCHED_RR}) with a {@code sched_priority} value in the range within
  * [{@link PRIORITY_MIN}, {@link PRIORITY_MAX}]. This API also supports the default round-robin
  * time-sharing scheduling algorithm: {@code SCHED_DEFAULT}.
- *
- * @hide
  */
 @SystemApi
 @DataClass(genConstructor = false, genHiddenConstDefs = true)

@@ -41,8 +41,6 @@ import java.util.Set;
  * Sequence numbers are used to indicate the succession of availability states, and increase
  * monotonically with each change in layer availability. They must be used by clients to ignore
  * states that are received out-of-order.
- *
- * @hide
  */
 @SystemApi
 public final class VmsAvailableLayers implements Parcelable {

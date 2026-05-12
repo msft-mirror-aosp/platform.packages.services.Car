@@ -27,8 +27,6 @@ import com.android.car.internal.util.DataClass;
 
 /**
  * User start response.
- *
- * @hide
  */
 @DataClass(
         genAidl = true,
@@ -40,8 +38,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When user start is successful.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -49,8 +45,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When user start failed.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -58,8 +52,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When user start failed due to an old platform version.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -68,8 +60,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When user to start is same as current user.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -78,8 +68,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When user to start does not exist.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -87,8 +75,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When user to start is already visible on the specified display.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -97,8 +83,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When the specified display is invalid or already assigned to another user.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -106,8 +90,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When the specified display is invalid or already assigned to another user.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -115,8 +97,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When the specified user is invalid (e.g. the system user).
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -124,8 +104,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
 
     /**
      * When the specified user is already assigned to another display.
-     *
-     * @hide
      */
     @Status
     @SystemApi
@@ -186,7 +164,6 @@ public final class UserStartResponse implements Parcelable, OperationResult {
     @DataClass.Generated.Member
     public @interface Status {}
 
-    /** @hide */
     @DataClass.Generated.Member
     @ExcludeFromCodeCoverageGeneratedReport(reason = BOILERPLATE_CODE)
     @SystemApi

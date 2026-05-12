@@ -42,8 +42,6 @@ import java.util.concurrent.Executor;
 
 /**
  * Class to encapsulate car volume group event information.
- *
- * @hide
  */
 @SystemApi
 public final class CarVolumeGroupEvent implements Parcelable {

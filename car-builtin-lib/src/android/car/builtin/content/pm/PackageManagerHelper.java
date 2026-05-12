@@ -34,8 +34,6 @@ import android.text.TextUtils;
 
 /**
  * Helper class for {@code PackageManager}.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class PackageManagerHelper {

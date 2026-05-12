@@ -28,8 +28,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Result of a {@link CarDevicePolicyManager#removeUser(android.os.UserHandle)} operation.
- *
- * @hide
  */
 @SystemApi
 public final class RemoveUserResult {

@@ -44,8 +44,6 @@ import java.util.function.Consumer;
 
 /**
  * API for monitoring car diagnostic data.
- *
- * @hide
  */
 @SystemApi
 public final class CarDiagnosticManager extends CarManagerBase {

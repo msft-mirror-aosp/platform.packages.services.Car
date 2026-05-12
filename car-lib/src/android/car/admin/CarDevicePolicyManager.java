@@ -61,8 +61,6 @@ import java.util.concurrent.TimeoutException;
  *   <li>Its methods take in consideration driver-safety restrictions.
  *   <li>Callers don't need to be a {@code DPC}, but rather have the proper permissions.
  * </ol>
- *
- * @hide
  */
 @SystemApi
 public final class CarDevicePolicyManager extends CarManagerBase {
@@ -136,8 +134,6 @@ public final class CarDevicePolicyManager extends CarManagerBase {
      * @param user identification of the user to be removed.
      *
      * @return whether the user was successfully removed.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -187,8 +183,6 @@ public final class CarDevicePolicyManager extends CarManagerBase {
      * or {@link #USER_TYPE_GUEST}.
      *
      * @return whether the user was successfully removed.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -232,7 +226,6 @@ public final class CarDevicePolicyManager extends CarManagerBase {
      * @return whether the user was successfully started.
      *
      * @deprecated Use {@link android.car.user.CarUserManager#startUser(UserStartRequest)} instead.
-     * @hide
      */
     @TestApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -271,8 +264,6 @@ public final class CarDevicePolicyManager extends CarManagerBase {
      * @param user identification of the user to stop.
      *
      * @return whether the user was successfully stopped.
-     *
-     * @hide
      * @deprecated Use {@link android.car.user.CarUserManager#stopUser(UserStopRequest)} instead.
      */
     @TestApi

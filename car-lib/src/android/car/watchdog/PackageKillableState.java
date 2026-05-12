@@ -29,8 +29,6 @@ import com.android.car.internal.util.DataClass;
 
 /**
  * Killable state for a package.
- *
- * @hide
  */
 @SystemApi
 @DataClass(genToString = true, genHiddenConstructor = true, genHiddenConstDefs = true)

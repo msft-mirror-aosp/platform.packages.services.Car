@@ -37,8 +37,6 @@ import java.util.Set;
  *
  * Dependencies are treated as <b>hard</b> dependencies, meaning that an offered layer will not be
  * reported as available until all dependent layers are also available.
- *
- * @hide
  */
 @SystemApi
 public final class VmsLayerDependency implements Parcelable {

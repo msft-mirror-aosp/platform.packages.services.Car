@@ -24,7 +24,6 @@ import java.lang.annotation.RetentionPolicy;
 
 /**
  * Value type of VehicleProperty
- * @hide
  */
 @TestApi
 public class VehiclePropertyType {

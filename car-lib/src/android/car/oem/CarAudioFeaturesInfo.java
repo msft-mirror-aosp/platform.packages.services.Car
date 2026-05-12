@@ -32,8 +32,6 @@ import java.util.Objects;
 /**
  * Class to encapsulate the features available for the car audio system and should be considered
  * by the OEM car audio service.
- *
- * @hide
  */
 @SystemApi
 @FlaggedApi(Flags.FLAG_CAR_AUDIO_DYNAMIC_DEVICES)

@@ -39,8 +39,6 @@ import java.util.Set;
  * A layer will not be advertised to subscribers unless all of its dependencies are met.
  *
  * @deprecated Use {@link VmsClient#setProviderOfferings(int, Set)} instead
- *
- * @hide
  */
 @Deprecated
 @SystemApi

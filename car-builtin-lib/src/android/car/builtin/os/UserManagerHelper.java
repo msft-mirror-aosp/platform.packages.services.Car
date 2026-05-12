@@ -28,8 +28,6 @@ import java.util.List;
 
 /**
  * Helper for User related operations.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class UserManagerHelper {

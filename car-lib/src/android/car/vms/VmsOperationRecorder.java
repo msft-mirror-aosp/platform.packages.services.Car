@@ -40,7 +40,6 @@ import org.json.JSONObject;
  * }</pre>
  *
  * @deprecated VmsOperationRecorder is no longer used by VMS and will produce no output
- * @hide
  */
 @Deprecated
 @SystemApi

@@ -40,7 +40,6 @@ import java.util.List;
 
 /**
  * API for controlling HVAC system in cars
- * @hide
  * @deprecated Use {@link CarPropertyManager} instead.
  */
 @Deprecated

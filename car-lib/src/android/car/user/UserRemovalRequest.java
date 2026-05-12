@@ -28,8 +28,6 @@ import java.util.Objects;
 
 /**
  * User removal request.
- *
- * @hide
  */
 @DataClass(
         genParcelable = true,

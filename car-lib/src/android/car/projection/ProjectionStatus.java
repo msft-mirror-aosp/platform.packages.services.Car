@@ -39,8 +39,6 @@ import java.util.List;
  *
  * <p>Since the number of connected devices expected to be small we include information about
  * connected devices in every status update.
- *
- * @hide
  */
 @SystemApi
 public final class ProjectionStatus implements Parcelable {

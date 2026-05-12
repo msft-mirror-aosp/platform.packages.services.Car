@@ -37,8 +37,6 @@ import java.util.Objects;
 
 /**
  * Class to encapsulate the audio focus evaluation to the OEM audio service
- *
- * @hide
  */
 @SystemApi
 public final class OemCarAudioFocusEvaluationRequest implements Parcelable {

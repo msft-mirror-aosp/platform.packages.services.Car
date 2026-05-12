@@ -79,8 +79,6 @@ import java.util.stream.Collectors;
 
 /**
  * API to manage users related to car.
- *
- * @hide
  */
 @SystemApi
 public final class CarUserManager extends CarManagerBase {
@@ -97,8 +95,6 @@ public final class CarUserManager extends CarManagerBase {
     /**
      * {@link UserLifecycleEvent} called when the user is starting, for components to initialize
      * any per-user state they maintain for running users.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_STARTING =
@@ -112,8 +108,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p>Notice that internal system services might not have handled user switching yet, so be
      * careful with interaction with them.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_SWITCHING =
@@ -127,8 +121,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p>Notice that internal system services might not have handled unlock yet, so most components
      * should ignore this callback and rely on {@link #USER_LIFECYCLE_EVENT_TYPE_UNLOCKED} instead.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_UNLOCKING =
@@ -136,8 +128,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user is unlocked.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_UNLOCKED =
@@ -165,8 +155,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p><b>Note:</b> this is the last callback where the callee may access the target user's CE
      * storage.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_STOPPING =
@@ -176,8 +164,6 @@ public final class CarUserManager extends CarManagerBase {
      * {@link UserLifecycleEvent} called after an existing user is stopped.
      *
      * <p>This is called after all application process teardown of the user is complete.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_STOPPED =
@@ -185,8 +171,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user is created.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_CREATED =
@@ -194,8 +178,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user is removed.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_REMOVED =
@@ -203,8 +185,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user becomes visible.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_VISIBLE =
@@ -212,8 +192,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user becomes invisible.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_INVISIBLE =
@@ -419,8 +397,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Starts the specified user.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -456,8 +432,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Stops the specified user.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -497,8 +471,6 @@ public final class CarUserManager extends CarManagerBase {
      * @param userSwitchRequest contains target user.
      * @param executor to execute the callback.
      * @param callback called with the {@code UserSwitchResult}
-     *
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_SWITCH_USER_IGNORING_UXR)
     @SystemApi
@@ -516,8 +488,6 @@ public final class CarUserManager extends CarManagerBase {
      * @param userSwitchRequest contains target user.
      * @param executor to execute the callback.
      * @param callback called with the {@code UserSwitchResult}
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -569,8 +539,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Switches the foreground user to the given target user.
-     *
-     * @hide
      * @deprecated Use {@link #switchUser(UserSwitchRequest, Executor, ResultCallback)} instead.
      */
     @TestApi
@@ -684,7 +652,6 @@ public final class CarUserManager extends CarManagerBase {
      * @param userCreationRequest contains new user information
      * @param executor to execute the callback.
      * @param callback called with the {code UserCreationResult}
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -754,8 +721,6 @@ public final class CarUserManager extends CarManagerBase {
      * @param userRemovalRequest contains user to be removed.
      * @param executor to execute the callback.
      * @param callback called with the {code UserRemovalResult}
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -833,8 +798,6 @@ public final class CarUserManager extends CarManagerBase {
      * Adds a listener for {@link UserLifecycleEvent user lifecycle events}.
      *
      * @throws IllegalStateException if the listener was already added.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {INTERACT_ACROSS_USERS, INTERACT_ACROSS_USERS_FULL})
@@ -848,8 +811,6 @@ public final class CarUserManager extends CarManagerBase {
      * specify a specific event type or a user id.
      *
      * @throws IllegalStateException if the listener was already added.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {INTERACT_ACROSS_USERS, INTERACT_ACROSS_USERS_FULL})
@@ -912,8 +873,6 @@ public final class CarUserManager extends CarManagerBase {
      * Removes a listener for {@link UserLifecycleEvent user lifecycle events}.
      *
      * @throws IllegalStateException if the listener was not added beforehand.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {INTERACT_ACROSS_USERS, INTERACT_ACROSS_USERS_FULL})
@@ -1092,8 +1051,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p> It should only be used by Car System UI. Setting this callback will notify the Car
      * System UI to show the user switching dialog.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(android.Manifest.permission.MANAGE_USERS)
@@ -1226,9 +1183,6 @@ public final class CarUserManager extends CarManagerBase {
         }
     }
 
-    /**
-     * @hide
-     */
     @SystemApi
     @NonNull
     public static String lifecycleEventTypeToString(@UserLifecycleEventType int type) {
@@ -1312,8 +1266,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Defines a lifecycle event for an Android user.
-     *
-     * @hide
      */
     @SystemApi
     public static final class UserLifecycleEvent {
@@ -1439,8 +1391,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p>Must be registered using {@link CarUserManager#addListener(UserLifecycleListener)} and
      * unregistered through {@link CarUserManager#removeListener(UserLifecycleListener)}.
-     *
-     * @hide
      */
     @SystemApi
     public interface UserLifecycleListener {
@@ -1471,8 +1421,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Callback for notifying user switch before switch started.
-     *
-     * @hide
      */
     @SystemApi
     public interface UserHandleSwitchUiCallback {

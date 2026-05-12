@@ -50,8 +50,6 @@ import java.util.Objects;
  * <p>This service gets bound by the framework and the service needs to be protected by
  * {@code android.permission.MANAGE_USB} permission to ensure nobody else can
  * bind to the service. At most only one client should be bound at a time.
- *
- * @hide
  */
 @SystemApi
 public abstract class AoapService extends Service {

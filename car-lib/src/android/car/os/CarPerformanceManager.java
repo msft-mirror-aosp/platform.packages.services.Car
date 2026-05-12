@@ -38,8 +38,6 @@ import java.util.concurrent.Executor;
 /**
  * CarPerformanceManager allows applications to tweak performance settings for their
  * processes/threads and listen for CPU available change notifications.
- *
- * @hide
  */
 @SystemApi
 public final class CarPerformanceManager extends CarManagerBase {
@@ -48,8 +46,6 @@ public final class CarPerformanceManager extends CarManagerBase {
 
     /**
      * An exception type thrown when {@link setThreadPriority} failed.
-     *
-     * @hide
      */
     @SystemApi
     public static final class SetSchedulerFailedException extends Exception {
@@ -167,8 +163,6 @@ public final class CarPerformanceManager extends CarManagerBase {
      *         {@link ThreadPolicyWithPriority#PRIORITY_MAX}.
      * @throws SetSchedulerFailedException If failed to set the scheduling policy and priority.
      * @throws SecurityException If permission check failed.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_MANAGE_THREAD_PRIORITY)
@@ -195,8 +189,6 @@ public final class CarPerformanceManager extends CarManagerBase {
      *
      * @throws IllegalStateException If failed to get policy or priority.
      * @throws SecurityException If permission check failed.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_MANAGE_THREAD_PRIORITY)

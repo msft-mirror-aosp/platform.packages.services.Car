@@ -24,7 +24,6 @@ import android.content.Intent;
 /**
  * This class provides the required configuration to create a
  * {@link ControlledRemoteCarTaskView}.
- * @hide
  */
 @SystemApi
 public final class ControlledRemoteCarTaskViewConfig {
@@ -79,7 +78,6 @@ public final class ControlledRemoteCarTaskViewConfig {
 
     /**
      * A builder class for {@link ControlledRemoteCarTaskViewConfig}.
-     * @hide
      */
     @SystemApi
     public static final class Builder {

@@ -351,8 +351,6 @@ public final class AreaIdConfig<T> implements Parcelable {
      * This is supposed to be called by CarService only. For history reason, we exposed
      * this as system API, however, client must not use this builder and should use the getXXX
      * method in {@code AreaIdConfig}.
-     *
-     * @hide
      * @deprecated marked as deprecated because clients should not have direct access to the
      * AreaIdConfig.Builder class
      */

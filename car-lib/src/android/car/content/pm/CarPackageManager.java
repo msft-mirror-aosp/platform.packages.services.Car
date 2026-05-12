@@ -68,35 +68,31 @@ public final class CarPackageManager extends CarManagerBase {
      * Flag for {@link #setAppBlockingPolicy(String, CarAppBlockingPolicy, int)}. When this
      * flag is set, the call will be blocked until policy is set to system. This can take time
      * and the flag cannot be used in main thread.
-     *
-     * @hide
      * @deprecated see the {@link #setAppBlockingPolicy(String, CarAppBlockingPolicy, int)}
      * documentation for alternative mechanism.
      */
     @SystemApi
     @Deprecated
     public static final int FLAG_SET_POLICY_WAIT_FOR_CHANGE = 0x1;
+
     /**
      * Flag for {@link #setAppBlockingPolicy(String, CarAppBlockingPolicy, int)}. When this
      * flag is set, passed policy is added to existing policy set from the current package.
      * If none of {@link #FLAG_SET_POLICY_ADD} or {@link #FLAG_SET_POLICY_REMOVE} is set, existing
      * policy is replaced. Note that policy per each package is always replaced and will not be
      * added.
-     *
-     * @hide
      * @deprecated see the {@link #setAppBlockingPolicy(String, CarAppBlockingPolicy, int)}
      * documentation for alternative mechanism.
      */
     @SystemApi
     @Deprecated
     public static final int FLAG_SET_POLICY_ADD = 0x2;
+
     /**
      * Flag for {@link #setAppBlockingPolicy(String, CarAppBlockingPolicy, int)}. When this
      * flag is set, passed policy is removed from existing policy set from the current package.
      * If none of {@link #FLAG_SET_POLICY_ADD} or {@link #FLAG_SET_POLICY_REMOVE} is set, existing
      * policy is replaced.
-     *
-     * @hide
      * @deprecated see the {@link #setAppBlockingPolicy(String, CarAppBlockingPolicy, int)}
      * documentation for alternative mechanism.
      */
@@ -257,7 +253,6 @@ public final class CarPackageManager extends CarManagerBase {
      * @throws IllegalArgumentException For wrong or invalid arguments.
      * @throws IllegalStateException If {@link #FLAG_SET_POLICY_WAIT_FOR_CHANGE} is set while
      *         called from main thread.
-     * @hide
      * @deprecated It is no longer possible to change the app blocking policy at runtime. The first
      * choice to mark an activity as safe for driving should always be to to include
      * {@code <meta-data android:name="distractionOptimized" android:value="true"/>} in its
@@ -310,8 +305,6 @@ public final class CarPackageManager extends CarManagerBase {
      *         so that finishing the Activity will not trigger another Activity blocking. If
      *         the given Activity is not in foreground, then it will return true as well as
      *         finishing the Activity will not make any difference.
-     *
-     * @hide
      */
     @SystemApi
     public boolean isActivityBackedBySafeActivity(ComponentName activityName) {
@@ -325,7 +318,6 @@ public final class CarPackageManager extends CarManagerBase {
     /**
      * Enable/Disable Activity Blocking.  This is to provide an option for toggling app blocking
      * behavior for development purposes.
-     * @hide
      */
     @TestApi
     public void setEnableActivityBlocking(boolean enable) {
@@ -492,8 +484,6 @@ public final class CarPackageManager extends CarManagerBase {
      * @return Car API version targeted by the given package (as described above).
      *
      * @throws NameNotFoundException If the given package does not exist for the user.
-     *
-     * @hide
      * @deprecated CarVersion is no longer supported by the CarService.
      */
     @SystemApi
@@ -542,8 +532,6 @@ public final class CarPackageManager extends CarManagerBase {
     /**
      * @return true if a package requires launching in automotive display compatibility mode.
      * false otherwise.
-     *
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY)
     @SystemApi

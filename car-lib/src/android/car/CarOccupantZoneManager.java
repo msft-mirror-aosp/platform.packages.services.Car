@@ -305,8 +305,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
 
     /**
      * The assignment was successful.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_ASSIGNMENT_RESULT_OK = 0;
@@ -314,16 +312,12 @@ public class CarOccupantZoneManager extends CarManagerBase {
     /**
      * The operation has failed as the user is already assigned to other zone. If the goal is to
      * move the user, the current zone should be unassigned first.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_ASSIGNMENT_RESULT_FAIL_ALREADY_ASSIGNED = 1;
 
     /**
      * The assigned user is not a {@link UserManager#isUserVisible() visible user}.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_ASSIGNMENT_RESULT_FAIL_NON_VISIBLE_USER = 2;
@@ -331,8 +325,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
     /**
      * Assigning non-current user to driver zone or un-assigning driver zone will fail with this
      * error.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_ASSIGNMENT_RESULT_FAIL_DRIVER_ZONE = 3;
@@ -466,8 +458,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * @param displayType the display type
      * @return the driver's display id or {@link Display#INVALID_DISPLAY} when no such display
      * exists or if the driver zone does not exist.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.ACCESS_PRIVATE_DISPLAY_ID)
@@ -483,8 +473,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * Gets the audio zone id for the occupant, or returns
      * {@code CarAudioManager.INVALID_AUDIO_ZONE} if no audio zone matches the requirements.
      * throws InvalidArgumentException if occupantZone does not exist.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
@@ -500,8 +488,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
     /**
      * Gets occupant for the audio zone id, or returns {@code null}
      * if no audio zone matches the requirements.
-     *
-     * @hide
      */
     @Nullable
     @SystemApi
@@ -566,8 +552,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
      *        getting {@code null} occupant zone info result.
      * @return Occupant zone info or {@code null} if no occupant zone is found which has the given
      * display.
-     *
-     * @hide
      */
     @SystemApi
     @Nullable
@@ -635,8 +619,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * @param user the user to allocate. {@code null} user removes the allocation for the zone
      *             {@link UserHandle#CURRENT} will assign the current user to the zone
      * @return Check the above
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -662,8 +644,6 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * @return {@link #USER_ASSIGNMENT_RESULT_OK} if the zone is unassigned by the call or was
      * already unassigned. Error code of {@link #USER_ASSIGNMENT_RESULT_FAIL_DRIVER_ZONE}
      * will be returned if driver zone is asked.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,

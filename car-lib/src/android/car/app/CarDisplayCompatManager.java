@@ -27,17 +27,12 @@ import android.os.IBinder;
 
 /**
  * A {@link CarManagerBase} meant to initialize {@link CarDisplayCompatContainer}
- *
- * @hide
  */
 @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY)
 @SystemApi
 public final class CarDisplayCompatManager extends CarManagerBase {
     private CarActivityManager mCarActivityManager;
 
-    /**
-     * @hide
-     */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_MANAGE_DISPLAY_COMPATIBILITY)
     @Nullable

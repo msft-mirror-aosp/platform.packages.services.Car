@@ -27,8 +27,6 @@ import com.android.car.internal.ICarBase;
 
 /**
  * CarWifiManager provides API to allow for applications to perform Wi-Fi specific operations.
- *
- * @hide
  */
 @SystemApi
 public final class CarWifiManager extends CarManagerBase {
@@ -46,8 +44,6 @@ public final class CarWifiManager extends CarManagerBase {
 
     /**
      * Returns {@code true} if the persist tethering settings are able to be changed.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_READ_PERSIST_TETHERING_SETTINGS)

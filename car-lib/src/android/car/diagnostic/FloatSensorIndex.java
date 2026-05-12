@@ -27,8 +27,6 @@ import java.lang.annotation.RetentionPolicy;
  * running packages/services/Car/tools/update-obd2-sensors.py against types.hal.
  *
  * DO NOT EDIT MANUALLY
- *
- * @hide
  */
 @SystemApi
 public final class FloatSensorIndex {

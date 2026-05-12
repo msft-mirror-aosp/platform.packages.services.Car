@@ -36,8 +36,6 @@ import java.util.Objects;
 
 /**
  * Class to encapsulate car volume audio evaluation request
- *
- * @hide
  */
 @SystemApi
 @DataClass(

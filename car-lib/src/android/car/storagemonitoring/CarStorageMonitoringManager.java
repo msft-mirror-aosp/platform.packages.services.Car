@@ -33,8 +33,6 @@ import java.util.Set;
 
 /**
  * API for retrieving information and metrics about the flash storage.
- *
- * @hide
  */
 @SystemApi
 @RequiredFeature(Car.STORAGE_MONITORING_SERVICE)
