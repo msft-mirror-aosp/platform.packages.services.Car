@@ -277,7 +277,6 @@ public class PropertyHalService extends HalServiceBase {
             return mPropMgrRequest.getRequestId();
         }
 
-
         private String getPropertyName() {
             return VehiclePropertyIds.toString(getPropertyId());
         }
@@ -400,6 +399,11 @@ public class PropertyHalService extends HalServiceBase {
 
         public long getAsyncRequestStartTime() {
             return mAsyncRequestStartTime;
+        }
+
+        GetSetValueResultWrapper wrapResult(GetSetValueResult result) {
+            return new GetSetValueResultWrapper(
+                    result, getAsyncRequestStartTime(), getRetryCount(), getPropertyId());
         }
 
         @Override
@@ -721,6 +725,13 @@ public class PropertyHalService extends HalServiceBase {
             return true;
         }
 
+        private void maybeScheduleRetryRequests(List<AsyncPropRequestInfo> retryRequests) {
+            if (!retryRequests.isEmpty()) {
+                mHandler.postDelayed(
+                        () -> retryIfNotExpired(retryRequests), ASYNC_RETRY_SLEEP_IN_MS);
+            }
+        }
+
         IBinder getClientBinder() {
             return mClientBinder;
         }
@@ -811,10 +822,7 @@ public class PropertyHalService extends HalServiceBase {
                             clientRequestInfo);
                     CarPropertyValue carPropertyValue = result.getCarPropertyValue();
                     if (clientRequestInfo.getRequestType() != GET_INITIAL_VALUE_FOR_SET) {
-                        getValueResults.add(new GetSetValueResultWrapper(result,
-                                clientRequestInfo.getAsyncRequestStartTime(),
-                                clientRequestInfo.getRetryCount(),
-                                clientRequestInfo.getPropertyId()));
+                        getValueResults.add(clientRequestInfo.wrapResult(result));
                         if (carPropertyValue != null) {
                             int propertyId = carPropertyValue.getPropertyId();
                             int areaId = carPropertyValue.getAreaId();
@@ -854,10 +862,7 @@ public class PropertyHalService extends HalServiceBase {
                                     + "request: %s, sending success set result",
                                     assocSetValueRequestInfo);
                         }
-                        setValueResults.add(new GetSetValueResultWrapper(maybeSetResult,
-                                assocSetValueRequestInfo.getAsyncRequestStartTime(),
-                                assocSetValueRequestInfo.getRetryCount(),
-                                assocSetValueRequestInfo.getPropertyId()));
+                        setValueResults.add(assocSetValueRequestInfo.wrapResult(maybeSetResult));
                         removePendingAsyncPropRequestInfoLocked(assocSetValueRequestInfo);
                     }
                 }
@@ -866,12 +871,7 @@ public class PropertyHalService extends HalServiceBase {
 
             sendGetValueResults(getValueResults);
             sendSetValueResults(setValueResults);
-
-            if (!retryRequests.isEmpty()) {
-                mHandler.postDelayed(() -> {
-                    retryIfNotExpired(retryRequests);
-                }, ASYNC_RETRY_SLEEP_IN_MS);
-            }
+            maybeScheduleRetryRequests(retryRequests);
         }
 
         @Override
@@ -905,11 +905,9 @@ public class PropertyHalService extends HalServiceBase {
 
                     if (!errorCodes.isOkay()) {
                         // All other error results will be delivered back through callback.
-                        setValueResults.add(new GetSetValueResultWrapper(clientRequestInfo
-                                .toErrorResult(errorCodes),
-                                clientRequestInfo.getAsyncRequestStartTime(),
-                                clientRequestInfo.getRetryCount(),
-                                clientRequestInfo.getPropertyId()));
+                        setValueResults.add(
+                                clientRequestInfo.wrapResult(
+                                        clientRequestInfo.toErrorResult(errorCodes)));
                         removePendingAsyncPropRequestInfoLocked(clientRequestInfo);
                         mSetAsyncEndToEndLatencyHistogram
                                 .logSample((float) System.currentTimeMillis()
@@ -928,30 +926,23 @@ public class PropertyHalService extends HalServiceBase {
                         long updateTimestampNanos = clientRequestInfo.isWaitForPropertyUpdate()
                                 ? clientRequestInfo.getUpdateTimestampNanos() :
                                 SystemClock.elapsedRealtimeNanos();
-                        setValueResults.add(new GetSetValueResultWrapper(clientRequestInfo
-                                .toSetValueResult(updateTimestampNanos),
-                                clientRequestInfo.getAsyncRequestStartTime(),
-                                clientRequestInfo.getRetryCount(),
-                                clientRequestInfo.getPropertyId()));
+                        setValueResults.add(
+                                clientRequestInfo.wrapResult(
+                                        clientRequestInfo.toSetValueResult(updateTimestampNanos)));
                     }
                 }
                 updateSubscriptionRateForAsyncSetRequestLocked();
             }
 
             sendSetValueResults(setValueResults);
-
-            if (!retryRequests.isEmpty()) {
-                mHandler.postDelayed(() -> {
-                    retryIfNotExpired(retryRequests);
-                }, ASYNC_RETRY_SLEEP_IN_MS);
-            }
+            maybeScheduleRetryRequests(retryRequests);
         }
 
         private void generateTimeoutResult(AsyncPropRequestInfo requestInfo,
                 List<GetSetValueResultWrapper> timeoutGetResults,
                 List<GetSetValueResultWrapper> timeoutSetResults) {
-            GetSetValueResult timeoutResult =  requestInfo.toErrorResult(
-                    CarPropertyErrorCodes.ERROR_CODES_TIMEOUT);
+            GetSetValueResult timeoutResult =
+                    requestInfo.toErrorResult(CarPropertyErrorCodes.ERROR_CODES_TIMEOUT);
             Slogf.w(TAG, "the %s request for request ID: %d time out, request time: %d ms, current"
                     + " time: %d ms", requestTypeToString(requestInfo.getRequestType()),
                     requestInfo.getRequestId(), requestInfo.getAsyncRequestStartTime(),
@@ -959,9 +950,7 @@ public class PropertyHalService extends HalServiceBase {
 
             switch (requestInfo.getRequestType()) {
                 case GET:
-                    timeoutGetResults.add(new GetSetValueResultWrapper(timeoutResult,
-                            requestInfo.getAsyncRequestStartTime(), requestInfo.getRetryCount(),
-                            requestInfo.getPropertyId()));
+                    timeoutGetResults.add(requestInfo.wrapResult(timeoutResult));
                     break;
                 case GET_INITIAL_VALUE_FOR_SET:
                     // Do not send the timeout requests back to the user because the original
@@ -969,9 +958,7 @@ public class PropertyHalService extends HalServiceBase {
                     Slogf.e(TAG, "the initial value request: %s timeout", requestInfo);
                     break;
                 case SET:
-                    timeoutSetResults.add(new GetSetValueResultWrapper(timeoutResult,
-                            requestInfo.getAsyncRequestStartTime(), requestInfo.getRetryCount(),
-                            requestInfo.getPropertyId()));
+                    timeoutSetResults.add(requestInfo.wrapResult(timeoutResult));
                     break;
             }
         }
