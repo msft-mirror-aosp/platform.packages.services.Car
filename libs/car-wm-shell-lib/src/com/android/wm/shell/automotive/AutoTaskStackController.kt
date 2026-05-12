@@ -93,6 +93,16 @@ interface AutoTaskStackTransitionHandlerDelegate {
         mergeTarget: IBinder,
         finishCallback: TransitionFinishCallback
     )
+
+    /**
+     * Checks whether an animation can be started for the given transition.
+     */
+    fun canStartAnimation(
+        transition: IBinder,
+        info: TransitionInfo
+    ): Boolean {
+        return false
+    }
 }
 
 /**
@@ -401,4 +411,3 @@ data class TaskStackStateChange(
         state = state
     )
 }
-

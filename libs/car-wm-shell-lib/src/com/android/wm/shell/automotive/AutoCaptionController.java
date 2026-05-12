@@ -37,12 +37,9 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.utils.Slogf;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 import com.android.wm.shell.ShellTaskOrganizer;
-import com.android.wm.shell.dagger.WMSingleton;
 
 import java.io.PrintWriter;
 import java.util.Objects;
-
-import javax.inject.Inject;
 
 /**
  * Manages the caption bar for Automotive.
@@ -52,7 +49,6 @@ import javax.inject.Inject;
  * listens to task changes and updates the caption bar based on
  * {@code CarPackageManager#requiresDisplayCompat}.
  */
-@WMSingleton
 public class AutoCaptionController {
     private static final int DEFAULT_Z_INDEX_CAPTION_BAR = 100001;
     private static final String CAPTION_BAR_NAME_FORMAT = "AutoCaptionControllerBar:%d";
@@ -102,8 +98,7 @@ public class AutoCaptionController {
                 }
             };
 
-    @Inject
-    AutoCaptionController(Context context,
+    public AutoCaptionController(Context context,
             ShellTaskOrganizer shellTaskOrganizer, AutoTaskRepository autoTaskRepository,
             RootTaskDisplayAreaOrganizer rootTaskDisplayAreaOrganizer,
             AutoDecorManager autoDecorManager,

@@ -33,14 +33,11 @@ import android.window.WindowContainerToken;
 
 import com.android.server.utils.Slogf;
 import com.android.wm.shell.ShellTaskOrganizer;
-import com.android.wm.shell.dagger.WMSingleton;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-
-import javax.inject.Inject;
 
 // TODO(b/395767437): Add tasks related to fullscreen and multi window mode outside the root task
 
@@ -51,7 +48,6 @@ import javax.inject.Inject;
  * updating the repository when tasks are created, destroyed, or changed. This class also updates
  * CarService when tasks are created, destroyed or changed.
  */
-@WMSingleton
 public class AutoTaskRepository {
 
     private static final String TAG = "AutoTaskRepository";
@@ -89,8 +85,7 @@ public class AutoTaskRepository {
      */
     private final SparseArray<WindowContainerToken> mDisplayToBarrierToken = new SparseArray<>();
 
-    @Inject
-    AutoTaskRepository(Context context, ShellTaskOrganizer shellTaskOrganizer) {
+    public AutoTaskRepository(Context context, ShellTaskOrganizer shellTaskOrganizer) {
         mShellTaskOrganizer = shellTaskOrganizer;
         mContext = context;
         // register task monitor only for User 0. It is possible that AutoTaskRepository is created
