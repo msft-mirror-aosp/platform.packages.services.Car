@@ -911,7 +911,7 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
          * <p>The display can be identified by the physical {@code port}.
          *
          * @param port Port that is connected to a display.
-         *             See {@link android.view.DisplayAddress.Physical#getPort()}.
+         *             See {@link android.view.DisplayAddress.StablePhysical#getPort()}.
          */
         public Builder setPhysicalPort(int port) {
             mPhysicalPort = port;
