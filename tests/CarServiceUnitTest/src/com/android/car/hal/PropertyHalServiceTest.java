@@ -84,6 +84,7 @@ import android.hardware.automotive.vehicle.VehicleVendorPermission;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ServiceSpecificException;
+import android.os.SystemClock;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.ArraySet;
@@ -1784,6 +1785,73 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     }
 
     @Test
+    public void testSetCarPropertyValuesAsync_retryIssuesNewGetInitValue() throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: 1st call returns TRY_AGAIN, 2nd call returns OK
+        doAnswer(new Answer() {
+            private int mCount = 0;
+
+            public Object answer(InvocationOnMock invocation) {
+                setInvocationWrap.add(invocation);
+                if (mCount++ == 0) {
+                    return deliverTryAgainSetResult(invocation);
+                } else {
+                    return deliverOkaySetResult(invocation);
+                }
+            }
+        }).when(mVehicleHal).setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: we just capture it.
+        doAnswer(
+                        (invocation) -> {
+                            getInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        // Wait for retry of SET to happen.
+        verify(mVehicleHal, timeout(1000).times(2)).setAsync(anyList(), any());
+
+        // If bug exists, getAsync is only called once.
+        // If bug is fixed, getAsync is called twice.
+        verify(mVehicleHal, timeout(1000).times(2)).getAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(2);
+        assertThat(getInvocationWrap).hasSize(2);
+
+        // Now deliver OK with target value for the SECOND getAsync call (the retried
+        // one).
+        deliverOkayGetResult(getInvocationWrap.get(1), mPropValue);
+
+        // Deliver OK for the SECOND setAsync call.
+        deliverOkaySetResult(setInvocationWrap.get(1));
+
+        // We should receive the success callback because the retried GET returned
+        // target value.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(STATUS_OK);
+        verifyNoPendingRequest();
+    }
+
+    @Test
     public void testSetCarPropertyValuesAsync_propertyUpdatedThroughEvent_ignoreNonTargetEvent()
             throws Exception {
         List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
@@ -1841,6 +1909,203 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         // After the result comes, we must unsubscribe the property.
         verify(mVehicleHal).unsubscribeProperty(any(), eq(HVAC_TEMPERATURE_SET));
 
+        verifyNoPendingRequest();
+    }
+
+    @Test
+    public void testSetCarPropertyValuesAsync_initValueSameAsTargetValue_setRetry()
+            throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: just capture
+        doAnswer(
+                        (invocation) -> {
+                            setInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: we just capture it.
+        doAnswer(
+                        (invocation) -> {
+                            getInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        assertThat(setInvocationWrap).hasSize(1);
+        assertThat(getInvocationWrap).hasSize(1);
+
+        // Deliver OK with target value for the FIRST getAsync call.
+        deliverOkayGetResult(getInvocationWrap.get(0), mPropValue);
+
+        // Deliver TRY_AGAIN for the FIRST setAsync call (triggers retry).
+        deliverTryAgainSetResult(setInvocationWrap.get(0));
+
+        // Wait for retry of SET to happen.
+        verify(mVehicleHal, timeout(1000).times(2)).setAsync(anyList(), any());
+
+        // The retry of SET (A') will spawn B_new, so getAsync is called a second time.
+        verify(mVehicleHal, timeout(1000).times(2)).getAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(2);
+        assertThat(getInvocationWrap).hasSize(2);
+
+        // Deliver OK for the SECOND setAsync call.
+        deliverOkaySetResult(setInvocationWrap.get(1));
+
+        // We should receive the success callback because the initial value matched,
+        // and now the SET request succeeded.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(STATUS_OK);
+
+        // B_new was cancelled, so no pending requests leaked.
+        verifyNoPendingRequest();
+    }
+
+    @Test
+    public void testSetCarPropertyValuesAsync_onlyGetRetry() throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: returns OK
+        doAnswer(
+                        (invocation) -> {
+                            setInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: 1st call returns TRY_AGAIN, 2nd call captured
+        doAnswer(new Answer() {
+            private int mCount = 0;
+
+            public Object answer(InvocationOnMock invocation) {
+                getInvocationWrap.add(invocation);
+                if (mCount++ == 0) {
+                    return deliverTryAgainGetResult(invocation);
+                } else {
+                    return null;
+                }
+            }
+        }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        // 1st GET call returned TRY_AGAIN. It should schedule retry of GET.
+        // SET call returned OK.
+        deliverOkaySetResult(setInvocationWrap.get(0));
+
+        // Wait for retry of GET to happen.
+        verify(mVehicleHal, timeout(1000).times(2)).getAsync(anyList(), any());
+        // SET is only called once.
+        verify(mVehicleHal, times(1)).setAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(1);
+        assertThat(getInvocationWrap).hasSize(2);
+
+        // Deliver OK with target value for the SECOND getAsync call (the retried GET).
+        deliverOkayGetResult(getInvocationWrap.get(1), mPropValue);
+
+        // We should receive the success callback because the retried GET returned
+        // target value.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(STATUS_OK);
+        verifyNoPendingRequest();
+    }
+
+    @Test
+    public void testSetCarPropertyValuesAsync_setErrorCancelsGetRetry() throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: returns ERROR
+        doAnswer(
+                        (invocation) -> {
+                            setInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: returns TRY_AGAIN
+        doAnswer(new Answer() {
+            private int mCount = 0;
+
+            public Object answer(InvocationOnMock invocation) {
+                getInvocationWrap.add(invocation);
+                if (mCount++ == 0) {
+                    return deliverTryAgainGetResult(invocation);
+                } else {
+                    return null;
+                }
+            }
+        }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        // 1st GET call returned TRY_AGAIN. It should schedule retry of GET.
+        // 1st SET call returns ERROR.
+        deliverErrorSetResult(setInvocationWrap.get(0), ERROR_CODES_INTERNAL);
+
+        // We should receive the failure callback immediately because SET failed.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(CarPropertyManager.STATUS_ERROR_INTERNAL_ERROR);
+
+        // Wait 200ms to ensure the GET retry timer has fired.
+        SystemClock.sleep(200);
+
+        // Verify getAsync is only called once (the retry was skipped).
+        verify(mVehicleHal, times(1)).getAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(1);
+        assertThat(getInvocationWrap).hasSize(1);
+
+        // Verify no pending requests leaked.
         verifyNoPendingRequest();
     }
 
