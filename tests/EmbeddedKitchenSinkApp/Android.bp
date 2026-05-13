@@ -86,6 +86,7 @@ android_app {
 
     static_libs: [
         "SettingsLib",
+        "oem-token-lib",
         "androidx.appcompat_appcompat",
         "androidx.appfunctions_appfunctions",
         "androidx.appfunctions_appfunctions-service",
