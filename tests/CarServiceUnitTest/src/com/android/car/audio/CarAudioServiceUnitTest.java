@@ -2547,6 +2547,40 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     }
 
     @Test
+    public void onOccupantZoneConfigChanged_userMovedFromRearLeftToRearRightOccupantZone_succeeds()
+            throws Exception {
+        // Assign TEST_REAR_RIGHT_USER_ID to TEST_REAR_RIGHT_ZONE_ID.
+        CarAudioService service = setUpAudioService();
+        when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_RIGHT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
+
+        ICarOccupantZoneCallback callback = getOccupantZoneCallback();
+
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        expectWithMessage("User ID after config changed")
+                .that(service.getUserIdForZone(TEST_REAR_RIGHT_ZONE_ID))
+                .isEqualTo(TEST_REAR_RIGHT_USER_ID);
+
+        // Move TEST_REAR_RIGHT_USER_ID from TEST_REAR_RIGHT_OCCUPANT_ZONE_ID to
+        // TEST_REAR_LEFT_OCCUPANT_ZONE_ID.
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_RIGHT_OCCUPANT_ZONE_ID))
+                .thenReturn(UserManagerHelper.USER_NULL);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
+
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        expectWithMessage("Rear right user should be moved to rear left zone")
+                .that(service.getUserIdForZone(TEST_REAR_LEFT_ZONE_ID))
+                .isEqualTo(TEST_REAR_RIGHT_USER_ID);
+        expectWithMessage("Rear right zone should be empty")
+                .that(service.getUserIdForZone(TEST_REAR_RIGHT_ZONE_ID))
+                .isEqualTo(UserManagerHelper.USER_NULL);
+    }
+
+    @Test
     public void onOccupantZoneConfigChanged_noOccupantZoneMapping() throws Exception {
         setUpCarAudioServiceWithoutZoneMapping();
         ICarOccupantZoneCallback callback = getOccupantZoneCallback();
@@ -2575,8 +2609,10 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     public void onOccupantZoneConfigChanged_multipleZones() throws Exception {
         CarAudioService service = setUpAudioService();
         when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
-        when(mMockOccupantZoneService.getUserForOccupant(anyInt()))
-                .thenReturn(TEST_REAR_LEFT_USER_ID, TEST_REAR_RIGHT_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_DRIVER_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_LEFT_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
         ICarOccupantZoneCallback callback = getOccupantZoneCallback();
 
         callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
@@ -4680,8 +4716,10 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
                 .thenReturn(TelephonyManager.CALL_STATE_OFFHOOK);
         CarAudioService service = setUpAudioService();
         when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
-        when(mMockOccupantZoneService.getUserForOccupant(anyInt()))
-                .thenReturn(TEST_DRIVER_USER_ID, TEST_REAR_RIGHT_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_DRIVER_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_DRIVER_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
         assignOccupantToAudioZones();
 
         expectWithMessage("Primary zone call state").that(

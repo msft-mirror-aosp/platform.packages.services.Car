@@ -3975,13 +3975,25 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
                 adjustZonesToUserIdLocked(driverUserId);
                 return;
             }
+
+            // To avoid AudioPolicy collisions when a user shifts zones, split the update into
+            // two passes.
+
+            // Pass 1: teardown old state for users in the zone being updated.
+            for (int index = 0; index < mAudioZoneIdToOccupantZoneIdMapping.size(); index++) {
+                int audioZoneId = mAudioZoneIdToOccupantZoneIdMapping.keyAt(index);
+                int occupantZoneId = mAudioZoneIdToOccupantZoneIdMapping.get(audioZoneId);
+                removeAudioZoneForOccupantLocked(occupantZoneId, audioZoneId);
+            }
+
+            // Pass 2: apply new zone assignments.
             int occupantZoneForDriver =  getOccupantZoneIdForDriver();
             Set<Integer> assignedZones = new HashSet<Integer>();
             for (int index = 0; index < mAudioZoneIdToOccupantZoneIdMapping.size(); index++) {
                 int audioZoneId = mAudioZoneIdToOccupantZoneIdMapping.keyAt(index);
                 int occupantZoneId = mAudioZoneIdToOccupantZoneIdMapping.get(audioZoneId);
                 assignedZones.add(audioZoneId);
-                updateUserForOccupantZoneLocked(occupantZoneId, audioZoneId, driverUserId,
+                assignAudioZoneForOccupantLocked(occupantZoneId, audioZoneId, driverUserId,
                         occupantZoneForDriver);
             }
 
@@ -4038,15 +4050,10 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
     }
 
     @GuardedBy("mImplLock")
-    private void updateUserForOccupantZoneLocked(int occupantZoneId, int audioZoneId,
-            @UserIdInt int driverUserId, int occupantZoneForDriver) {
-        CarAudioZone audioZone = getCarAudioZoneLocked(audioZoneId);
+    private void removeAudioZoneForOccupantLocked(int occupantZoneId, int audioZoneId) {
         int userId = getCarOccupantZoneService().getUserForOccupant(occupantZoneId);
         int prevUserId = getUserIdForZoneLocked(audioZoneId);
-
         if (userId == prevUserId) {
-            Slogf.d(TAG, "updateUserForOccupantZone userId(%d) already assigned to audioZoneId(%d)",
-                    userId, audioZoneId);
             return;
         }
 
@@ -4057,12 +4064,28 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
 
         removeAudioMirrorForZoneId(audioZoneId);
 
-        Slogf.d(TAG, "updateUserForOccupantZone assigning userId(%d) to audioZoneId(%d)",
-                userId, audioZoneId);
         // If the user has changed, be sure to remove from current routing
         // This would be true even if the new user is UserManagerHelper.USER_NULL,
         // as that indicates the user has logged out.
         removeUserRoutingForZoneLocked(prevUserId);
+    }
+
+    @GuardedBy("mImplLock")
+    private void assignAudioZoneForOccupantLocked(int occupantZoneId, int audioZoneId,
+            @UserIdInt int driverUserId, int occupantZoneForDriver) {
+        CarAudioZone audioZone = getCarAudioZoneLocked(audioZoneId);
+        int userId = getCarOccupantZoneService().getUserForOccupant(occupantZoneId);
+        int prevUserId = getUserIdForZoneLocked(audioZoneId);
+
+        if (userId == prevUserId) {
+            Slogf.d(TAG,
+                    "assignAudioZoneForOccupant userId(%d) already assigned to audioZoneId(%d)",
+                    userId, audioZoneId);
+            return;
+        }
+
+        Slogf.d(TAG, "assignAudioZoneForOccupant assigning userId(%d) to audioZoneId(%d)",
+                userId, audioZoneId);
 
         if (userId == UserManagerHelper.USER_NULL) {
             // Reset zone back to driver user id
