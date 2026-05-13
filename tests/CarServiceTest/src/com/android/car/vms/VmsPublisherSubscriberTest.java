@@ -18,6 +18,7 @@ package com.android.car.vms;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static com.google.common.truth.Truth.assertThat;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -562,8 +563,8 @@ public class VmsPublisherSubscriberTest extends MockedVmsTestBase {
                 VmsAvailableLayers::getSequence,
                 sequenceNumber);
         assertEquals(availableLayers, mSubscriber.getAvailableLayers());
-        assertEquals(new HashSet<>(Arrays.asList(associatedLayers)),
-                availableLayers.getAssociatedLayers());
+        assertThat(availableLayers.getAssociatedLayers())
+                .containsExactlyElementsIn(associatedLayers);
     }
 
     private void assertSubscriptionState(int sequenceNumber, VmsLayer... layers) {
