@@ -130,7 +130,8 @@ public abstract class AbstractReceiverService extends Service {
         }
 
         @Override
-        public void onPayloadReceived(OccupantZoneInfo senderZone, Payload payload) {
+        public void onPayloadReceived(@NonNull OccupantZoneInfo senderZone,
+                @NonNull Payload payload) {
             long token = Binder.clearCallingIdentity();
             try {
                 AbstractReceiverService.this.onPayloadReceived(senderZone, payload);
@@ -167,7 +168,7 @@ public abstract class AbstractReceiverService extends Service {
         }
 
         @Override
-        public void onConnected(OccupantZoneInfo senderZone) {
+        public void onConnected(@NonNull OccupantZoneInfo senderZone) {
             long token = Binder.clearCallingIdentity();
             try {
                 AbstractReceiverService.this.onConnected(senderZone);
@@ -177,7 +178,7 @@ public abstract class AbstractReceiverService extends Service {
         }
 
         @Override
-        public void onConnectionCanceled(OccupantZoneInfo senderZone) {
+        public void onConnectionCanceled(@NonNull OccupantZoneInfo senderZone) {
             long token = Binder.clearCallingIdentity();
             try {
                 AbstractReceiverService.this.onConnectionCanceled(senderZone);
@@ -187,7 +188,7 @@ public abstract class AbstractReceiverService extends Service {
         }
 
         @Override
-        public void onDisconnected(OccupantZoneInfo senderZone) {
+        public void onDisconnected(@NonNull OccupantZoneInfo senderZone) {
             long token = Binder.clearCallingIdentity();
             try {
                 AbstractReceiverService.this.onDisconnected(senderZone);

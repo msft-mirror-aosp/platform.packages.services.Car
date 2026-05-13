@@ -201,7 +201,7 @@ public class CarPropertyManager extends CarManagerBase {
          *
          * @param value the new value of the property
          */
-        void onChangeEvent(CarPropertyValue value);
+        void onChangeEvent(@NonNull CarPropertyValue value);
 
         /**
          * Called when an error happens for a recent {@link CarPropertyManager#setProperty}.

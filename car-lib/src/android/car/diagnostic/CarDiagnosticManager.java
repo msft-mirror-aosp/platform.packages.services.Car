@@ -19,6 +19,7 @@ package android.car.diagnostic;
 import static com.android.car.internal.common.CommonConstants.EMPTY_LONG_ARRAY;
 
 import android.annotation.IntDef;
+import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
@@ -108,7 +109,7 @@ public final class CarDiagnosticManager extends CarManagerBase {
          *
          * @param carDiagnosticEvent
          */
-        void onDiagnosticEvent(CarDiagnosticEvent carDiagnosticEvent);
+        void onDiagnosticEvent(@NonNull CarDiagnosticEvent carDiagnosticEvent);
     }
 
     // OnDiagnosticEventListener registration
@@ -133,8 +134,8 @@ public final class CarDiagnosticManager extends CarManagerBase {
      * @throws IllegalArgumentException
      */
     @RequiresPermission(Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL)
-    public boolean registerListener(
-            OnDiagnosticEventListener listener, @FrameType int frameType, int rate) {
+    public boolean registerListener(@NonNull OnDiagnosticEventListener listener,
+            @FrameType int frameType, int rate) {
         assertFrameType(frameType);
         synchronized (mActiveListeners) {
             boolean needsServerUpdate = false;
@@ -163,7 +164,7 @@ public final class CarDiagnosticManager extends CarManagerBase {
     @RequiresPermission(anyOf = {
             Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL,
             Car.PERMISSION_CAR_DIAGNOSTIC_CLEAR})
-    public void unregisterListener(OnDiagnosticEventListener listener) {
+    public void unregisterListener(@NonNull OnDiagnosticEventListener listener) {
         synchronized (mActiveListeners) {
             for (@FrameType int frameType : FRAME_TYPES) {
                 doUnregisterListenerLocked(listener, frameType);

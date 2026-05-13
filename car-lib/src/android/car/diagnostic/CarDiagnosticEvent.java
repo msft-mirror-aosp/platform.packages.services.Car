@@ -19,6 +19,7 @@ package android.car.diagnostic;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
 import android.annotation.IntDef;
+import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
 import android.os.Parcel;
@@ -94,7 +95,7 @@ public final class CarDiagnosticEvent implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeInt(frameType);
         dest.writeLong(timestamp);
         dest.writeInt(mFloatValues.size());
@@ -294,7 +295,7 @@ public final class CarDiagnosticEvent implements Parcelable {
          * @param dtc string value of CarDiagnosticEvent
          * @return Builder
          */
-        public Builder setDtc(String dtc) {
+        public Builder setDtc(@NonNull String dtc) {
             mDtc = dtc;
             return this;
         }

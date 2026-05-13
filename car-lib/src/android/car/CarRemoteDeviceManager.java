@@ -192,7 +192,7 @@ public final class CarRemoteDeviceManager extends CarManagerBase {
 
     private final IStateCallback mBinderCallback = new IStateCallback.Stub() {
         @Override
-        public void onOccupantZoneStateChanged(OccupantZoneInfo occupantZone,
+        public void onOccupantZoneStateChanged(@NonNull OccupantZoneInfo occupantZone,
                 int occupantZoneStates) {
             StateCallback callback;
             Executor callbackExecutor;
@@ -217,7 +217,7 @@ public final class CarRemoteDeviceManager extends CarManagerBase {
         }
 
         @Override
-        public void onAppStateChanged(OccupantZoneInfo occupantZone, int appStates) {
+        public void onAppStateChanged(@NonNull OccupantZoneInfo occupantZone, int appStates) {
             StateCallback callback;
             Executor callbackExecutor;
             synchronized (CarRemoteDeviceManager.this.mLock) {

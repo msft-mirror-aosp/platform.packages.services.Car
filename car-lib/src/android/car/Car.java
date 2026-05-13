@@ -1998,7 +1998,7 @@ public final class Car implements ICarBase {
      * @return Car object if operation succeeded, otherwise null.
      */
     @Nullable
-    public static Car createCar(Context context) {
+    public static Car createCar(@NonNull Context context) {
         return new CarBuilder().createCar(context);
     }
 
@@ -2018,7 +2018,7 @@ public final class Car implements ICarBase {
      * @return Car object if operation succeeded, otherwise null.
      */
     @Nullable
-    public static Car createCar(Context context, @Nullable Handler handler) {
+    public static Car createCar(@NonNull Context context, @Nullable Handler handler) {
         return new CarBuilder().createCar(context, handler);
     }
 
@@ -2122,7 +2122,7 @@ public final class Car implements ICarBase {
          * See {@link Car#createCar}.
          */
         @Nullable
-        public Car createCar(Context context) {
+        public Car createCar(@NonNull Context context) {
             return createCar(context, (Handler) null);
         }
 
@@ -2130,7 +2130,7 @@ public final class Car implements ICarBase {
          * See {@link Car#createCar}.
          */
         @Nullable
-        public Car createCar(Context context, @Nullable Handler handler) {
+        public Car createCar(@NonNull Context context, @Nullable Handler handler) {
             assertNonNullContext(context);
 
             if (Flags.createCarUseNotifications()) {
@@ -2725,7 +2725,7 @@ public final class Car implements ICarBase {
      * can return {@code null} at runtime if the CarService process crashes or is disconnected.
      */
     @Nullable
-    public Object getCarManager(String serviceName) {
+    public Object getCarManager(@NonNull String serviceName) {
         CarManagerBase manager;
         synchronized (mLock) {
             if (mService == null) {

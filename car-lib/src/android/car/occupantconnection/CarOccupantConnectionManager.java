@@ -312,7 +312,7 @@ public final class CarOccupantConnectionManager extends CarManagerBase {
     private final IConnectionRequestCallback mBinderConnectionRequestCallback =
             new IConnectionRequestCallback.Stub() {
                 @Override
-                public void onConnected(OccupantZoneInfo receiverZone) {
+                public void onConnected(@NonNull OccupantZoneInfo receiverZone) {
                     synchronized (mLock) {
                         Pair<ConnectionRequestCallback, Executor> pair =
                                 mConnectionRequestMap.get(receiverZone.zoneId);
@@ -336,7 +336,7 @@ public final class CarOccupantConnectionManager extends CarManagerBase {
                 }
 
                 @Override
-                public void onFailed(OccupantZoneInfo receiverZone, int connectionError) {
+                public void onFailed(@NonNull OccupantZoneInfo receiverZone, int connectionError) {
                     synchronized (mLock) {
                         Pair<ConnectionRequestCallback, Executor> pair =
                                 mConnectionRequestMap.get(receiverZone.zoneId);
@@ -360,7 +360,7 @@ public final class CarOccupantConnectionManager extends CarManagerBase {
                 }
 
                 @Override
-                public void onDisconnected(OccupantZoneInfo receiverZone) {
+                public void onDisconnected(@NonNull OccupantZoneInfo receiverZone) {
                     synchronized (mLock) {
                         Pair<ConnectionRequestCallback, Executor> pair =
                                 mConnectionRequestMap.get(receiverZone.zoneId);

@@ -17,6 +17,7 @@ package android.car.storagemonitoring;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.os.Parcel;
 import android.os.Parcelable;
@@ -77,7 +78,7 @@ public final class LifetimeWriteInfo implements Parcelable {
 
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeString(partition);
         dest.writeString(fstype);
         dest.writeLong(writtenBytes);

@@ -105,7 +105,7 @@ public final class WearEstimateChange implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeParcelable(oldEstimate, flags);
         dest.writeParcelable(newEstimate, flags);
         dest.writeLong(uptimeAtChange);

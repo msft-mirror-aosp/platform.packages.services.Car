@@ -92,7 +92,7 @@ public final class CarTestManager extends CarManagerBase {
      */
     @TestApi
     @RequiresPermission(Car.PERMISSION_CAR_TEST_SERVICE)
-    public String dumpVhal(List<String> options, long waitTimeoutMs) {
+    public String dumpVhal(@NonNull List<String> options, long waitTimeoutMs) {
         try {
             return mService.dumpVhal(options, waitTimeoutMs);
         } catch (RemoteException e) {

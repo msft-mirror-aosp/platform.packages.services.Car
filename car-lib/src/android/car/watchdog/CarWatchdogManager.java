@@ -1042,7 +1042,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         }
 
         @Override
-        public void onOveruse(ResourceOveruseStats resourceOveruserStats) {
+        public void onOveruse(@NonNull ResourceOveruseStats resourceOveruserStats) {
             CarWatchdogManager manager = mManager.get();
             if (manager != null) {
                 manager.onResourceOveruse(resourceOveruserStats, mIsSystem);

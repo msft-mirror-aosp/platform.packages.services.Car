@@ -18,6 +18,7 @@ package android.car.navigation;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
 import android.annotation.IntDef;
+import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.os.Bundle;
 import android.os.Parcel;
@@ -164,7 +165,7 @@ public final class CarNavigationInstrumentCluster implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeInt(mMinIntervalMillis);
         dest.writeInt(mType);
         dest.writeInt(mImageWidth);

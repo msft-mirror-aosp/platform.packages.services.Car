@@ -121,7 +121,7 @@ public final class CarMediaManager extends CarManagerBase {
         try {
             ICarMediaSourceListener binderCallback = new ICarMediaSourceListener.Stub() {
                 @Override
-                public void onMediaSourceChanged(ComponentName componentName) {
+                public void onMediaSourceChanged(@NonNull ComponentName componentName) {
                     // Clear the calling identity to prevent the callback from seeing
                     // the car service as the caller.
                     long identity = Binder.clearCallingIdentity();
