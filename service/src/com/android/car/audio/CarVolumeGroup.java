@@ -41,7 +41,6 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DU
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
-import android.app.ActivityManager;
 import android.car.builtin.util.Slogf;
 import android.car.feature.Flags;
 import android.car.media.CarVolumeGroupInfo;
@@ -209,9 +208,7 @@ import java.util.Set;
     }
 
     void init() {
-        int userId = ActivityManager.getCurrentUser();
         synchronized (mLock) {
-            mUserId = userId;
             mStoredGainIndex = mSettingsManager.getStoredVolumeGainIndexForUser(
                     mUserId, mZoneId, mConfigId, mId);
             updateCurrentGainIndexLocked();
