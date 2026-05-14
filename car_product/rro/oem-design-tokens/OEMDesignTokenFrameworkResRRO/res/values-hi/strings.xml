@@ -18,5 +18,5 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="owner_name" msgid="8582989417560268848">"ड्राइवर"</string>
-    <string name="permlab_accessCoarseLocation" msgid="3148440937736567153">"जगह की अनुमानित जानकारी सिर्फ़ तब ऐक्सेस की जाएगी, जब ऐप्लिकेशन स्क्रीन पर खुला हो"</string>
+    <string name="permlab_accessCoarseLocation" msgid="3148440937736567153">"ऐप्लिकेशन के स्क्रीन पर खुले होने पर ही जगह की अनुमानित जानकारी ऐक्सेस की जाएगी"</string>
 </resources>
