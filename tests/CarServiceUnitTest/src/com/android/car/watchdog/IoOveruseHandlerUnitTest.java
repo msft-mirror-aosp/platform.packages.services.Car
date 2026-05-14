@@ -943,7 +943,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
     }
 
     @Test
-    public void testAsyncFetchTodayIoUsageStats() throws Exception {
+    public void testAsyncSendTodayIoUsageStatsToDaemon() throws Exception {
         List<WatchdogStorage.IoUsageStatsEntry> ioUsageStatsEntries = Arrays.asList(
                 WatchdogStorageUnitTest.constructIoUsageStatsEntry(
                         /* userId= */ 100, "system_package", /* startTime */ 0,
@@ -963,7 +963,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
                         /* totalTimesKilled= */ 10));
         when(mSpiedWatchdogStorage.getTodayIoUsageStats()).thenReturn(ioUsageStatsEntries);
 
-        mIoOveruseHandler.asyncFetchTodayIoUsageStats();
+        mIoOveruseHandler.asyncSendTodayIoUsageStatsToDaemon();
 
         ArgumentCaptor<List<UserPackageIoUsageStats>> userPackageIoUsageStatsCaptor =
                 ArgumentCaptor.forClass(List.class);
@@ -989,7 +989,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
     }
 
     @Test
-    public void testAsyncFetchTodayIoUsageStatsWithDaemonRemoteException() throws Exception {
+    public void testAsyncSendTodayIoUsageStatsToDaemonWithDaemonRemoteException() throws Exception {
         List<WatchdogStorage.IoUsageStatsEntry> ioUsageStatsEntries = Arrays.asList(
                 WatchdogStorageUnitTest.constructIoUsageStatsEntry(
                         /* userId= */ 100, "system_package", /* startTime */ 0,
@@ -1011,7 +1011,7 @@ public class IoOveruseHandlerUnitTest extends AbstractExtendedMockitoTestCase {
         doThrow(RemoteException.class)
                 .when(mMockCarWatchdogDaemonHelper).onTodayIoUsageStatsFetched(any());
 
-        mIoOveruseHandler.asyncFetchTodayIoUsageStats();
+        mIoOveruseHandler.asyncSendTodayIoUsageStatsToDaemon();
 
         verify(mMockCarWatchdogDaemonHelper,
                 timeout(MAX_DAEMON_CONNECTION_WAIT_TIME_MILLS)).onTodayIoUsageStatsFetched(any());

@@ -1183,7 +1183,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
                     Slogf.w(TAG, "CarWatchdogService is not available");
                     return;
                 }
-                service.mWatchdogPerfHandler.asyncFetchTodayIoUsageStats();
+                service.mWatchdogPerfHandler.asyncSendTodayIoUsageStatsToDaemon();
             } finally {
                 Trace.endSection();
             }

@@ -1080,7 +1080,7 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
     }
 
     @Test
-    public void testAsyncFetchTodayIoUsageStats() throws Exception {
+    public void testAsyncSendTodayIoUsageStatsToDaemon() throws Exception {
         List<WatchdogStorage.IoUsageStatsEntry> ioUsageStatsEntries = Arrays.asList(
                 WatchdogStorageUnitTest.constructIoUsageStatsEntry(
                         /* userId= */ 100, "system_package", /* startTime */ 0,
@@ -1100,7 +1100,7 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
                         /* totalTimesKilled= */ 10));
         when(mSpiedWatchdogStorage.getTodayIoUsageStats()).thenReturn(ioUsageStatsEntries);
 
-        mWatchdogPerfHandler.asyncFetchTodayIoUsageStats();
+        mWatchdogPerfHandler.asyncSendTodayIoUsageStatsToDaemon();
 
         ArgumentCaptor<List<UserPackageIoUsageStats>> userPackageIoUsageStatsCaptor =
                 ArgumentCaptor.forClass(List.class);
@@ -1126,7 +1126,7 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
     }
 
     @Test
-    public void testAsyncFetchTodayIoUsageStatsWithDaemonRemoteException() throws Exception {
+    public void testAsyncSendTodayIoUsageStatsToDaemonWithDaemonRemoteException() throws Exception {
         List<WatchdogStorage.IoUsageStatsEntry> ioUsageStatsEntries = Arrays.asList(
                 WatchdogStorageUnitTest.constructIoUsageStatsEntry(
                         /* userId= */ 100, "system_package", /* startTime */ 0,
@@ -1148,7 +1148,7 @@ public class WatchdogPerfHandlerUnitTest extends AbstractExtendedMockitoTestCase
         doThrow(RemoteException.class)
                 .when(mMockCarWatchdogDaemonHelper).onTodayIoUsageStatsFetched(any());
 
-        mWatchdogPerfHandler.asyncFetchTodayIoUsageStats();
+        mWatchdogPerfHandler.asyncSendTodayIoUsageStatsToDaemon();
 
         verify(mMockCarWatchdogDaemonHelper,
                 timeout(MAX_DAEMON_CONNECTION_WAIT_TIME_MILLS)).onTodayIoUsageStatsFetched(any());

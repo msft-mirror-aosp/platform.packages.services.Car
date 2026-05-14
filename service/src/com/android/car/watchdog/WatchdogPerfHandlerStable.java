@@ -1082,9 +1082,9 @@ public final class WatchdogPerfHandlerStable implements WatchdogPerfHandlerInter
      * previous boot and sends them to the CarWatchdog daemon.
      */
     @Override
-    public void asyncFetchTodayIoUsageStats() {
+    public void asyncSendTodayIoUsageStatsToDaemon() {
         mServiceHandler.post(() -> {
-            Trace.beginSection("WdPerfHandlerStable.asyncFetchTodayIoUsageStats");
+            Trace.beginSection("WdPerfHandlerStable.asyncSendTodayIoUsageStatsToDaemon");
             List<UserPackageIoUsageStats> todayIoUsageStats = getTodayIoUsageStats();
             try {
                 mCarWatchdogDaemonHelper.onTodayIoUsageStatsFetched(todayIoUsageStats);
