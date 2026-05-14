@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.car.admin;
+package com.android.car.notification;
 
 import android.annotation.NonNull;
 import android.app.ActivityManager;
@@ -160,10 +160,10 @@ public final class NotificationHelper extends NotificationHelperBase {
             UserHandle user) {
         return PendingIntent
                 .getActivityAsUser(context, NEW_USER_DISCLAIMER_NOTIFICATION_ID,
-                new Intent().setComponent(ComponentName.unflattenFromString(
-                        context.getString(R.string.config_newUserDisclaimerActivity)
-                )),
-                PendingIntent.FLAG_IMMUTABLE | extraFlags, null, user);
+                        new Intent().setComponent(ComponentName.unflattenFromString(
+                                context.getString(R.string.config_newUserDisclaimerActivity)
+                        )),
+                        PendingIntent.FLAG_IMMUTABLE | extraFlags, null, user);
     }
 
     @Override

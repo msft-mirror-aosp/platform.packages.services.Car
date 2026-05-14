@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.car.admin;
+package com.android.car.notification;
 
 import static android.app.NotificationManager.IMPORTANCE_DEFAULT;
 import static android.app.NotificationManager.IMPORTANCE_HIGH;
 
-import static com.android.car.admin.NotificationHelper.CHANNEL_ID_DEFAULT;
-import static com.android.car.admin.NotificationHelper.CHANNEL_ID_HIGH;
-import static com.android.car.admin.NotificationHelper.newNotificationBuilder;
+import static com.android.car.notification.NotificationHelper.CHANNEL_ID_DEFAULT;
+import static com.android.car.notification.NotificationHelper.CHANNEL_ID_HIGH;
+import static com.android.car.notification.NotificationHelper.newNotificationBuilder;
 import static com.android.internal.R.string.android_system_label;
 
 import static com.google.common.truth.Truth.assertWithMessage;
