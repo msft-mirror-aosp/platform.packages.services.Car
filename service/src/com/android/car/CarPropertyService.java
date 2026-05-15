@@ -100,6 +100,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * This class implements the binder interface for ICarProperty.aidl to make it easier to create
@@ -199,8 +200,7 @@ public class CarPropertyService extends ICarProperty.Stub
     // Use SparseArray instead of map to save memory.
     @GuardedBy("mLock")
     private SparseArray<CarPropertyConfig<?>> mPropertyIdToCarPropertyConfig = new SparseArray<>();
-    @GuardedBy("mLock")
-    private int mSyncGetSetPropertyOpCount;
+    private final AtomicInteger mSyncGetSetPropertyOpCount = new AtomicInteger(0);
 
     /**
      * An interface to get RawPropertyValue min/max value from MinMaxSupportedPropertyValue.
@@ -900,31 +900,26 @@ public class CarPropertyService extends ICarProperty.Stub
     }
 
     private void tryIncrementSyncOpCount() throws ServiceSpecificException {
-        synchronized (mLock) {
-            if (mSyncGetSetPropertyOpCount >= SYNC_GET_SET_PROPERTY_OP_LIMIT) {
-                mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
+        int currentCount;
+        do {
+            currentCount = mSyncGetSetPropertyOpCount.get();
+            if (currentCount >= SYNC_GET_SET_PROPERTY_OP_LIMIT) {
+                mConcurrentSyncOperationHistogram.logSample(currentCount);
                 throw new ServiceSpecificException(SYNC_OP_LIMIT_TRY_AGAIN);
             }
-            mSyncGetSetPropertyOpCount += 1;
-            mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
-            if (DBG) {
-                Slogf.d(
-                        TAG,
-                        "Increment mSyncGetSetPropertyOpCount: %d",
-                        mSyncGetSetPropertyOpCount);
-            }
+        } while (!mSyncGetSetPropertyOpCount.compareAndSet(currentCount, currentCount + 1));
+
+        int newCount = currentCount + 1;
+        mConcurrentSyncOperationHistogram.logSample(newCount);
+        if (DBG) {
+            Slogf.d(TAG, "Increment mSyncGetSetPropertyOpCount: %d", newCount);
         }
     }
 
     private void decrementSyncOpCount() {
-        synchronized (mLock) {
-            mSyncGetSetPropertyOpCount -= 1;
-            if (DBG) {
-                Slogf.d(
-                        TAG,
-                        "Decrement mSyncGetSetPropertyOpCount: %d",
-                        mSyncGetSetPropertyOpCount);
-            }
+        int newCount = mSyncGetSetPropertyOpCount.decrementAndGet();
+        if (DBG) {
+            Slogf.d(TAG, "Decrement mSyncGetSetPropertyOpCount: %d", newCount);
         }
     }
 
