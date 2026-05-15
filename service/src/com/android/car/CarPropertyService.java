@@ -79,6 +79,7 @@ import com.android.car.internal.property.PropertyStatusUtils;
 import com.android.car.internal.property.RawPropertyValue;
 import com.android.car.internal.property.SubscriptionManager;
 import com.android.car.internal.util.ArrayUtils;
+import com.android.car.internal.util.ImmutableSparseArray;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.car.internal.util.IntArray;
 import com.android.car.internal.util.Lists;
@@ -101,6 +102,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * This class implements the binder interface for ICarProperty.aidl to make it easier to create
@@ -198,8 +200,10 @@ public class CarPropertyService extends ICarProperty.Stub
     private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(mClassName);
     private final Handler mHandler = new Handler(mHandlerThread.getLooper());
     // Use SparseArray instead of map to save memory.
-    @GuardedBy("mLock")
-    private SparseArray<CarPropertyConfig<?>> mPropertyIdToCarPropertyConfig = new SparseArray<>();
+    // Use AtomicReference instead of lock since this is set once in `init()`.
+    private final AtomicReference<ImmutableSparseArray<CarPropertyConfig<?>>>
+            mPropertyIdToCarPropertyConfig =
+                    new AtomicReference<>(new ImmutableSparseArray<>(new SparseArray<>()));
     private final AtomicInteger mSyncGetSetPropertyOpCount = new AtomicInteger(0);
 
     /**
@@ -327,12 +331,11 @@ public class CarPropertyService extends ICarProperty.Stub
 
     @Override
     public void init() {
-        synchronized (mLock) {
-            // Cache the configs list to avoid subsequent binder calls
-            mPropertyIdToCarPropertyConfig = mPropertyHalService.getPropertyList();
-            if (DBG) {
-                Slogf.d(TAG, "cache CarPropertyConfigs " + mPropertyIdToCarPropertyConfig.size());
-            }
+        // Cache the configs list to avoid subsequent binder calls
+        mPropertyIdToCarPropertyConfig.set(
+                new ImmutableSparseArray<>(mPropertyHalService.getPropertyList()));
+        if (DBG) {
+            Slogf.d(TAG, "cache CarPropertyConfigs " + mPropertyIdToCarPropertyConfig.get().size());
         }
         mPropertyHalService.setPropertyHalListener(this);
     }
@@ -786,10 +789,12 @@ public class CarPropertyService extends ICarProperty.Stub
                 return;
             }
 
+            ImmutableSparseArray<CarPropertyConfig<?>> configs =
+                    mPropertyIdToCarPropertyConfig.get();
             ArraySet<Integer> validPropertyIds = new ArraySet<>();
             for (int i = 0; i < propertyIds.size(); i++) {
                 int propertyId = propertyIds.get(i);
-                if (mPropertyIdToCarPropertyConfig.get(propertyId) == null) {
+                if (configs.get(propertyId) == null) {
                     // Do not attempt to unregister an invalid propertyId
                     Slogf.e(TAG, "unregisterListener: propertyId is not in config list: %s",
                             VehiclePropertyIds.toString(propertyId));
@@ -829,13 +834,10 @@ public class CarPropertyService extends ICarProperty.Stub
     @NonNull
     @Override
     public CarPropertyConfigList getPropertyList() {
-        int[] allPropIds;
-        // Avoid permission checking under lock.
-        synchronized (mLock) {
-            allPropIds = new int[mPropertyIdToCarPropertyConfig.size()];
-            for (int i = 0; i < mPropertyIdToCarPropertyConfig.size(); i++) {
-                allPropIds[i] = mPropertyIdToCarPropertyConfig.keyAt(i);
-            }
+        ImmutableSparseArray<CarPropertyConfig<?>> configs = mPropertyIdToCarPropertyConfig.get();
+        int[] allPropIds = new int[configs.size()];
+        for (int i = 0; i < configs.size(); i++) {
+            allPropIds[i] = configs.keyAt(i);
         }
         return getPropertyConfigList(allPropIds).carPropertyConfigList;
     }
@@ -851,22 +853,21 @@ public class CarPropertyService extends ICarProperty.Stub
         List<CarPropertyConfig> availableProp = new ArrayList<>();
         IntArray missingPermissionPropIds = new IntArray(availableProp.size());
         IntArray unsupportedPropIds = new IntArray(availableProp.size());
+        ImmutableSparseArray<CarPropertyConfig<?>> configs = mPropertyIdToCarPropertyConfig.get();
 
-        synchronized (mLock) {
-            for (int propId : propIds) {
-                if (!mPropertyIdToCarPropertyConfig.contains(propId)) {
-                    unsupportedPropIds.add(propId);
-                    continue;
-                }
-
-                if (!mPropertyHalService.isReadable(mContext, propId)
-                        && !mPropertyHalService.isWritable(mContext, propId)) {
-                    missingPermissionPropIds.add(propId);
-                    continue;
-                }
-
-                availableProp.add(mPropertyIdToCarPropertyConfig.get(propId));
+        for (int propId : propIds) {
+            if (!configs.contains(propId)) {
+                unsupportedPropIds.add(propId);
+                continue;
             }
+
+            if (!mPropertyHalService.isReadable(mContext, propId)
+                    && !mPropertyHalService.isWritable(mContext, propId)) {
+                missingPermissionPropIds.add(propId);
+                continue;
+            }
+
+            availableProp.add(configs.get(propId));
         }
         if (DBG) {
             Slogf.d(TAG, "getPropertyList returns " + availableProp.size() + " configs");
@@ -1485,11 +1486,7 @@ public class CarPropertyService extends ICarProperty.Stub
 
     @Nullable
     private CarPropertyConfig<?> getCarPropertyConfig(int propertyId) {
-        CarPropertyConfig<?> carPropertyConfig;
-        synchronized (mLock) {
-            carPropertyConfig = mPropertyIdToCarPropertyConfig.get(propertyId);
-        }
-        return carPropertyConfig;
+        return mPropertyIdToCarPropertyConfig.get().get(propertyId);
     }
 
     private void assertReadPermissionGranted(int propertyId) {
