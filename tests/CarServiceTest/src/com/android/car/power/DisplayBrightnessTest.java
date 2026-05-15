@@ -21,8 +21,6 @@ import static android.hardware.automotive.vehicle.VehicleProperty.PER_DISPLAY_MA
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.common.truth.Truth.assertWithMessage;
 
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.anyFloat;
 import static org.mockito.Mockito.anyLong;
 import static org.mockito.Mockito.clearInvocations;
@@ -222,8 +220,6 @@ public class DisplayBrightnessTest extends MockedCarTestBase {
                 POWER_MGR_MAX_SCREEN_BRIGHTNESS);
         when(mPowerManager.getMinimumScreenBrightnessSetting()).thenReturn(
                 POWER_MGR_MIN_SCREEN_BRIGHTNESS);
-        PowerManager.SleepLock powerManagerSleepLock = mock(PowerManager.SleepLock.class);
-        when(mPowerManager.newSleepLock(anyInt(), anyString())).thenReturn(powerManagerSleepLock);
     }
 
     @Test
@@ -258,10 +254,6 @@ public class DisplayBrightnessTest extends MockedCarTestBase {
 
         verify(mDisplayManager, timeout(DEFAULT_TIMEOUT_MS)).setBrightness(
                 eq(DISPLAY_ID_2), anyFloat());
-
-        // Wait for the main thread to process all pending messages to avoid flakiness.
-        com.android.car.CarServiceUtils.runOnLooperSync(
-                android.os.Looper.getMainLooper(), () -> {});
     }
 
     @Test
