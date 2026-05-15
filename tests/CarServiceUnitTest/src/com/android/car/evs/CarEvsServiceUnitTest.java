@@ -164,7 +164,6 @@ public final class CarEvsServiceUnitTest extends AbstractExtendedMockitoTestCase
     private static final int EVENT_TYPE_ANY = Integer.MAX_VALUE;
 
     private static final int SERVICE_TYPES[] = {
-        // TODO(b/321904058): Add more types.
         SERVICE_TYPE_REARVIEW,
     };
 
