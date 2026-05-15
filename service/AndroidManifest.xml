@@ -21,8 +21,6 @@
 
     <uses-sdk android:minSdkVersion="33"/>
 
-    <uses-permission android:name="android.permission.ACQUIRE_SLEEP_LOCK" />
-
     <!-- NOTE: when you're adding a new permission, you should edit
      cts/tests/tests/permission2/res/raw/automotive_android_manifest.xml accordingly and run
      the test with 'atest android.permissionpolicy.cts.PermissionPolicyTest' to verify it.

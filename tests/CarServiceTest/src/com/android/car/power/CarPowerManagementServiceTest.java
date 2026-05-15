@@ -17,14 +17,10 @@ package com.android.car.power;
 
 import static com.google.common.truth.Truth.assertThat;
 
-import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
-
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 import android.car.Car;
-import android.car.builtin.power.PowerManagerHelper;
-import android.content.Context;
 import android.car.feature.Flags;
 import android.car.hardware.power.CarPowerManager;
 import android.car.hardware.power.CarPowerPolicy;
@@ -37,7 +33,6 @@ import android.car.test.mocks.JavaMockitoHelper;
 import android.frameworks.automotive.powerpolicy.internal.ICarPowerPolicySystemNotification;
 import android.hardware.automotive.vehicle.VehicleApPowerStateConfigFlag;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReport;
-import android.hardware.display.DisplayManager;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReq;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReqIndex;
 import android.hardware.automotive.vehicle.VehicleApPowerStateShutdownParam;
@@ -55,8 +50,6 @@ import android.view.Display;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.MediumTest;
 
-import com.android.car.CarServiceUtils;
-import com.android.car.ICarImpl;
 import com.android.car.MockedCarTestBase;
 import com.android.car.hal.test.AidlMockedVehicleHal.VehicleHalPropertyHandler;
 import com.android.car.hal.test.AidlVehiclePropValueBuilder;
@@ -68,32 +61,22 @@ import com.android.internal.annotations.GuardedBy;
 
 import com.google.android.collect.Lists;
 
-import org.junit.Before;
-import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import android.platform.test.annotations.DisableFlags;
-import android.platform.test.flag.junit.SetFlagsRule;
 
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @RunWith(AndroidJUnit4.class)
 @MediumTest
 public class CarPowerManagementServiceTest extends MockedCarTestBase {
-
-    @Rule
-    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
     private static final int STATE_POLLING_INTERVAL_MS = 1; // Milliseconds
     private static final int STATE_TRANSITION_MAX_WAIT_MS = 5 * STATE_POLLING_INTERVAL_MS;
@@ -105,47 +88,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
     private final MockDisplayInterface mMockDisplayInterface = new MockDisplayInterface();
     private final SystemStateInterfaceForSuspend mMockSystemStateInterface =
             new SystemStateInterfaceForSuspend();
-
-    @org.mockito.Mock
-    private PowerManagerHelper.CarSleepLock mCarSleepLock;
-
-    @Override
-    protected org.mockito.MockitoSession createMockingSession() {
-        return mockitoSession()
-                .initMocks(this)
-                .mockStatic(PowerManagerHelper.class)
-                .strictness(org.mockito.quality.Strictness.LENIENT)
-                .startMocking();
-    }
-
-    private static final class MockedContext extends MockedCarTestContext {
-        MockedContext(android.content.Context base) {
-            super(base);
-        }
-    }
-
-    @Override
-    protected MockedCarTestContext createMockedCarTestContext(android.content.Context context) {
-        return new MockedContext(context);
-    }
-
-    @Override
-    protected void spyOnBeforeCarImplInit(ICarImpl carImpl) {
-        AtomicInteger lockCount = new AtomicInteger(0);
-        Mockito.when(mCarSleepLock.isHeld()).thenAnswer(invocation -> lockCount.get() > 0);
-        Mockito.doAnswer(invocation -> {
-            lockCount.incrementAndGet();
-            return null;
-        }).when(mCarSleepLock).acquire(Mockito.anyLong());
-        Mockito.doAnswer(invocation -> {
-            lockCount.set(0);
-            return null;
-        }).when(mCarSleepLock).release();
-
-        Mockito.when(PowerManagerHelper.newSleepLock(
-                Mockito.any(), Mockito.anyInt(), Mockito.anyString()))
-                .thenReturn(mCarSleepLock);
-    }
 
     @Override
     protected SystemInterface.Builder getSystemInterfaceBuilder() {
@@ -266,205 +208,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
                 VehicleApPowerStateReport.DEEP_SLEEP_ENTRY);
     }
 
-    @Test
-    public void testShutdownPrepare_acquiresSleepLock() throws Exception {
-        assertWaitForVhal();
-        registerListenerToFakeGarageMode();
-
-        // 1. Transition to ON state
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.ON,
-                0,
-                VehicleApPowerStateReport.ON);
-
-        // 2. Send SHUTDOWN_PREPARE (Garage Mode)
-        // This triggers doShutdownPrepare() which should acquire the lock
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                VehicleApPowerStateShutdownParam.CAN_SLEEP,
-                VehicleApPowerStateReport.SHUTDOWN_PREPARE);
-
-        // 3. Verify SleepLock was acquired
-        Mockito.verify(mCarSleepLock, Mockito.times(1))
-                .acquire(Mockito.anyLong());
-    }
-
-    @Test
-    public void testShutdownPrepare_withFlagDisabled_doesNotAcquireSleepLock() throws Exception {
-        // 1. Explicitly disable the feature flag
-        mSetFlagsRule.disableFlags(
-                com.android.server.power.feature.flags.Flags.FLAG_PARTIAL_SLEEP_WAKELOCKS);
-
-        assertWaitForVhal();
-        registerListenerToFakeGarageMode();
-
-        // 2. Transition to ON state
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.ON,
-                0,
-                VehicleApPowerStateReport.ON);
-
-        // 3. Send SHUTDOWN_PREPARE
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                VehicleApPowerStateShutdownParam.CAN_SLEEP,
-                VehicleApPowerStateReport.SHUTDOWN_PREPARE);
-
-        // 4. Verify SleepLock was NEVER acquired because the flag is disabled
-        Mockito.verify(mCarSleepLock, Mockito.never()).acquire(Mockito.anyLong());
-    }
-
-    @Test
-    public void testReleaseSleepLockLocked_whenEmpty_doesNothing() throws Exception {
-        assertWaitForVhal();
-        mPowerStateHandler.sendStateAndExpectNoResponse(
-                VehicleApPowerStateReq.CANCEL_SHUTDOWN, 0);
-    }
-
-    @Test
-    public void testPreShutdownPrepare_doesNotAcquireSleepLock() throws Exception {
-        assertWaitForVhal();
-
-        // 1. Transition to ON state
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.ON,
-                0,
-                VehicleApPowerStateReport.ON);
-
-        // 2. Send SHUTDOWN_PREPARE (Garage Mode)
-        // This triggers handlePreShutdownPrepare first.
-        // We use a semaphore to pause the test during PRE_SHUTDOWN_PREPARE
-        Semaphore preShutdownSem = new Semaphore(0);
-        CarPowerManagementService cpms = getCarPowerManagementService();
-        ICarPowerStateListener listener = new ICarPowerStateListener.Stub() {
-            @Override
-            public void onStateChanged(int state, long expirationTimeMs) {
-                if (state == CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE) {
-                    preShutdownSem.release();
-                }
-            }
-        };
-        // We don't register the FakeGarageMode listener here, so that the state machine
-        // halts at PRE_SHUTDOWN_PREPARE (waiting for listeners), allowing us to strictly
-        // verify the lock behavior at this specific state.
-        cpms.registerInternalListener(listener);
-
-        try {
-            mPowerStateHandler.sendPowerState(
-                    VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                    VehicleApPowerStateShutdownParam.CAN_SLEEP);
-
-            // 3. Wait for PRE_SHUTDOWN_PREPARE
-            assertThat(preShutdownSem.tryAcquire(DEFAULT_WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS))
-                    .isTrue();
-
-            // 4. Verify SleepLock was NOT acquired
-            Mockito.verify(mCarSleepLock, Mockito.never()).acquire(Mockito.anyLong());
-        } finally {
-            // Cleanup
-            cpms.unregisterInternalListener(listener);
-        }
-    }
-
-    @Test
-    public void testShutdownCancel_releasesSleepLock() throws Exception {
-        assertWaitForVhal();
-        registerListenerToFakeGarageMode();
-
-        // 1. Transition to ON state
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.ON,
-                0,
-                VehicleApPowerStateReport.ON);
-
-        // 2. Send SHUTDOWN_PREPARE (Garage Mode)
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                VehicleApPowerStateShutdownParam.CAN_SLEEP,
-                VehicleApPowerStateReport.SHUTDOWN_PREPARE);
-        // It is acquired once in SHUTDOWN_PREPARE
-        Mockito.verify(mCarSleepLock, Mockito.atLeastOnce()).acquire(Mockito.anyLong());
-
-        // 3. Cancel Shutdown
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.CANCEL_SHUTDOWN,
-                0,
-                VehicleApPowerStateReport.SHUTDOWN_CANCELLED);
-
-        // 4. Verify release
-        Mockito.verify(mCarSleepLock, Mockito.atLeastOnce()).release();
-    }
-
-    @Test
-    public void testFinished_releasesSleepLock() throws Exception {
-        assertWaitForVhal();
-        registerListenerToFakeGarageMode();
-
-        // 1. Transition to ON state
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.ON,
-                0,
-                VehicleApPowerStateReport.ON);
-
-        // 2. Send SHUTDOWN_PREPARE (Garage Mode)
-        // Use SLEEP_IMMEDIATELY to skip the garage mode wait time, allowing faster test execution.
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                VehicleApPowerStateShutdownParam.SLEEP_IMMEDIATELY,
-                VehicleApPowerStateReport.SHUTDOWN_PREPARE);
-
-        // SleepLock acquired in SHUTDOWN_PREPARE
-        Mockito.verify(mCarSleepLock, Mockito.times(1))
-                .acquire(Mockito.anyLong());
-
-        // 3. Wait for DEEP_SLEEP_ENTRY. This signals that CPMS is ready to enter sleep.
-        mPowerStateHandler.waitForStateSetAndGetAll(DEFAULT_WAIT_TIMEOUT_MS,
-                VehicleApPowerStateReport.DEEP_SLEEP_ENTRY);
-
-        // 4. Send FINISHED to signal that VHAL is ready for the transition.
-        // This triggers the actual suspend (enterDeepSleep) in CPMS.
-        mPowerStateHandler.sendPowerState(VehicleApPowerStateReq.FINISHED, 0);
-
-        // 5. Wait for DEEP_SLEEP_EXIT (implies we went through suspend and woke up)
-        mPowerStateHandler.waitForStateSetAndGetAll(DEFAULT_WAIT_TIMEOUT_MS,
-                VehicleApPowerStateReport.DEEP_SLEEP_EXIT);
-
-        // 6. Verify release
-        Mockito.verify(mCarSleepLock, Mockito.timeout(DEFAULT_WAIT_TIMEOUT_MS)
-                .times(1)).release();
-    }
-
-    @Test
-    public void testShutdownImmediately_retainsSleepLock() throws Exception {
-        assertWaitForVhal();
-        registerListenerToFakeGarageMode();
-
-        // 1. Transition to ON state
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.ON,
-                0,
-                VehicleApPowerStateReport.ON);
-
-        // 2. Send SHUTDOWN_IMMEDIATELY
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                VehicleApPowerStateShutdownParam.SHUTDOWN_IMMEDIATELY,
-                VehicleApPowerStateReport.SHUTDOWN_START);
-
-        // SleepLock acquired in SHUTDOWN_PREPARE
-        Mockito.verify(mCarSleepLock, Mockito.times(1))
-                .acquire(Mockito.anyLong());
-
-        // 3. Send FINISHED to signal that VHAL is ready to shutdown
-        mPowerStateHandler.sendPowerState(VehicleApPowerStateReq.FINISHED, 0);
-
-        // 4. Wait for shutdown to be called
-        assertThat(mMockSystemStateInterface.waitForShutdown(DEFAULT_WAIT_TIMEOUT_MS)).isTrue();
-
-        // 5. Verify SleepLock is NEVER released during a true shutdown sequence.
-        Mockito.verify(mCarSleepLock, Mockito.never()).release();
-    }
-
     /**********************************************************************************************
      * Test cancelling of shutdown.
      **********************************************************************************************/
@@ -516,8 +259,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
                 VehicleApPowerStateReport.ON);
         mPowerStateHandler.sendStateAndExpectNoResponse(VehicleApPowerStateReq.CANCEL_SHUTDOWN, 0);
         mPowerStateHandler.sendStateAndExpectNoResponse(VehicleApPowerStateReq.FINISHED, 0);
-
-        CarServiceUtils.runOnMainSync(() -> {});
     }
 
     @Test
@@ -854,43 +595,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
         mPowerStateHandler.waitForStateSetAndGetAll(DEFAULT_WAIT_TIMEOUT_MS,
                 VehicleApPowerStateReport.SHUTDOWN_START);
         assertThat(errorOccurred.get()).isFalse();
-    }
-
-    @Test
-    public void testRequestShutdownOnNextSuspend() throws Exception {
-        assertWaitForVhal();
-
-        // 1. Enable 'shutdown on next suspend'
-        CarPowerManagementService cpms = getCarPowerManagementService();
-        cpms.requestShutdownOnNextSuspend();
-
-        // 2. Transition to SHUTDOWN_PREPARE (Garage Mode) allowing sleep
-        // We use CAN_SLEEP, which normally leads to DEEP_SLEEP.
-        // But with requestShutdownOnNextSuspend, it should lead to SHUTDOWN.
-        registerListenerToFakeGarageMode();
-
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                VehicleApPowerStateShutdownParam.CAN_SLEEP,
-                VehicleApPowerStateReport.SHUTDOWN_PREPARE);
-
-        // Verify SleepLock was acquired
-        Mockito.verify(mCarSleepLock, Mockito.times(1))
-                .acquire(Mockito.anyLong());
-
-        // 3. Wait for SHUTDOWN_START (instead of DEEP_SLEEP_ENTRY)
-        // SHUTDOWN_START corresponds to STATE_SHUTDOWN_ENTER
-        mPowerStateHandler.waitForStateSetAndGetAll(DEFAULT_WAIT_TIMEOUT_MS,
-                VehicleApPowerStateReport.SHUTDOWN_START);
-
-        // 4. Send FINISHED to signal that VHAL is ready to shutdown
-        mPowerStateHandler.sendPowerState(VehicleApPowerStateReq.FINISHED, 0);
-
-        // 5. Verify system shutdown is requested
-        assertThat(mMockSystemStateInterface.waitForShutdown(DEFAULT_WAIT_TIMEOUT_MS)).isTrue();
-
-        // 6. Verify SleepLock is NEVER released during a true shutdown sequence.
-        Mockito.verify(mCarSleepLock, Mockito.never()).release();
     }
 
     @Test
@@ -1288,19 +992,12 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
     private static final class SystemStateInterfaceForSuspend implements SystemStateInterface {
 
         private final Object mLock = new Object();
-        private final CountDownLatch mShutdownLatch = new CountDownLatch(1);
 
         @GuardedBy("mLock")
         private int mExpectedSuspendStatus = SUSPEND_RESULT_SUCCESS;
 
         @Override
-        public void shutdown() {
-            mShutdownLatch.countDown();
-        }
-
-        boolean waitForShutdown(long timeoutMs) throws InterruptedException {
-            return mShutdownLatch.await(timeoutMs, TimeUnit.MILLISECONDS);
-        }
+        public void shutdown() {}
 
         @Override
         public int enterDeepSleep() {

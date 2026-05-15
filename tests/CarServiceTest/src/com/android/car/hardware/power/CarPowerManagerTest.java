@@ -39,15 +39,11 @@ import static com.google.common.truth.Truth.assertThat;
 import static com.google.common.truth.Truth.assertWithMessage;
 
 import static org.junit.Assert.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import android.annotation.NonNull;
 import android.car.Car;
-import android.car.builtin.power.PowerManagerHelper;
 import android.car.feature.Flags;
 import android.car.hardware.power.CarPowerManager;
 import android.car.hardware.power.CarPowerPolicy;
@@ -55,7 +51,6 @@ import android.car.hardware.power.CarPowerPolicyFilter;
 import android.car.hardware.power.PowerComponent;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
 import android.car.test.mocks.AbstractExtendedMockitoTestCase;
-import android.car.test.mocks.AbstractExtendedMockitoTestCase.CustomMockitoSessionBuilder;
 import android.car.test.mocks.JavaMockitoHelper;
 import android.car.testapi.FakeRefactoredCarPowerManagementDaemon;
 import android.content.Context;
@@ -85,7 +80,6 @@ import com.android.car.systeminterface.test.DisplayInterfaceEmptyImpl;
 import com.android.car.test.hal.MockedPowerHalService;
 import com.android.car.user.CarUserService;
 import com.android.compatibility.common.util.PollingCheck;
-import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import com.android.internal.annotations.GuardedBy;
 
 import org.junit.After;
@@ -150,34 +144,13 @@ public final class CarPowerManagerTest extends AbstractExtendedMockitoTestCase {
     //TODO(286303350): replace this with refactored power policy daemon once refactor is complete
     @Mock
     private ICarPowerPolicySystemNotification mPowerPolicyDaemon;
-    @Mock
-    private PowerManagerHelper.CarSleepLock mMockSleepLock;
 
     public CarPowerManagerTest() throws Exception {
         super(CarPowerManager.TAG);
     }
 
-    @Override
-    protected void onSessionBuilder(CustomMockitoSessionBuilder session) {
-        super.onSessionBuilder(session);
-        session.spyStatic(PowerManagerHelper.class);
-    }
-
     @Before
     public void setUp() throws Exception {
-        boolean[] isSleepLockHeld = new boolean[1];
-        when(mMockSleepLock.isHeld()).thenAnswer(invocation -> isSleepLockHeld[0]);
-        ExtendedMockito.doAnswer(invocation -> {
-            isSleepLockHeld[0] = true;
-            return null;
-        }).when(mMockSleepLock).acquire(org.mockito.ArgumentMatchers.anyLong());
-        ExtendedMockito.doAnswer(invocation -> {
-            isSleepLockHeld[0] = false;
-            return null;
-        }).when(mMockSleepLock).release();
-
-        ExtendedMockito.doReturn(mMockSleepLock).when(
-                () -> PowerManagerHelper.newSleepLock(any(), anyInt(), anyString()));
         mRefactoredCarPowerManagementDaemon = new FakeRefactoredCarPowerManagementDaemon(
                 /* fileKernelSilentMode= */ new File("KERNEL_SILENT_FILE"),
                 /* customComponents= */ null);
