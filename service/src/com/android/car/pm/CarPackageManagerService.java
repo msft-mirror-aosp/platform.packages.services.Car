@@ -233,6 +233,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     private final ComponentName mActivityBlockingActivity;
     // Memorize the target of ABA to defend bypassing it with launching two Activities continuously.
+    // TODO (b/474657949): Make parts of CPMS like mBlockingActivityTargets root task aware.
     private final SparseArray<TaskInfo> mBlockingActivityTargets = new SparseArray<>();
     private final SparseLongArray mBlockingActivityLaunchTimes = new SparseLongArray();
     private final boolean mPreventTemplatedAppsFromShowingDialog;
@@ -1653,7 +1654,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
      * @return {@code true} if the {@code topTask} was blocked, {@code false} otherwise.
      */
     private boolean doBlockTopActivityIfNotAllowed(int displayId, TaskInfo topTask) {
-        if (isBlockingUiTask(topTask)) {
+        if (isBlockingUiByBaseIntent(topTask)) {
             // If topTask is already ActivityBlockingActivity, treat it as already blocked.
             return true;
         }
@@ -2250,7 +2251,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 lastKnownDisplayId, taskInfo)) {
             finishBlockingUi(taskInfo);
             cleanUpBlockingUiInformation(lastKnownDisplayId);
-        } else if (isBlockingUiTask(taskInfo)) {
+        } else if (isBlockingUiByBaseIntent(taskInfo)) {
             cleanUpBlockingUiInformation(lastKnownDisplayId);
         }
     }
@@ -2266,12 +2267,13 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             TaskInfo oldTaskInfo = mTasks.remove(taskInfo.taskId);
             mTasks.put(taskInfo.taskId, taskInfo);
 
-            // Decision logic: Trigger blocking check if task just became visible, or its top
-            // activity changed while visible.
             if (TaskInfoHelper.isVisible(taskInfo)) {
                 if (oldTaskInfo == null || !TaskInfoHelper.isVisible(oldTaskInfo)
                         || !Objects.equals(oldTaskInfo.topActivity, taskInfo.topActivity)) {
                     isActivityCameOnTop = true;
+                } else if (oldTaskInfo != null && TaskInfoHelper.isVisible(oldTaskInfo)
+                        && !TaskInfoHelper.isVisible(taskInfo)) {
+                    handleActivityStopped(taskInfo);
                 }
             }
         }
@@ -2279,6 +2281,56 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         if (isActivityCameOnTop) {
             handleActivityCameOnTop(taskInfo);
         }
+    }
+
+    /**
+     * Clear the blocking ui launch timer when the activity is stopped since onDestroy could take
+     * some time blocking subsequent launches.
+     */
+    private void handleActivityStopped(TaskInfo stoppedTask) {
+        if (stoppedTask == null) {
+            return;
+        }
+        int displayId = TaskInfoHelper.getDisplayId(stoppedTask);
+        if (isBlockingUiByBaseIntent(stoppedTask)) {
+            cleanUpBlockingUiInformation(displayId);
+        }
+        if (isBlockedActivityTarget(displayId, stoppedTask)) {
+            if (DBG) {
+                Slogf.d(TAG,
+                        "Reset BlockingActivityLaunchTimes for stopped blocked activity"
+                                + " task %s on display id %d.", stoppedTask.taskId, displayId);
+            }
+            mBlockingActivityLaunchTimes.put(displayId, 0);
+        }
+    }
+
+    /**
+     * Checks if the {@link TaskInfo} is the blocking UI by examining its baseIntent.
+     * When an Activity is stopped, the topActivity field in TaskInfo may be null,
+     * so the baseIntent is more reliable.
+     *
+     * @return {@code true} if the task's baseIntent matches the blocking activity,
+     *         {@code false} otherwise.
+     */
+    private boolean isBlockingUiByBaseIntent(TaskInfo taskInfo) {
+        Intent baseIntent = taskInfo.baseIntent;
+        if (baseIntent == null) {
+            return false;
+        }
+        ComponentName cn = baseIntent.getComponent();
+        if (cn == null) {
+            return false;
+        }
+        String packageName = cn.getPackageName();
+        String className = cn.getClassName();
+        if (packageName == null || className == null || mActivityBlockingActivity == null) {
+            return false;
+        }
+
+        return packageName.equals(
+                mActivityBlockingActivity.getPackageName()) && className.equals(
+                mActivityBlockingActivity.getClassName());
     }
 
     /**
@@ -2295,16 +2347,6 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         synchronized (mLock) {
             mBlockingUiTaskInfoPerDisplay.delete(lastKnownDisplayId);
         }
-    }
-
-    /**
-     * Checks if the {@link TaskInfo} is the blocking ui.
-     *
-     * @return {@code true} if blocking ui is the {@link TaskInfo}, {@code false} otherwise.
-     */
-    private boolean isBlockingUiTask(TaskInfo taskInfo) {
-        return taskInfo.topActivity != null && taskInfo.topActivity.equals(
-                mActivityBlockingActivity);
     }
 
     /**
