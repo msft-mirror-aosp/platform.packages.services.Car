@@ -33,6 +33,8 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.atLeastOnce;
@@ -53,6 +55,7 @@ import android.car.builtin.app.ActivityManagerHelper;
 import android.car.builtin.app.AppOpsManagerHelper;
 import android.car.builtin.app.VoiceInteractionHelper;
 import android.car.builtin.os.UserManagerHelper;
+import android.car.builtin.power.PowerManagerHelper;
 import android.car.feature.FakeFeatureFlagsImpl;
 import android.car.feature.Flags;
 import android.car.hardware.power.CarPowerManager;
@@ -270,6 +273,9 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     @Mock
     private DisplayHelperInterface mDisplayHelper;
 
+    @Mock
+    private PowerManagerHelper.CarSleepLock mCarSleepLock;
+
     public CarPowerManagementServiceUnitTest() throws Exception {
         super(NO_LOG_TAGS);
     }
@@ -280,11 +286,26 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
             .spyStatic(ActivityManager.class)
             .spyStatic(ActivityManagerHelper.class)
             .spyStatic(VoiceInteractionHelper.class)
-            .spyStatic(AppOpsManagerHelper.class);
+            .spyStatic(AppOpsManagerHelper.class)
+            .spyStatic(PowerManagerHelper.class);
     }
 
     @Before
     public void setUp() throws Exception {
+        AtomicInteger lockCount = new AtomicInteger(0);
+        when(mCarSleepLock.isHeld()).thenAnswer(invocation -> lockCount.get() > 0);
+        doAnswer(invocation -> {
+            lockCount.incrementAndGet();
+            return null;
+        }).when(mCarSleepLock).acquire(anyLong());
+        doAnswer(invocation -> {
+            lockCount.set(0);
+            return null;
+        }).when(mCarSleepLock).release();
+
+        doReturn(mCarSleepLock).when(
+                () -> PowerManagerHelper.newSleepLock(any(), anyInt(), anyString()));
+
         mComponentStateFile = temporaryFolder.newFile("COMPONENT_STATE_FILE");
         mPowerHal = new MockedPowerHalService(/*isPowerStateSupported=*/true,
                 /*isDeepSleepAllowed=*/true,

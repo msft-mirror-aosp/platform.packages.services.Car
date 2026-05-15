@@ -231,6 +231,7 @@ java_defaults {
         "android.media.audiopolicy-aconfig-java",
         "libprotobuf-java-lite",
         "modules-utils-expresslog",
+        "server_power_feature_flags_java_lib",
     ] + select(release_flag("RELEASE_FRAMEWORK_NATIVE_POWER_NOTIFICATIONS"), {
         true: ["native_power_notifications_enabled"],
         default: ["native_power_notifications_disabled"],
