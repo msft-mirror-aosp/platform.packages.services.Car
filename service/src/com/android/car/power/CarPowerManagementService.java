@@ -42,6 +42,7 @@ import android.car.builtin.app.ActivityManagerHelper;
 import android.car.builtin.content.pm.PackageManagerHelper;
 import android.car.builtin.os.BuildHelper;
 import android.car.builtin.os.HandlerHelper;
+import android.car.builtin.power.PowerManagerHelper;
 import android.car.builtin.os.ServiceManagerHelper;
 import android.car.builtin.os.SystemPropertiesHelper;
 import android.car.builtin.os.TraceHelper;
@@ -50,6 +51,7 @@ import android.car.builtin.util.EventLogHelper;
 import android.car.builtin.util.Slogf;
 import android.car.feature.FeatureFlags;
 import android.car.feature.FeatureFlagsImpl;
+import com.android.server.power.feature.flags.Flags;
 import android.car.hardware.power.CarPowerManager;
 import android.car.hardware.power.CarPowerPolicy;
 import android.car.hardware.power.CarPowerPolicyFilter;
@@ -365,6 +367,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private ICarResultReceiver mFactoryResetCallback;
     @GuardedBy("mLock")
     private boolean mIsEmergencyShutdown;
+    @GuardedBy("mLock")
+    @Nullable
+    private PowerManagerHelper.CarSleepLock mGlobalSleepLock;
 
     private final PowerManagerCallbackList<ICarPowerPolicyListener> mPowerPolicyListeners =
             new PowerManagerCallbackList<>(
@@ -752,6 +757,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             writer.printf("mLastShutdownState: %d\n", mLastShutdownState);
             writer.printf("Daemon ready for callback: %b\n",
                     mPolicyCallbackHelper.isPolicyCallbackReady());
+            writer.printf("mGlobalSleepLock is held: %b\n",
+                    (mGlobalSleepLock != null && mGlobalSleepLock.isHeld()));
             if (mFeatureFlags.stopProcessBeforeSuspendToDisk()) {
                 writer.printf("Suspend to disk importance level: %d\n", getS2dImportanceLevel());
             }
@@ -1044,6 +1051,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 synchronized (mLock) {
                     mShutdownOnNextSuspend = false; // This cancels the "NextSuspend"
                     mIsEmergencyShutdown = false; // TODO add cancel test
+                    releaseSleepLockLocked();
                 }
                 mHal.sendShutdownCancel();
                 Slogf.d(TAG, "reset mIsEmergencyShutdown");
@@ -1051,10 +1059,12 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             case CarPowerManager.STATE_SUSPEND_EXIT:
                 lastShutdownState = CarRemoteAccessManager.NEXT_POWER_STATE_SUSPEND_TO_RAM;
                 mHal.sendSleepExit();
+                releaseSleepLock();
                 break;
             case CarPowerManager.STATE_HIBERNATION_EXIT:
                 lastShutdownState = CarRemoteAccessManager.NEXT_POWER_STATE_SUSPEND_TO_DISK;
                 mHal.sendHibernationExit();
+                releaseSleepLock();
                 break;
             default:
                 Slogf.w(TAG, "Invalid action when handling wait for VHAL: %d",
@@ -1296,7 +1306,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     ? "starting shutdown prepare without Garage Mode"
                     : "starting shutdown prepare with Garage Mode");
 
-            // in case of emergency shutdown CPMS will not wait for
+            // In case of emergency shutdown, CPMS will not wait for listeners.
             timeoutMs = mIsEmergencyShutdown ? 0 : getPreShutdownPrepareTimeoutConfig();
         }
 
@@ -1344,6 +1354,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             if (shutdownPrepareTimeOverrideInSecs >= 0) {
                 timeoutMs = shutdownPrepareTimeOverrideInSecs * 1000L;
             }
+        }
+        synchronized (mLock) {
+            acquireSleepLockLocked(timeoutMs);
         }
         makeSureNoUserInteraction();
         sendPowerManagerEvent(CarPowerManager.STATE_SHUTDOWN_PREPARE, timeoutMs);
@@ -4425,6 +4438,43 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @VisibleForTesting
     void setSwapChangeEnabled(boolean enable) {
         mShouldChangeSwap = enable;
+    }
+
+    @GuardedBy("mLock")
+    private void acquireSleepLockLocked(long timeoutMs) {
+        if (!Flags.partialSleepWakelocks()) {
+            return;
+        }
+        if (timeoutMs <= 0) {
+            Slogf.i(TAG, "Skipping SleepLock acquisition as timeoutMs is %d", timeoutMs);
+            return;
+        }
+        if (mGlobalSleepLock == null) {
+            mGlobalSleepLock = PowerManagerHelper.newSleepLock(
+                    mContext, android.view.Display.INVALID_DISPLAY, TAG);
+        }
+        // This safely acquires the lock if unheld, OR refreshes the timeout if already held.
+        mGlobalSleepLock.acquire(timeoutMs);
+        Slogf.i(TAG, "Acquired or refreshed global SleepLock for %d ms", timeoutMs);
+    }
+
+    private void releaseSleepLock() {
+        synchronized (mLock) {
+            releaseSleepLockLocked();
+        }
+    }
+
+    @GuardedBy("mLock")
+    private void releaseSleepLockLocked() {
+        if (!Flags.partialSleepWakelocks()) {
+            return;
+        }
+        if (mGlobalSleepLock == null || !mGlobalSleepLock.isHeld()) {
+            return;
+        }
+
+        Slogf.i(TAG, "Releasing SleepLock");
+        mGlobalSleepLock.release();
     }
 
     // TODO (b/286303350): remove legacyNotification field after power policy refactor is complete

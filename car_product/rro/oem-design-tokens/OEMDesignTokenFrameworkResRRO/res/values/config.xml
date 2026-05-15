@@ -249,4 +249,10 @@
     <!-- Whether Activity.requestFullscreenMode() is enabled.
          This is disabled on Automotive because it does not support this feature. -->
     <bool name="config_fullscreenRequestSupported">false</bool>
+
+    <!-- Allows the usage of the SleepLock API to prevent screen wakeups -->
+    <bool name="config_allowPartialSleepWakeLocks">true</bool>
+
+    <!-- Maximum timeout for a SleepLock in milliseconds -->
+    <integer name="config_maximumPartialSleepWakeLockDuration">900000</integer>
 </resources>
