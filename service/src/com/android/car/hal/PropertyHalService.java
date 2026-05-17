@@ -127,6 +127,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 /**
@@ -489,8 +490,8 @@ public class PropertyHalService extends HalServiceBase {
     @GuardedBy("mLock")
     private final LongPendingRequestPool<AsyncPropRequestInfo> mPendingAsyncRequests =
             new LongPendingRequestPool<>(mHandler.getLooper(), mTimeoutCallback);
-    @GuardedBy("mLock")
-    private PropertyHalListener mPropertyHalListener;
+    private final AtomicReference<PropertyHalListener> mPropertyHalListener =
+            new AtomicReference<>();
     // A map to store pending async set request info that are currently waiting for property update
     // events.
     @GuardedBy("mLock")
@@ -1223,9 +1224,7 @@ public class PropertyHalService extends HalServiceBase {
      * Set the listener for the HAL service
      */
     public void setPropertyHalListener(PropertyHalListener propertyHalListener) {
-        synchronized (mLock) {
-            mPropertyHalListener = propertyHalListener;
-        }
+        mPropertyHalListener.set(propertyHalListener);
     }
 
     /**
@@ -1458,7 +1457,7 @@ public class PropertyHalService extends HalServiceBase {
             }
             mSubManager.clear();
             mHalPropIdToPropConfig.clear();
-            mPropertyHalListener = null;
+            mPropertyHalListener.set(null);
         }
     }
 
@@ -2123,10 +2122,7 @@ public class PropertyHalService extends HalServiceBase {
             updateSubscriptionRateForAsyncSetRequestLocked();
         }
 
-        PropertyHalListener propertyHalListener;
-        synchronized (mLock) {
-            propertyHalListener = mPropertyHalListener;
-        }
+        PropertyHalListener propertyHalListener = mPropertyHalListener.get();
         if (propertyHalListener != null) {
             propertyHalListener.onPropertyChange(eventsToDispatch);
         }
@@ -2233,10 +2229,7 @@ public class PropertyHalService extends HalServiceBase {
 
     @Override
     public void onPropertySetError(List<VehiclePropError> vehiclePropErrors) {
-        PropertyHalListener propertyHalListener;
-        synchronized (mLock) {
-            propertyHalListener = mPropertyHalListener;
-        }
+        PropertyHalListener propertyHalListener = mPropertyHalListener.get();
         if (propertyHalListener != null) {
             for (int i = 0; i < vehiclePropErrors.size(); i++) {
                 VehiclePropError vehiclePropError = vehiclePropErrors.get(i);
