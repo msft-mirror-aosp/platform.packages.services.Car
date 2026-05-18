@@ -3357,12 +3357,12 @@ class CarShellCommand extends BasicShellCommandHandler {
         switch (arg) {
             case PARAM_ON_MODE:
                 mSystemInterface.setAllDisplayState(false);
-                mGarageModeService.forceStartGarageMode();
+                mGarageModeService.forceStartGarageModeSync();
                 writer.println("Garage mode: " + mGarageModeService.isGarageModeActive());
                 break;
             case PARAM_OFF_MODE:
                 mSystemInterface.setAllDisplayState(true);
-                mGarageModeService.stopAndResetGarageMode();
+                mGarageModeService.stopAndResetGarageModeSync();
                 writer.println("Garage mode: " + mGarageModeService.isGarageModeActive());
                 break;
             case PARAM_QUERY_MODE:
