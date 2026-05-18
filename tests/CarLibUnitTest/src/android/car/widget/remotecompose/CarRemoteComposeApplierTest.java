@@ -24,6 +24,7 @@ import android.appwidget.flags.Flags;
 import android.car.test.AbstractExpectableTestCase;
 import android.content.Context;
 import android.platform.test.annotations.DisableFlags;
+import android.platform.test.annotations.DisabledOnRavenwood;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.view.LayoutInflater;
@@ -66,6 +67,7 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
 
     @Test
     @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
+    @DisabledOnRavenwood(reason = "RemoteComposePlayer ViewGroup is not supported under Ravenwood")
     public void applyCarRemoteComposePlayer_factoryInterceptsRemoteComposePlayer() {
         CarRemoteComposeApplier.applyCarRemoteComposePlayer(mRemoteViews);
 
