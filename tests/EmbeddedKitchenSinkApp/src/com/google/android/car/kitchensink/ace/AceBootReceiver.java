@@ -16,11 +16,16 @@
 
 package com.google.android.car.kitchensink.ace;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.provider.Settings;
 import android.util.Log;
+
+import com.google.android.car.kitchensink.R;
 
 /**
  * A broadcast receiver that listens to BOOT_COMPLETED and automatically
@@ -40,6 +45,8 @@ public class AceBootReceiver extends BroadcastReceiver {
         Log.i(TAG, "onReceive called with action: " + action);
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
             Log.i(TAG, "AceBootReceiver successfully received BOOT_COMPLETED broadcast!");
+
+            AceNotificationListenerService.enable(context);
 
             int userId = context.getUserId();
             try {
@@ -79,6 +86,78 @@ public class AceBootReceiver extends BroadcastReceiver {
 
             } catch (Exception e) {
                 Log.e(TAG, "Error writing/reading Settings.Secure during boot completed", e);
+            }
+        } else if ((context.getPackageName() + ".POST_TEST_NOTIF").equals(action)) {
+            Log.i(TAG, "Posting test notification via broadcast receiver...");
+            try {
+                NotificationManager nm = (NotificationManager) context
+                        .getSystemService(Context.NOTIFICATION_SERVICE);
+                String channelId = "ace_navigation_channel";
+                NotificationChannel channel = new NotificationChannel(
+                        channelId,
+                        "ACE Navigation Suggestions",
+                        NotificationManager.IMPORTANCE_HIGH);
+                nm.createNotificationChannel(channel);
+
+                Notification notification = new Notification.Builder(context, channelId)
+                        .setContentTitle("Navigation Suggestion")
+                        .setContentText("lets meet at googleplex")
+                        .setCategory(Notification.CATEGORY_NAVIGATION)
+                        .setSmallIcon(R.drawable.car_ic_mode)
+                        .build();
+
+                nm.notify(1001, notification);
+                Log.i(TAG, "Test notification successfully posted!");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to post test notification", e);
+            }
+        } else if ((context.getPackageName() + ".POST_TEST_SMART_REPLY").equals(action)) {
+            Log.i(TAG, "Posting test smart reply notification via broadcast receiver...");
+            try {
+                NotificationManager nm = (NotificationManager) context
+                        .getSystemService(Context.NOTIFICATION_SERVICE);
+                String channelId = "ace_smart_reply_channel";
+                NotificationChannel channel = new NotificationChannel(
+                        channelId,
+                        "ACE Smart Reply Suggestions",
+                        NotificationManager.IMPORTANCE_HIGH);
+                nm.createNotificationChannel(channel);
+
+                Notification notification = new Notification.Builder(context, channelId)
+                        .setContentTitle("Message from John")
+                        .setContentText("what is the number of the nanny")
+                        .setCategory(Notification.CATEGORY_MESSAGE)
+                        .setSmallIcon(R.drawable.car_ic_mode)
+                        .build();
+
+                nm.notify(1002, notification);
+                Log.i(TAG, "Test smart reply notification successfully posted!");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to post test smart reply notification", e);
+            }
+        } else if ((context.getPackageName() + ".POST_TEST_CALL").equals(action)) {
+            Log.i(TAG, "Posting test smart call notification via broadcast receiver...");
+            try {
+                NotificationManager nm = (NotificationManager) context
+                        .getSystemService(Context.NOTIFICATION_SERVICE);
+                String channelId = "ace_smart_call_channel";
+                NotificationChannel channel = new NotificationChannel(
+                        channelId,
+                        "ACE Smart Call Suggestions",
+                        NotificationManager.IMPORTANCE_HIGH);
+                nm.createNotificationChannel(channel);
+
+                Notification notification = new Notification.Builder(context, channelId)
+                        .setContentTitle("Message from Sarah")
+                        .setContentText("can you call yosemite park")
+                        .setCategory(Notification.CATEGORY_MESSAGE)
+                        .setSmallIcon(R.drawable.car_ic_mode)
+                        .build();
+
+                nm.notify(1003, notification);
+                Log.i(TAG, "Test smart call notification successfully posted!");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to post test smart call notification", e);
             }
         }
     }
