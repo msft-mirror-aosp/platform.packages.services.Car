@@ -130,6 +130,7 @@ prebuilt_etc {
     sub_dir: "permissions",
     src: "com.android.car.settings.xml",
     filename_from_src: true,
+    system_ext_specific: true,
 }
 
 prebuilt_etc {

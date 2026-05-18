@@ -39,10 +39,7 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/updatable_apex.mk)
 
 # Applications
 PRODUCT_PACKAGES += \
-    LiveWallpapersPicker \
     preinstalled-packages-platform-generic-system.xml \
-    Stk \
-    Tag \
 
 # OTA support
 PRODUCT_PACKAGES += \
@@ -67,7 +64,6 @@ PRODUCT_PACKAGES += libfwdlockengine
 # System libraries commonly depended on by things on the system_ext or product partitions.
 # These lists will be pruned periodically.
 PRODUCT_PACKAGES += \
-    android.hardware.biometrics.fingerprint@2.1 \
     android.hardware.radio@1.0 \
     android.hardware.radio@1.1 \
     android.hardware.radio@1.2 \
@@ -116,8 +112,7 @@ PRODUCT_PACKAGES += \
     CarActivityResolver \
     CarManagedProvisioning \
     SystemUpdater \
-    pppd \
-    screenrecord
+    pppd
 
 # Set default Bluetooth profiles
 TARGET_SYSTEM_PROP := \
@@ -151,48 +146,24 @@ PRODUCT_SYSTEM_PROPERTIES += \
 PRODUCT_SYSTEM_PROPERTIES += ro.android.car.version.platform_minor=0
 
 PRODUCT_PACKAGES += \
-    com.android.wifi \
     Home \
-    BasicDreams \
-    CaptivePortalLogin \
-    CertInstaller \
-    DownloadProviderUi \
-    FusedLocation \
-    InputDevices \
-    KeyChain \
     Keyguard \
     Launcher2 \
-    PacProcessor \
-    ProxyHandler \
-    SharedStorageBackup \
-    VpnDialogs \
-    MmsService \
-    ExternalStorageProvider \
-    atrace \
-    libandroidfw \
     libaudioutils \
-    libpowermanager \
     libvariablespeed \
-    PackageInstaller \
     carbugreportd \
-    vehicle_binding_util \
+    vehicle_binding_util
 
 # Device running Android is a car
-PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.type.automotive.xml:system/etc/permissions/android.hardware.type.automotive.xml
+PRODUCT_PACKAGES += \
+    android.hardware.type.automotive.xml \
+    android.software.credentials.prebuilt.xml \
+    car_android.software.device_admin.xml \
+    com.android.nfc_extras \
+    init.bootstat.car.rc \
+    init.car.rc \
+    preinstalled-packages-product-car-base.xml
 
-# Default permission grant exceptions
-PRODUCT_COPY_FILES += \
-    packages/services/Car/car_product/build/preinstalled-packages-product-car-base.xml:system/etc/sysconfig/preinstalled-packages-product-car-base.xml
-
-# Required init rc files for car
-PRODUCT_COPY_FILES += \
-    packages/services/Car/car_product/init/init.bootstat.rc:system/etc/init/init.bootstat.car.rc \
-    packages/services/Car/car_product/init/init.car.rc:system/etc/init/init.car.rc
-
-# Device policy management support
-PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.software.device_admin.xml:system/etc/permissions/android.software.device_admin.xml
 
 # Enable car watchdog
 ifeq ($(RELEASE_CAR_FRAMEWORK_WATCHDOG_FLASHMEMORY_REFACTOR),true)
@@ -221,16 +192,13 @@ PRODUCT_PACKAGES += \
     CarMediaApp \
     CarMessengerApp \
     CarHTMLViewer \
-    CarMapsPlaceholder \
     CarLatinIME \
-    CarSettings \
     CarUsbHandler \
     android.car.builtin \
     libcarservicehelperjni \
     car-frameworks-service \
     com.android.car.procfsinspector \
-    com.android.permission \
-    CarAppHost \
+    CarAppHost
 
 ifeq ($(HAS_SCALABLEUI),true)
     $(call inherit-product, packages/services/Car/car_product/dewd/car_dewd_common.mk)
@@ -289,7 +257,6 @@ PRODUCT_PACKAGES += liblargeparcelablejni
 
 # Disable Dynamic System Update for automotive targets
 PRODUCT_NO_DYNAMIC_SYSTEM_UPDATE := true
-
 
 PRODUCT_PROPERTY_OVERRIDES += \
     persist.log.tag.ContCarPropertyEventTracker=D \

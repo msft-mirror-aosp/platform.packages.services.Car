@@ -24,3 +24,9 @@ prebuilt_etc {
     src: "display_compat_config.xml",
     product_specific: true,
 }
+
+prebuilt_etc {
+    name: "android.software.car.display_compatibility.xml",
+    relative_install_path: "permissions",
+    src: "android.software.car.display_compatibility.xml",
+}
