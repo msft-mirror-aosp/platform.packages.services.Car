@@ -40,6 +40,7 @@ import com.android.wm.shell.ShellTaskOrganizer;
 
 import java.io.PrintWriter;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * Manages the caption bar for Automotive.
@@ -52,7 +53,7 @@ import java.util.Objects;
 public class AutoCaptionController {
     private static final int DEFAULT_Z_INDEX_CAPTION_BAR = 100001;
     private static final String CAPTION_BAR_NAME_FORMAT = "AutoCaptionControllerBar:%d";
-    private static final String TRANSACTION_NAME_FORMAT = "AutoCaptionControllerTransaction:%d";
+    private static final String TRANSACTION_NAME_FORMAT = "AutoCaptionControllerTransaction:%s:%d";
     private static final String TAG = AutoCaptionController.class.getSimpleName();
     private static final boolean DEBUG = Build.IS_DEBUGGABLE || Log.isLoggable(TAG, Log.DEBUG);
     private final ShellTaskOrganizer mShellTaskOrganizer;
@@ -75,7 +76,8 @@ public class AutoCaptionController {
 
     private boolean mIsCarReady = false;
 
-    private AutoTaskRepository.AutoAppTaskListener mAutoAppTaskListener =
+    @VisibleForTesting
+    AutoTaskRepository.AutoAppTaskListener mAutoAppTaskListener =
             new AutoTaskRepository.AutoAppTaskListener() {
                 public void onTaskAppeared(ActivityManager.RunningTaskInfo taskInfo) {
                     if (taskInfo.parentTaskId != -1) {
@@ -148,20 +150,26 @@ public class AutoCaptionController {
             return;
         }
 
-        // TODO (b/430955826): Ensure caption bar updates happen when changes occur.
+        boolean isUpdated = false;
         if (mCaptionRegionInfoPerRootTask.contains(rootTaskStack.getId())) {
             Slogf.i(TAG,
                     "Root task already has a caption region. Updating it to new values. caption "
                             + "region [%s], root task stack [%d]",
                     relativeCaptionRegion, rootTaskStack.getId());
+            isUpdated = true;
         } else {
             Slogf.i(TAG, "Defining caption region [%s] for root task stack %d",
                     relativeCaptionRegion, rootTaskStack.getId());
         }
 
-        mCaptionRegionInfoPerRootTask.append(rootTaskStack.getId(),
+        mCaptionRegionInfoPerRootTask.put(rootTaskStack.getId(),
                 new CaptionRegionInfo(relativeCaptionRegion,
                         autoCaptionBarViewController));
+
+        if (isUpdated) {
+            int rootTaskId = rootTaskStack.getId();
+            updateCaptionBars(task -> task.parentTaskId == rootTaskId);
+        }
     }
 
     /**
@@ -206,9 +214,11 @@ public class AutoCaptionController {
             return;
         }
 
+        boolean isUpdated = false;
         if (mCaptionRegionInfoPerDisplay.contains(displayId)) {
             Slogf.i(TAG, "Display already has a caption region. Updating it to new values. "
                     + "caption region [%s] for display %d", captionRegion, displayId);
+            isUpdated = true;
         } else {
             Slogf.i(TAG, "Defining caption region [%s] for display %d",
                     captionRegion, displayId);
@@ -219,8 +229,12 @@ public class AutoCaptionController {
             return;
         }
 
-        mCaptionRegionInfoPerDisplay.append(displayId,
+        mCaptionRegionInfoPerDisplay.put(displayId,
                 new CaptionRegionInfo(captionRegion, autoCaptionBarViewController));
+
+        if (isUpdated) {
+            updateCaptionBars(task -> task.displayId == displayId && task.parentTaskId == -1);
+        }
     }
 
     /**
@@ -237,6 +251,47 @@ public class AutoCaptionController {
 
         Slogf.i(TAG, "Removing caption region for display %d", displayId);
         mCaptionRegionInfoPerDisplay.remove(displayId);
+    }
+
+    private void updateCaptionBars(Predicate<ActivityManager.RunningTaskInfo> taskFilter) {
+        SparseArray<ActivityManager.RunningTaskInfo> tasks = mAutoTaskRepository
+                .getRunningTasks();
+        for (int i = tasks.size() - 1; i >= 0; i--) {
+            ActivityManager.RunningTaskInfo taskInfo = tasks.valueAt(i);
+            if (taskFilter.test(taskInfo)) {
+                AutoDecor captionDecor = mTaskIdToCaptionBar.get(taskInfo.taskId);
+                if (captionDecor != null) {
+                    if (requiresCaptionBar(taskInfo)) {
+                        CaptionRegionInfo captionRegionInfo = taskInfo.parentTaskId != -1
+                                ? mCaptionRegionInfoPerRootTask.get(taskInfo.parentTaskId)
+                                : mCaptionRegionInfoPerDisplay.get(taskInfo.displayId);
+                        if (captionRegionInfo != null) {
+                            updateCaptionBarBounds(taskInfo, captionDecor, captionRegionInfo);
+                        }
+                    } else {
+                        removeCaptionBar(taskInfo);
+                    }
+                }
+            }
+        }
+    }
+
+    private void updateCaptionBarBounds(ActivityManager.RunningTaskInfo taskInfo,
+            AutoDecor captionDecor, CaptionRegionInfo captionRegionInfo) {
+        if (DEBUG) {
+            Slogf.d(TAG, "Updating existing caption bar for task %d to bounds: %s",
+                    taskInfo.taskId, captionRegionInfo.getCaptionRegionBounds());
+        }
+        captionRegionInfo.getAutoCaptionBarViewController().updateView(
+                captionDecor.getView(), taskInfo);
+        String transactionName = String.format(
+                TRANSACTION_NAME_FORMAT, "Bounds", taskInfo.taskId);
+        AutoSurfaceTransaction autoSurfaceTransaction =
+                mAutoSurfaceTransactionFactory.createTransaction(
+                        transactionName);
+        autoSurfaceTransaction.setBounds(captionDecor,
+                captionRegionInfo.getCaptionRegionBounds());
+        autoSurfaceTransaction.apply();
     }
 
     /**
@@ -319,7 +374,8 @@ public class AutoCaptionController {
         }
 
         if (captionDecor != null) {
-            String transactionName = String.format(TRANSACTION_NAME_FORMAT, taskInfo.taskId);
+            String transactionName = String.format(
+                    TRANSACTION_NAME_FORMAT, "Visibility", taskInfo.taskId);
 
             AutoSurfaceTransaction autoSurfaceTransaction =
                     mAutoSurfaceTransactionFactory.createTransaction(transactionName);
