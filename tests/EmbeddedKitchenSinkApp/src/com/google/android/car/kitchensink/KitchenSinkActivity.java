@@ -99,6 +99,7 @@ import com.google.android.car.kitchensink.property.PropertyTestFragment;
 import com.google.android.car.kitchensink.qc.QCViewerFragment;
 import com.google.android.car.kitchensink.radio.RadioTestFragment;
 import com.google.android.car.kitchensink.remoteaccess.RemoteAccessTestFragment;
+import com.google.android.car.kitchensink.remotecompose.CarRemoteComposePlayerTestFragment;
 import com.google.android.car.kitchensink.rotary.RotaryFragment;
 import com.google.android.car.kitchensink.sensor.SensorsTestFragment;
 import com.google.android.car.kitchensink.storagelifetime.StorageLifetimeFragment;
@@ -354,6 +355,7 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("property test", PropertyTestFragment.class),
             new Pair<>("qc viewer", QCViewerFragment.class),
             new Pair<>("remote access", RemoteAccessTestFragment.class),
+            new Pair<>("remote compose player test", CarRemoteComposePlayerTestFragment.class),
             new Pair<>("rotary", RotaryFragment.class),
             new Pair<>("sensors", SensorsTestFragment.class),
             new Pair<>("storage lifetime", StorageLifetimeFragment.class),

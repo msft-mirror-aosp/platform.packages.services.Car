@@ -104,6 +104,11 @@ android_app {
         "libprotobuf-java-lite",
         "perfetto_config_java_protos",
         "gen_perfetto_trace_config_pb",
+        "androidx.compose.remote_remote-creation-compose",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.ui_ui",
+        "kotlin-stdlib",
+        "androidx.lifecycle_lifecycle-runtime-ktx",
     ],
 
     plugins: [
