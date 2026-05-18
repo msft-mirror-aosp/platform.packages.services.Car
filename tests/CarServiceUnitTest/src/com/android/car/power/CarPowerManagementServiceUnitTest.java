@@ -3070,6 +3070,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         // Wait for the VHAL notification. Use a longer timeout to prevent failures on slower
         // devices.
         assertStateReceived(MockedPowerHalService.SET_WAIT_FOR_VHAL, 0, WAIT_TIMEOUT_LONG_MS);
+        waitForPowerPolicyRequestsToEmpty();
     }
 
     private void writeToTempFile(File file, String content) throws IOException {
@@ -3368,6 +3369,11 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     private void assertPowerPolicyRequestRemoved() {
         assertWithMessage("Number of current power policy requests").that(
                 mService.getNumberOfCurrentPolicyRequests()).isEqualTo(0);
+    }
+
+    private void waitForPowerPolicyRequestsToEmpty() throws Exception {
+        PollingCheck.check("Power policy requests did not empty", WAIT_TIMEOUT_LONG_MS,
+                () -> mService.getNumberOfCurrentPolicyRequests() == 0);
     }
 
     private void assertDefinePowerPolicyFromCommandFailed(String[] args) {
