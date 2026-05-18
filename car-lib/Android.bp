@@ -82,6 +82,7 @@ java_defaults {
         "framework-bluetooth.stubs.module_lib",
         "framework-location.stubs.module_lib",
         "modules-utils-preconditions",
+        "android.appwidget.flags-aconfig-java",
     ],
     installable: true,
     // TODO(b/288271411): enable it when car mainline module is supported

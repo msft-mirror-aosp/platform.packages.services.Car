@@ -382,3 +382,14 @@ android_test {
         "src/com/android/car/internal/**/*.java",
     ],
 }
+
+android_test {
+    name: "CarLibWidgetUnitTest",
+    team: "trendy_team_aaos_framework",
+    defaults: [
+        "CarLibDeviceUnitTestDefault",
+    ],
+    srcs: [
+        "src/android/car/widget/**/*.java",
+    ],
+}
