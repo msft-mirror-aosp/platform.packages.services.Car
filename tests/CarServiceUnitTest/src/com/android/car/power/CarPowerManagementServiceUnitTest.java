@@ -1855,6 +1855,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
         setRefactoredService();
         mRefactoredCarPowerManagementDaemon.notifyPowerStateChangeThrowsRemoteException(true);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.SLEEP_IMMEDIATELY));
@@ -1871,6 +1872,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 return false;
             }
         });
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_DEEP_SLEEP_ENTRY, 0);
+        mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_MS);
     }
 
     @Test
