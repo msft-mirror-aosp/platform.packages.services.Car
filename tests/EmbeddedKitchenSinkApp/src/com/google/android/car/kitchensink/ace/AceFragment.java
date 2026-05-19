@@ -37,6 +37,7 @@ import androidx.fragment.app.Fragment;
 import com.google.android.car.kitchensink.R;
 
 import java.util.Arrays;
+import java.util.concurrent.Executors;
 
 /**
  * Fragment to test, inspect, and control Auto Context Engine (ACE) settings and configurations.
@@ -67,9 +68,14 @@ public class AceFragment extends Fragment {
 
     // Send Navigation Notification
     private Button mBtnSendNavigation;
+    private Button mBtnSendSmartReply;
+    private Button mBtnSendSmartCall;
 
     // Config elements
     private LinearLayout mConfigContainer;
+
+    // Notif Log Text
+    private TextView mNotifLogText;
 
     @Nullable
     @Override
@@ -95,15 +101,41 @@ public class AceFragment extends Fragment {
 
         // Bind: Send Navigation Button
         mBtnSendNavigation = view.findViewById(R.id.btn_send_navigation);
+        mBtnSendSmartReply = view.findViewById(R.id.btn_send_smart_reply);
+        mBtnSendSmartCall = view.findViewById(R.id.btn_send_smart_call);
 
         // Bind Config
         mConfigContainer = view.findViewById(R.id.config_container);
+
+        // Bind Notif Log Text
+        mNotifLogText = view.findViewById(R.id.notif_log_text);
 
         setupListeners();
         refreshStatus();
         loadPlatformConfigs();
 
+        // Run dynamic listener activation asynchronously in the background
+        Executors.newSingleThreadExecutor().execute(() -> {
+            AceNotificationListenerService.enable(getContext());
+        });
+
+        AceNotificationListenerService.setRankingUpdateListener(summary -> {
+            if (getActivity() != null) {
+                getActivity().runOnUiThread(() -> {
+                    if (mNotifLogText != null) {
+                        mNotifLogText.setText(summary);
+                    }
+                });
+            }
+        });
+
         return view;
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        AceNotificationListenerService.setRankingUpdateListener(null);
     }
 
     private void setupListeners() {
@@ -143,8 +175,14 @@ public class AceFragment extends Fragment {
             refreshStatus();
         });
 
-        // Listener: Send Navigation
+        // Listener: Send Navigation & Smart Reply
         mBtnSendNavigation.setOnClickListener(v -> sendNavigationNotification());
+        if (mBtnSendSmartReply != null) {
+            mBtnSendSmartReply.setOnClickListener(v -> sendSmartReplyNotification());
+        }
+        if (mBtnSendSmartCall != null) {
+            mBtnSendSmartCall.setOnClickListener(v -> sendSmartCallNotification());
+        }
     }
 
     private void setSecureSetting(String key, int userId, int value) {
@@ -166,23 +204,36 @@ public class AceFragment extends Fragment {
 
     private void refreshStatus() {
         int currentUserId = getContext().getUserId();
-        // 1. PERSONAL_CONTEXT_ENABLED
-        int enabledCurrentVal = getSecureSetting(PERSONAL_CONTEXT_ENABLED, currentUserId);
-        mStatusCurrentUser.setText(enabledCurrentVal == 1 ? "ENABLED (1)" : "DISABLED (0)");
-        mStatusCurrentUser.setTextColor(enabledCurrentVal == 1 ? 0xFF00E676 : 0xFFFF1744);
+        Executors.newSingleThreadExecutor().execute(() -> {
+            // 1. PERSONAL_CONTEXT_ENABLED
+            int enabledCurrentVal = getSecureSetting(PERSONAL_CONTEXT_ENABLED, currentUserId);
+            int enabledUser0Val = getSecureSetting(PERSONAL_CONTEXT_ENABLED, 0);
 
-        int enabledUser0Val = getSecureSetting(PERSONAL_CONTEXT_ENABLED, 0);
-        mStatusUser0.setText(enabledUser0Val == 1 ? "ENABLED (1)" : "DISABLED (0)");
-        mStatusUser0.setTextColor(enabledUser0Val == 1 ? 0xFF00E676 : 0xFFFF1744);
+            // 2. PERSONAL_CONTEXT_MODE_ENABLED_DEFAULT
+            int modeCurrentVal = getSecureSetting(
+                    PERSONAL_CONTEXT_MODE_ENABLED_DEFAULT, currentUserId);
+            int modeUser0Val = getSecureSetting(PERSONAL_CONTEXT_MODE_ENABLED_DEFAULT, 0);
 
-        // 2. PERSONAL_CONTEXT_MODE_ENABLED_DEFAULT
-        int modeCurrentVal = getSecureSetting(PERSONAL_CONTEXT_MODE_ENABLED_DEFAULT, currentUserId);
-        mStatusModeCurrentUser.setText(modeCurrentVal == 1 ? "ENABLED (1)" : "DISABLED (0)");
-        mStatusModeCurrentUser.setTextColor(modeCurrentVal == 1 ? 0xFF00E676 : 0xFFFF1744);
+            if (getActivity() != null) {
+                getActivity().runOnUiThread(() -> {
+                    mStatusCurrentUser.setText(
+                            enabledCurrentVal == 1 ? "ENABLED (1)" : "DISABLED (0)");
+                    mStatusCurrentUser.setTextColor(
+                            enabledCurrentVal == 1 ? 0xFF00E676 : 0xFFFF1744);
 
-        int modeUser0Val = getSecureSetting(PERSONAL_CONTEXT_MODE_ENABLED_DEFAULT, 0);
-        mStatusModeUser0.setText(modeUser0Val == 1 ? "ENABLED (1)" : "DISABLED (0)");
-        mStatusModeUser0.setTextColor(modeUser0Val == 1 ? 0xFF00E676 : 0xFFFF1744);
+                    mStatusUser0.setText(enabledUser0Val == 1 ? "ENABLED (1)" : "DISABLED (0)");
+                    mStatusUser0.setTextColor(enabledUser0Val == 1 ? 0xFF00E676 : 0xFFFF1744);
+
+                    mStatusModeCurrentUser.setText(
+                            modeCurrentVal == 1 ? "ENABLED (1)" : "DISABLED (0)");
+                    mStatusModeCurrentUser.setTextColor(
+                            modeCurrentVal == 1 ? 0xFF00E676 : 0xFFFF1744);
+
+                    mStatusModeUser0.setText(modeUser0Val == 1 ? "ENABLED (1)" : "DISABLED (0)");
+                    mStatusModeUser0.setTextColor(modeUser0Val == 1 ? 0xFF00E676 : 0xFFFF1744);
+                });
+            }
+        });
     }
 
     private int getSecureSetting(String key, int userId) {
@@ -200,16 +251,41 @@ public class AceFragment extends Fragment {
 
     private void loadPlatformConfigs() {
         mConfigContainer.removeAllViews();
+        TextView loadingText = new TextView(getContext());
+        loadingText.setText("Loading configurations...");
+        loadingText.setTextColor(0xFFFFFFFF);
+        mConfigContainer.addView(loadingText);
 
-        addConfigView("config_enablePersonalContextManagerService", "bool");
-        addConfigView("config_systemVendorIntelligence", "string");
-        addConfigView("config_allowlistPersonalContextHintReceiving", "array");
-        addConfigView("config_allowlistPersonalContextInsightPublishing", "array");
+        Executors.newSingleThreadExecutor().execute(() -> {
+            Resources sysRes = null;
+            try {
+                sysRes = getContext().getPackageManager().getResourcesForApplication("android");
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to fetch system resources", e);
+            }
+
+            String valService = queryFrameworkConfig(
+                    sysRes, "config_enablePersonalContextManagerService", "bool");
+            String valIntel = queryFrameworkConfig(
+                    sysRes, "config_systemVendorIntelligence", "string");
+            String valHint = queryFrameworkConfig(
+                    sysRes, "config_allowlistPersonalContextHintReceiving", "array");
+            String valInsight = queryFrameworkConfig(
+                    sysRes, "config_allowlistPersonalContextInsightPublishing", "array");
+
+            if (getActivity() != null) {
+                getActivity().runOnUiThread(() -> {
+                    mConfigContainer.removeAllViews();
+                    addConfigView("config_enablePersonalContextManagerService", valService);
+                    addConfigView("config_systemVendorIntelligence", valIntel);
+                    addConfigView("config_allowlistPersonalContextHintReceiving", valHint);
+                    addConfigView("config_allowlistPersonalContextInsightPublishing", valInsight);
+                });
+            }
+        });
     }
 
-    private void addConfigView(String name, String type) {
-        String value = queryFrameworkConfig(name, type);
-
+    private void addConfigView(String name, String value) {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(0, 8, 0, 8);
@@ -233,10 +309,11 @@ public class AceFragment extends Fragment {
         mConfigContainer.addView(row);
     }
 
-    private String queryFrameworkConfig(String name, String type) {
+    private String queryFrameworkConfig(Resources sysRes, String name, String type) {
+        if (sysRes == null) {
+            return "Resources unavailable";
+        }
         try {
-            Resources sysRes = getContext().getPackageManager()
-                    .getResourcesForApplication("android");
             int id = sysRes.getIdentifier(name, type, "android");
             if (id == 0) {
                 return "Not defined in system resources";
@@ -265,6 +342,10 @@ public class AceFragment extends Fragment {
                 Log.e(TAG, "Failed to clear logcat buffer before notification", e);
             }
 
+            if (mNotifLogText != null) {
+                mNotifLogText.setText("Waiting for Ranking Update...");
+            }
+
             // 2. Post the notification
             NotificationManager nm = (NotificationManager) getContext()
                     .getSystemService(android.content.Context.NOTIFICATION_SERVICE);
@@ -287,6 +368,86 @@ public class AceFragment extends Fragment {
                     Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Log.e(TAG, "Failed to send navigation notification", e);
+            Toast.makeText(getContext(), "Error: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void sendSmartReplyNotification() {
+        try {
+            // 1. Clear the logcat buffer FIRST, before posting the notification
+            try {
+                Runtime.getRuntime().exec(new String[]{"logcat", "-c"}).waitFor();
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to clear logcat buffer before notification", e);
+            }
+
+            if (mNotifLogText != null) {
+                mNotifLogText.setText("Waiting for Ranking Update...");
+            }
+
+            // 2. Post the notification
+            NotificationManager nm = (NotificationManager) getContext()
+                    .getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            String channelId = "ace_smart_reply_channel";
+            NotificationChannel channel = new NotificationChannel(
+                    channelId,
+                    "ACE Smart Reply Suggestions",
+                    NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(channel);
+
+            Notification notification = new Notification.Builder(getContext(), channelId)
+                    .setContentTitle("Message from John")
+                    .setContentText("what is the number of the nanny")
+                    .setCategory(Notification.CATEGORY_MESSAGE)
+                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .build();
+
+            nm.notify(1002, notification);
+            Toast.makeText(getContext(), "Smart Reply Notification Sent!",
+                    Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to send smart reply notification", e);
+            Toast.makeText(getContext(), "Error: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void sendSmartCallNotification() {
+        try {
+            // 1. Clear the logcat buffer FIRST, before posting the notification
+            try {
+                Runtime.getRuntime().exec(new String[]{"logcat", "-c"}).waitFor();
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to clear logcat buffer before notification", e);
+            }
+
+            if (mNotifLogText != null) {
+                mNotifLogText.setText("Waiting for Ranking Update...");
+            }
+
+            // 2. Post the notification
+            NotificationManager nm = (NotificationManager) getContext()
+                    .getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            String channelId = "ace_smart_call_channel";
+            NotificationChannel channel = new NotificationChannel(
+                    channelId,
+                    "ACE Smart Call Suggestions",
+                    NotificationManager.IMPORTANCE_HIGH);
+            nm.createNotificationChannel(channel);
+
+            Notification notification = new Notification.Builder(getContext(), channelId)
+                    .setContentTitle("Message from Sarah")
+                    .setContentText("can you call yosemite park")
+                    .setCategory(Notification.CATEGORY_MESSAGE)
+                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .build();
+
+            nm.notify(1003, notification);
+            Toast.makeText(getContext(), "Smart Action Call Notification Sent!",
+                    Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to send smart call notification", e);
             Toast.makeText(getContext(), "Error: " + e.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
