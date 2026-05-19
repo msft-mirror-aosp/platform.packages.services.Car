@@ -19,6 +19,8 @@ package android.car.extendedapitest;
 import static android.hardware.automotive.vehicle.TestVendorProperty.VENDOR_PROPERTY_FOR_ERROR_CODE_TESTING;
 import static android.hardware.automotive.vehicle.TestVendorProperty.VENDOR_PROPERTY_FOR_PROPERTY_STATUS_TESTING;
 
+import static com.android.car.internal.property.CarPropertyHelper.isSystemProperty;
+
 import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertThrows;
@@ -64,7 +66,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class CarPropertyManagerTest extends CarApiTestBase {
     private static final int EXPECTED_VENDOR_ERROR_CODE = 0x00ab;
@@ -407,6 +412,80 @@ public final class CarPropertyManagerTest extends CarApiTestBase {
         } finally {
             Log.d(TAG, "restoring car service");
             restoreCarService(isDebugCommandSupported);
+        }
+    }
+
+    @EnsureHasPermission({
+        Car.PERMISSION_ENERGY,
+        Car.PERMISSION_ENERGY_PORTS,
+        Car.PERMISSION_POWERTRAIN
+    })
+    @Test
+    public void testSubscribePropertyEvents_syncOperationLimitReached_initialValueIsAvailable()
+            throws Exception {
+        List<CarPropertyConfig> configs = mCarPropertyManager.getPropertyList();
+        List<CarPropertyConfig> readableConfigs = new ArrayList<>();
+        for (CarPropertyConfig config : configs) {
+            if ((config.getAccess() != CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ
+                            && config.getAccess()
+                                    != CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                    || config.getChangeMode()
+                            != CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE
+                    || !isSystemProperty(config.getPropertyId())) {
+                continue;
+            }
+            readableConfigs.add(config);
+        }
+
+        assertThat(readableConfigs).isNotEmpty();
+
+        int testPropId = readableConfigs.get(0).getPropertyId();
+        int testAreaId = readableConfigs.get(0).getAreaIds()[0];
+
+        AtomicBoolean running = new AtomicBoolean(true);
+        ExecutorService executor = Executors.newFixedThreadPool(128);
+
+        // Start 128 threads spamming multiple properties
+        for (int i = 0; i < 128; i++) {
+            final CarPropertyConfig config = readableConfigs.get(i % readableConfigs.size());
+            final int propId = config.getPropertyId();
+            final int areaId = config.getAreaIds()[0];
+            executor.execute(
+                    () -> {
+                        while (running.get()) {
+                            try {
+                                mCarPropertyManager.getProperty(propId, areaId);
+                            } catch (Exception e) {
+                                // Expected to hit limit
+                            }
+                        }
+                    });
+        }
+
+        try {
+            // Wait a bit for spam to start
+            SystemClock.sleep(500);
+            for (int attempt = 0; attempt < 10; attempt++) {
+                TestCallback callback = new TestCallback(testPropId, testAreaId, 1);
+
+                assertThat(mCarPropertyManager.subscribePropertyEvents(testPropId, callback))
+                        .isTrue();
+
+                CarPropertyValue initialValue;
+                try {
+                    initialValue = callback.waitAndGetInitialEvent();
+                } finally {
+                    mCarPropertyManager.unsubscribePropertyEvents(callback);
+                }
+
+                expectThat(initialValue.getStatus()).isEqualTo(CarPropertyValue.STATUS_AVAILABLE);
+                // Small sleep before retrying to catch a different timing window
+                SystemClock.sleep(100);
+            }
+        } finally {
+            running.set(false);
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
         }
     }
 

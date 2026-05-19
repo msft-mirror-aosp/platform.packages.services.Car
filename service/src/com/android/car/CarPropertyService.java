@@ -879,16 +879,9 @@ public class CarPropertyService extends ICarProperty.Stub
 
     @Nullable
     private <V> V runSyncOperationCheckLimit(Callable<V> c) {
-        synchronized (mLock) {
-            if (mSyncGetSetPropertyOpCount >= SYNC_GET_SET_PROPERTY_OP_LIMIT) {
-                mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
-                throw new ServiceSpecificException(SYNC_OP_LIMIT_TRY_AGAIN);
-            }
-            mSyncGetSetPropertyOpCount += 1;
-            mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
-            if (DBG) {
-                Slogf.d(TAG, "mSyncGetSetPropertyOpCount: %d", mSyncGetSetPropertyOpCount);
-            }
+        boolean isHandlerThread = Thread.currentThread() == mHandlerThread;
+        if (!isHandlerThread) {
+            tryIncrementSyncOpCount();
         }
         try {
             Trace.traceBegin(TRACE_TAG, "call sync operation");
@@ -900,11 +893,37 @@ public class CarPropertyService extends ICarProperty.Stub
             return null;
         } finally {
             Trace.traceEnd(TRACE_TAG);
-            synchronized (mLock) {
-                mSyncGetSetPropertyOpCount -= 1;
-                if (DBG) {
-                    Slogf.d(TAG, "mSyncGetSetPropertyOpCount: %d", mSyncGetSetPropertyOpCount);
-                }
+            if (!isHandlerThread) {
+                decrementSyncOpCount();
+            }
+        }
+    }
+
+    private void tryIncrementSyncOpCount() throws ServiceSpecificException {
+        synchronized (mLock) {
+            if (mSyncGetSetPropertyOpCount >= SYNC_GET_SET_PROPERTY_OP_LIMIT) {
+                mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
+                throw new ServiceSpecificException(SYNC_OP_LIMIT_TRY_AGAIN);
+            }
+            mSyncGetSetPropertyOpCount += 1;
+            mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
+            if (DBG) {
+                Slogf.d(
+                        TAG,
+                        "Increment mSyncGetSetPropertyOpCount: %d",
+                        mSyncGetSetPropertyOpCount);
+            }
+        }
+    }
+
+    private void decrementSyncOpCount() {
+        synchronized (mLock) {
+            mSyncGetSetPropertyOpCount -= 1;
+            if (DBG) {
+                Slogf.d(
+                        TAG,
+                        "Decrement mSyncGetSetPropertyOpCount: %d",
+                        mSyncGetSetPropertyOpCount);
             }
         }
     }
