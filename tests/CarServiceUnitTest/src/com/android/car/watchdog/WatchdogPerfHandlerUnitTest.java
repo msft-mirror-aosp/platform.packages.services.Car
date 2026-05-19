@@ -139,7 +139,7 @@ import com.android.car.CarLocalServices;
 import com.android.car.CarServiceUtils;
 import com.android.car.CarStatsLog;
 import com.android.car.CarUxRestrictionsManagerService;
-import com.android.car.admin.NotificationHelper;
+import com.android.car.notification.NotificationHelper;
 import com.android.car.stats.CarStatsLogWrapper;
 
 import com.google.common.truth.Correspondence;

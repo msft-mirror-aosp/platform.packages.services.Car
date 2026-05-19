@@ -13,19 +13,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.android.car.admin;
+package com.android.car.notification;
 
 import static android.app.Notification.EXTRA_TEXT;
 import static android.app.Notification.EXTRA_TITLE;
 import static android.app.Notification.FLAG_ONGOING_EVENT;
 import static android.app.NotificationManager.IMPORTANCE_HIGH;
 
-import static com.android.car.admin.NotificationHelper.CAR_WATCHDOG_ACTION_DISMISS_RESOURCE_OVERUSE_NOTIFICATION;
-import static com.android.car.admin.NotificationHelper.CAR_WATCHDOG_ACTION_LAUNCH_APP_SETTINGS;
-import static com.android.car.admin.NotificationHelper.CHANNEL_ID_DEFAULT;
-import static com.android.car.admin.NotificationHelper.INTENT_EXTRA_NOTIFICATION_ID;
-import static com.android.car.admin.NotificationHelper.NEW_USER_DISCLAIMER_NOTIFICATION_ID;
-import static com.android.car.admin.NotificationHelper.newNotificationBuilder;
+import static com.android.car.notification.NotificationHelper.CAR_WATCHDOG_ACTION_DISMISS_RESOURCE_OVERUSE_NOTIFICATION;
+import static com.android.car.notification.NotificationHelper.CAR_WATCHDOG_ACTION_LAUNCH_APP_SETTINGS;
+import static com.android.car.notification.NotificationHelper.CHANNEL_ID_DEFAULT;
+import static com.android.car.notification.NotificationHelper.INTENT_EXTRA_NOTIFICATION_ID;
+import static com.android.car.notification.NotificationHelper.NEW_USER_DISCLAIMER_NOTIFICATION_ID;
+import static com.android.car.notification.NotificationHelper.newNotificationBuilder;
 
 import static com.google.common.truth.Truth.assertWithMessage;
 
@@ -409,10 +409,10 @@ public final class NotificationHelperTest {
     private static ApplicationInfo constructApplicationInfo(String pkgName, int pkgUid,
             int infoFlags) {
         return new ApplicationInfo() {{
-            name = pkgName + APP_SUFFIX;
-            packageName = pkgName;
-            uid = pkgUid;
-            flags = infoFlags;
-        }};
+                name = pkgName + APP_SUFFIX;
+                packageName = pkgName;
+                uid = pkgUid;
+                flags = infoFlags;
+            }};
     }
 }

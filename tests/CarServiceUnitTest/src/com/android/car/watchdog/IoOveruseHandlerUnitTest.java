@@ -119,7 +119,7 @@ import android.util.proto.ProtoOutputStream;
 import com.android.car.BuiltinPackageDependency;
 import com.android.car.CarLocalServices;
 import com.android.car.CarServiceUtils;
-import com.android.car.admin.NotificationHelper;
+import com.android.car.notification.NotificationHelper;
 
 import com.google.common.truth.Correspondence;
 
