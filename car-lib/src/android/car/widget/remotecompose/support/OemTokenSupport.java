@@ -289,7 +289,6 @@ public final class OemTokenSupport implements CarRemoteComposeDocumentLifecycleL
         SHAPE_MAPPINGS.put("car.shape.corner.large", "oemShapeCornerLarge");
         SHAPE_MAPPINGS.put("car.shape.corner.extra_large", "oemShapeCornerExtraLarge");
         SHAPE_MAPPINGS.put("car.shape.corner.full", "oemShapeCornerFull");
-
     }
 
     // Cache resolved attribute IDs to maximize performance.
@@ -306,7 +305,16 @@ public final class OemTokenSupport implements CarRemoteComposeDocumentLifecycleL
         boolean hasColors = namedColors.length > 0;
         boolean hasFloats = namedFloats.length > 0;
 
+        if (DEBUG) {
+            Log.d(TAG, "onDocumentSet() called on OemTokenSupport. namedColors: "
+                    + namedColors.length + ", namedFloats: "
+                    + namedFloats.length);
+        }
+
         if (!hasColors && !hasFloats) {
+            if (DEBUG) {
+                Log.d(TAG, "No design tokens declared in this document. Skipping.");
+            }
             return;
         }
 
@@ -332,6 +340,12 @@ public final class OemTokenSupport implements CarRemoteComposeDocumentLifecycleL
                                 ? outValue.data
                                 : context.getColor(outValue.resourceId);
                         bridge.setLocalColor(varName, color);
+                        if (DEBUG) {
+                            Log.d(TAG, "Mapped color token: " + varName
+                                    + " -> attr: " + attrName
+                                    + " = " + String.format(
+                                            java.util.Locale.US, "#%08X", color));
+                        }
                         updated = true;
                     }
                 }
@@ -351,6 +365,10 @@ public final class OemTokenSupport implements CarRemoteComposeDocumentLifecycleL
                     if (outValue.type == TypedValue.TYPE_DIMENSION) {
                         float value = outValue.getDimension(res.getDisplayMetrics());
                         bridge.setLocalFloat(varName, value);
+                        if (DEBUG) {
+                            Log.d(TAG, "Mapped shape/float token: " + varName
+                                    + " -> attr: " + attrName + " = " + value);
+                        }
                         updated = true;
                     }
                 }
@@ -358,6 +376,9 @@ public final class OemTokenSupport implements CarRemoteComposeDocumentLifecycleL
         }
 
         if (updated) {
+            if (DEBUG) {
+                Log.d(TAG, "Design token values applied to document. Invalidating player view.");
+            }
             bridge.invalidate();
         }
     }
