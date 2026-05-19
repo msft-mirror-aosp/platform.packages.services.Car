@@ -115,38 +115,90 @@ public class CarWmShellProxyTest {
     }
 
     @Test
-    public void addHandler_onTransitionFinished_Triggered() throws RemoteException {
+    public void addHandler_registersStubWithHost() throws RemoteException {
+        // Arrange
         RemoteAutoTaskStackControllerImpl mockTHandler =
                 mock(RemoteAutoTaskStackControllerImpl.class);
-        WindowContainerTransaction mockWct = mock(WindowContainerTransaction.class);
 
-        ITransitionFinishCallback mockFinishInterface = mock(ITransitionFinishCallback.class);
-        IBinder mockFinishBinder = mock(IBinder.class);
-        when(mockFinishBinder.queryLocalInterface(anyString())).thenReturn(mockFinishInterface);
-
-        mProxy.setHost(mMockHost);
+        // Act
         mProxy.addHandler(mockTHandler);
 
-        ArgumentCaptor<ITransitionHandler.Stub> stubCaptor =
-                ArgumentCaptor.forClass(ITransitionHandler.Stub.class);
-        verify(mMockHost).addHandler(stubCaptor.capture());
-        ITransitionHandler.Stub capturedStub = stubCaptor.getValue();
+        // Assert
+        verify(mMockHost).addHandler(any(ITransitionHandler.Stub.class));
+    }
 
-        capturedStub.startAnimation(mock(IBinder.class), mock(TransitionInfo.class),
-                mock(SurfaceControl.Transaction.class), mock(SurfaceControl.Transaction.class),
-                mockFinishBinder);
+    @Test
+    public void addHandler_startAnimation_delegatesToHandler() throws RemoteException {
+        // Arrange
+        RemoteAutoTaskStackControllerImpl mockTHandler =
+                mock(RemoteAutoTaskStackControllerImpl.class);
+        mProxy.addHandler(mockTHandler);
+        ITransitionHandler.Stub capturedStub = captureRegisteredStub();
+        IBinder transition = mock(IBinder.class);
+        TransitionInfo info = mock(TransitionInfo.class);
+        SurfaceControl.Transaction startT = mock(SurfaceControl.Transaction.class);
+        SurfaceControl.Transaction finishT = mock(SurfaceControl.Transaction.class);
 
+        // Act
+        capturedStub.startAnimation(transition, info, startT, finishT, mock(IBinder.class));
+
+        // Assert
         ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
         verify(mMainHandler).post(runnableCaptor.capture());
         runnableCaptor.getValue().run();
+        verify(mockTHandler).startAnimation(eq(transition), eq(info), eq(startT), eq(finishT),
+                any());
+    }
 
+    @Test
+    public void addHandler_onTransitionFinished_callsHostCallback() throws RemoteException {
+        // Arrange
+        RemoteAutoTaskStackControllerImpl mockTHandler =
+                mock(RemoteAutoTaskStackControllerImpl.class);
+        ITransitionFinishCallback mockFinishInterface = mock(ITransitionFinishCallback.class);
+        IBinder mockFinishBinder = mock(IBinder.class);
+        when(mockFinishBinder.queryLocalInterface(anyString())).thenReturn(mockFinishInterface);
+        mProxy.addHandler(mockTHandler);
+        ITransitionHandler.Stub capturedStub = captureRegisteredStub();
+        capturedStub.startAnimation(mock(IBinder.class), mock(TransitionInfo.class),
+                mock(SurfaceControl.Transaction.class), mock(SurfaceControl.Transaction.class),
+                mockFinishBinder);
+        ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(mMainHandler).post(runnableCaptor.capture());
+        runnableCaptor.getValue().run();
         ArgumentCaptor<Transitions.TransitionFinishCallback> finishCbCaptor =
                 ArgumentCaptor.forClass(Transitions.TransitionFinishCallback.class);
         verify(mockTHandler).startAnimation(any(), any(), any(), any(), finishCbCaptor.capture());
+        WindowContainerTransaction mockWct = mock(WindowContainerTransaction.class);
 
+        // Act
         finishCbCaptor.getValue().onTransitionFinished(mockWct);
 
+        // Assert
         verify(mockFinishInterface).onTransitionFinished(mockWct);
+    }
+
+    @Test
+    public void addHandler_mergeAnimation_delegatesToHandler() throws RemoteException {
+        // Arrange
+        RemoteAutoTaskStackControllerImpl mockTHandler =
+                mock(RemoteAutoTaskStackControllerImpl.class);
+        mProxy.addHandler(mockTHandler);
+        ITransitionHandler.Stub capturedStub = captureRegisteredStub();
+        IBinder transition = mock(IBinder.class);
+        TransitionInfo info = mock(TransitionInfo.class);
+        SurfaceControl.Transaction t = mock(SurfaceControl.Transaction.class);
+        IBinder mergeTarget = mock(IBinder.class);
+
+        // Act
+        capturedStub.mergeAnimation(transition, info, t, mergeTarget, mock(IBinder.class));
+
+        // Assert
+        ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(mMainHandler).post(runnableCaptor.capture());
+        runnableCaptor.getValue().run();
+        verify(mockTHandler).mergeAnimation(eq(transition), eq(info), eq(t), eq(mergeTarget),
+                any());
     }
 
     @Test
@@ -236,5 +288,12 @@ public class CarWmShellProxyTest {
 
         // Assert
         assertThat(result).isNull();
+    }
+
+    private ITransitionHandler.Stub captureRegisteredStub() throws RemoteException {
+        ArgumentCaptor<ITransitionHandler.Stub> stubCaptor =
+                ArgumentCaptor.forClass(ITransitionHandler.Stub.class);
+        verify(mMockHost).addHandler(stubCaptor.capture());
+        return stubCaptor.getValue();
     }
 }
