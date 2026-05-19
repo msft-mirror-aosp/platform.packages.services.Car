@@ -1081,7 +1081,7 @@ public class WatchdogPerfHandlerStableUnitTest extends AbstractExtendedMockitoTe
     }
 
     @Test
-    public void testAsyncFetchTodayIoUsageStats() throws Exception {
+    public void testAsyncSendTodayIoUsageStatsToDaemon() throws Exception {
         List<WatchdogStorage.IoUsageStatsEntry> ioUsageStatsEntries = Arrays.asList(
                 WatchdogStorageUnitTest.constructIoUsageStatsEntry(
                         /* userId= */ 100, "system_package", /* startTime */ 0,
@@ -1101,7 +1101,7 @@ public class WatchdogPerfHandlerStableUnitTest extends AbstractExtendedMockitoTe
                         /* totalTimesKilled= */ 10));
         when(mSpiedWatchdogStorage.getTodayIoUsageStats()).thenReturn(ioUsageStatsEntries);
 
-        mWatchdogPerfHandlerStable.asyncFetchTodayIoUsageStats();
+        mWatchdogPerfHandlerStable.asyncSendTodayIoUsageStatsToDaemon();
 
         ArgumentCaptor<List<UserPackageIoUsageStats>> userPackageIoUsageStatsCaptor =
                 ArgumentCaptor.forClass(List.class);
@@ -1127,7 +1127,7 @@ public class WatchdogPerfHandlerStableUnitTest extends AbstractExtendedMockitoTe
     }
 
     @Test
-    public void testAsyncFetchTodayIoUsageStatsWithDaemonRemoteException() throws Exception {
+    public void testAsyncSendTodayIoUsageStatsToDaemonWithDaemonRemoteException() throws Exception {
         List<WatchdogStorage.IoUsageStatsEntry> ioUsageStatsEntries = Arrays.asList(
                 WatchdogStorageUnitTest.constructIoUsageStatsEntry(
                         /* userId= */ 100, "system_package", /* startTime */ 0,
@@ -1149,7 +1149,7 @@ public class WatchdogPerfHandlerStableUnitTest extends AbstractExtendedMockitoTe
         doThrow(RemoteException.class)
                 .when(mMockCarWatchdogDaemonHelper).onTodayIoUsageStatsFetched(any());
 
-        mWatchdogPerfHandlerStable.asyncFetchTodayIoUsageStats();
+        mWatchdogPerfHandlerStable.asyncSendTodayIoUsageStatsToDaemon();
 
         verify(mMockCarWatchdogDaemonHelper,
                 timeout(MAX_DAEMON_CONNECTION_WAIT_TIME_MILLS)).onTodayIoUsageStatsFetched(any());

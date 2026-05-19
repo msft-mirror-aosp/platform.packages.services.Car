@@ -744,7 +744,7 @@ public final class CarWatchdogServiceUnitTest extends AbstractExtendedMockitoTes
     public void testRequestTodayIoUsageStats() throws Exception {
         mWatchdogServiceForSystemImpl.requestTodayIoUsageStats();
 
-        verify(mMockWatchdogPerfHandler).asyncFetchTodayIoUsageStats();
+        verify(mMockWatchdogPerfHandler).asyncSendTodayIoUsageStatsToDaemon();
     }
 
     @Test
