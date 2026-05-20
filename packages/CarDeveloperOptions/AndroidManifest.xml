@@ -3310,6 +3310,16 @@
         </activity-alias>
 
         <activity
+            android:name="com.android.settings.accessibility.setupwizard.TextReadingSetupWizardActivity"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="com.android.settings.accessibility.enable_setuplib_in_a11y_setup_page"
+            tools:node="merge"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
             android:name="com.android.settings.Settings$TextReadingSettingsActivity"
             android:enabled="false"
             android:exported="false"
