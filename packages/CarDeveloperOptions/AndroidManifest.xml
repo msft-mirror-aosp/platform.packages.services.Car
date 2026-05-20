@@ -3493,6 +3493,14 @@
             <intent-filter tools:node="removeAll"/>
         </activity>
 
+        <activity
+            android:name="com.android.settings.Settings$NotificationHighlightsActivity"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported, android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
 
         <activity
             android:name="com.android.settings.Settings$AdaptiveConnectivitySettingsActivity"
