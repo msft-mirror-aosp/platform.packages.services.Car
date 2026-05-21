@@ -113,14 +113,23 @@ public:
         watchdogServer = ICarWatchdog::fromBinder(
                 ndk::SpAIBinder(AServiceManager_waitForService(GetParam().c_str())));
         ASSERT_NE(watchdogServer.get(), nullptr);
-        const char* message =
-                watchdogServer->registerClient(nullptr, TimeoutLength::TIMEOUT_CRITICAL)
-                        .getMessage();
+
+        std::shared_ptr<MockCarWatchdogClient> dummyClient =
+                SharedRefBase::make<MockCarWatchdogClient>();
+
+        ScopedAStatus status =
+                watchdogServer->registerClient(dummyClient, TimeoutLength::TIMEOUT_CRITICAL);
+        const char* message = status.getMessage();
+
         if (message != nullptr &&
             std::string(message) == "Unsupported operation in I/O watchdog daemon.") {
             isDaemonIoWatchdog = true;
         } else {
             isDaemonIoWatchdog = false;
+        }
+
+        if (status.isOk()) {
+            watchdogServer->unregisterClient(dummyClient);
         }
     }
 
