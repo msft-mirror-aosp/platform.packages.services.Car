@@ -1416,6 +1416,48 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    public void testSwitchUser_targetUserDeletedAsynchronously() throws Exception {
+        int targetUserId = 15;
+        UserHandle targetUser = UserHandle.of(targetUserId);
+
+        // Mock getExistingUserHandle to return targetUser first (initial switchUser check)
+        // and then null (createUserSwitchRequest on handler thread and subsequent calls).
+        when(mMockedUserHandleHelper.getExistingUserHandle(targetUserId))
+                .thenReturn(targetUser)
+                .thenReturn(null);
+
+        mockExistingUsersAndCurrentUser(mAdminUser);
+        mockUmGetUserSwitchability(mMockedUserManager, UserManager.SWITCHABILITY_STATUS_OK);
+
+        // Mock HAL switch user to respond success. We bypass mockHalSwitch because
+        // targetUser flags will be 0 (since user was deleted before createUserSwitchRequest).
+        int requestId = 42;
+        mSwitchUserResponse.status = SwitchUserStatus.SUCCESS;
+        mSwitchUserResponse.requestId = requestId;
+
+        doAnswer((invocation) -> {
+            HalCallback<SwitchUserResponse> callback = invocation.getArgument(2);
+            callback.onResponse(HalCallback.STATUS_OK, mSwitchUserResponse);
+            return null;
+        }).when(mUserHal).switchUser(
+                isSwitchUserRequest(0, mAdminUserId, targetUserId),
+                eq(ASYNC_CALL_TIMEOUT_MS),
+                any()
+        );
+
+        // Trigger switchUser
+        switchUser(targetUserId, ASYNC_CALL_TIMEOUT_MS, mUserSwitchResultCallbackImpl);
+
+        // Assert result is STATUS_ANDROID_FAILURE (ActivityManager returned false by default)
+        assertUserSwitchResult(getUserSwitchResult(),
+                UserSwitchResult.STATUS_ANDROID_FAILURE);
+
+        // Verify HAL was notified that the switch failed on Android
+        assertPostSwitch(requestId, mAdminUserId, targetUserId);
+        verifyNoLogoutUser();
+    }
+
+    @Test
     public void testSwitchUser_noUserSwitchability() throws Exception {
         UserHandle currentUser = mAdminUser;
         mockExistingUsersAndCurrentUser(mExistingUsers, currentUser);

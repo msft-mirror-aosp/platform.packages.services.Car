@@ -774,7 +774,10 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         UserHandle currentUser = mUserHandleHelper.getExistingUserHandle(currentUserId);
 
         if (currentUser == null) {
-            Slogf.wtf(TAG, "Current user (%d) doesn't exist", currentUserId);
+            // If the current user was deleted asynchronously during the suspend transition,
+            // return early to prevent NullPointerException downstream in canReplaceGuestUser.
+            Slogf.w(TAG, "Current user (%d) doesn't exist", currentUserId);
+            return;
         }
 
         if (!mInitialUserSetter.canReplaceGuestUser(currentUser)) return; // Not a guest
@@ -1879,8 +1882,17 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             @NonNull UsersInfo usersInfo) {
         UserHandle targetUser = mUserHandleHelper.getExistingUserHandle(targetUserId);
         UserInfo halTargetUser = new UserInfo();
-        halTargetUser.userId = targetUser.getIdentifier();
-        halTargetUser.flags = UserHalHelper.convertFlags(mUserHandleHelper, targetUser);
+        halTargetUser.userId = targetUserId;
+        if (targetUser == null) {
+            // If the target user was deleted asynchronously before the switch request executed
+            // on the handler thread, proceed with 0 flags. ActivityManagerService will safely
+            // reject the switch downstream and return failure, which we will report to the HAL.
+            Slogf.e(TAG, "createUserSwitchRequest: target user %d does not exist. "
+                    + "Proceeding with 0 flags.", targetUserId);
+            halTargetUser.flags = 0;
+        } else {
+            halTargetUser.flags = UserHalHelper.convertFlags(mUserHandleHelper, targetUser);
+        }
         SwitchUserRequest request = UserHalHelper.emptySwitchUserRequest();
         request.targetUser = halTargetUser;
         request.usersInfo = usersInfo;
