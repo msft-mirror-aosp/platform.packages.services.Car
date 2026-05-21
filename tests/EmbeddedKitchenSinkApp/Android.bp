@@ -109,6 +109,8 @@ android_app {
         "androidx.compose.ui_ui",
         "kotlin-stdlib",
         "androidx.lifecycle_lifecycle-runtime-ktx",
+        "androidx.glance_glance-appwidget",
+        "androidx.glance_glance",
     ],
 
     plugins: [

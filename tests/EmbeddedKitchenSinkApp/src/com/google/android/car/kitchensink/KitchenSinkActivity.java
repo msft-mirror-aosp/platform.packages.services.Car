@@ -118,6 +118,7 @@ import com.google.android.car.kitchensink.volume.VolumeTestFragment;
 import com.google.android.car.kitchensink.watchdog.CarWatchdogTestFragment;
 import com.google.android.car.kitchensink.weblinks.WebLinksTestFragment;
 import com.google.android.car.kitchensink.widgets.AppWidgetPickerFragment;
+import com.google.android.car.kitchensink.widgets.widgetcatalog.WidgetCatalogFragment;
 
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
@@ -382,6 +383,7 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("Camera2", Camera2TestFragment.class),
             new Pair<>(RadioTestFragment.FRAGMENT_NAME, RadioTestFragment.class),
             new Pair<>("App Widgets", AppWidgetPickerFragment.class),
+            new Pair<>("Widget Catalog", WidgetCatalogFragment.class),
             new Pair<>("ACE", AceFragment.class));
 
     public KitchenSinkActivity() {

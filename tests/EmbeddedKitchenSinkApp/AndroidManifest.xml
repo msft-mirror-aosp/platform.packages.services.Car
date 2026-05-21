@@ -667,5 +667,145 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <!-- Widget catalog: -->
+
+        <!-- Widget 1 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget1Provider"
+            android:label="Basic Info"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_1_info" />
+        </receiver>
+
+        <!-- Widget 2 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget2Provider"
+            android:label="Resizable Info"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_2_info" />
+        </receiver>
+
+        <!-- Widget 3 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget3Provider"
+            android:label="Collection (List)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_3_info" />
+        </receiver>
+
+        <service android:name=".widgets.widgetcatalog.Widget3Service"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Widget 4 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget4Provider"
+            android:label="Collection (Grid)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_4_info" />
+        </receiver>
+
+        <service android:name=".widgets.widgetcatalog.Widget4Service"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Widget 5 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget5Provider"
+            android:label="Control (Buttons)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_5_info" />
+        </receiver>
+
+        <!-- Widget 6 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget6Provider"
+            android:label="Hybrid (Info+Control)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_6_info" />
+        </receiver>
+
+        <activity android:name=".widgets.widgetcatalog.Widget7ConfigActivity"
+            android:label="Widget Configuration"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Widget 7 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget7Provider"
+            android:label="Configurable Widget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_7_info" />
+        </receiver>
+
+        <!-- Widget 8 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget8Provider"
+            android:label="Responsive (Android 12)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_8_info" />
+        </receiver>
+
+        <!-- Widget 9 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget9Provider"
+            android:label="Exact Size (Android 12)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_9_info" />
+        </receiver>
+
+        <!-- Widget 10 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget10Receiver"
+            android:label="Jetpack Glance"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_10_info" />
+        </receiver>
+
+        <!-- Widget 11 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget11Provider"
+            android:label="Compound Buttons"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_11_info" />
+        </receiver>
+
+        <service android:name=".widgets.widgetcatalog.Widget11Service"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
      </application>
 </manifest>
