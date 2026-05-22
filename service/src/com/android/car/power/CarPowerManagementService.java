@@ -64,6 +64,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.frameworks.automotive.powerpolicy.internal.ICarPowerPolicySystemNotification;
+import android.frameworks.automotive.powerpolicy.internal.PolicyState;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReport;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReq;
 import android.hardware.automotive.vehicle.VehicleApPowerStateShutdownParam;
@@ -185,7 +187,11 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private static final long CAR_POWER_MANAGEMENT_DAEMON_BIND_RETRY_INTERVAL_MS = 500;
     private static final int CAR_POWER_MANAGEMENT_DAEMON_BIND_MAX_RETRY = 10;
     private static final long CAR_POWER_MANAGEMENT_DEFINITION_TIMEOUT_MS = 500;
-    private static final String CAR_POWER_MANAGEMENT_DAEMON_INTERFACE =
+    // TODO(b/286303350): remove once power policy refactor complete, replace w/refactored version
+    private static final String CAR_POWER_POLICY_DAEMON_INTERFACE =
+            "android.frameworks.automotive.powerpolicy.internal.ICarPowerPolicySystemNotification/"
+                    + "default";
+    private static final String REFACTORED_CAR_POWER_MANAGEMENT_DAEMON_INTERFACE =
             "android.automotive.power.internal.ICarPowerManagementDelegate/default";
 
     private static final int SHUTDOWN_POLLING_INTERVAL_DEFAULT_MS = 2000;
@@ -238,7 +244,10 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private final String mPowerPolicyHandlerThreadName = mHandlerThreadName + " power policy";
     private final HandlerThread mPowerPolicyHandlerThread =
             com.android.car.CarServiceUtils.acquireHandlerThread(mPowerPolicyHandlerThreadName);
-    private final Handler mPowerPolicyHandler = new Handler(mPowerPolicyHandlerThread.getLooper());
+    // Handler used to sequence callbacks from carpowerpolicyd to avoid race conditions
+    // between component state updates and policy application results.
+    private final PowerPolicyHandler mPowerPolicyHandler =
+            new PowerPolicyHandler(mPowerPolicyHandlerThread.getLooper());
     // The listeners that complete simply by returning from onStateChanged()
     private final PowerManagerCallbackList<ICarPowerStateListener> mPowerManagerListeners =
             new PowerManagerCallbackList<>(
@@ -315,12 +324,29 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private boolean mRebootAfterGarageMode;
     @GuardedBy("mLock")
     private boolean mGarageModeShouldExitImmediately;
+    // TODO(b/286303350): remove once power policy refactor complete
     @GuardedBy("mLock")
-    private ICarPowerManagementDelegate mCarPowerManagementDaemon;
+    private ICarPowerPolicySystemNotification mCarPowerPolicyDaemon;
+    // TODO(b/286303350): rename "mCarPowerManagementDaemon" once power policy refactor complete
+    @GuardedBy("mLock")
+    private ICarPowerManagementDelegate mRefactoredCarPowerManagementDaemon;
     @GuardedBy("mLock")
     private boolean mConnectionInProgress;
     private BinderHandler mBinderHandler;
     private boolean mPowerPoliciesInitialized;
+    // TODO(b/286303350): remove after policy refactor, since daemon will be source of truth
+    @GuardedBy("mLock")
+    private String mCurrentPowerPolicyId;
+    // TODO(b/286303350): remove after policy refactor, since daemon will control power policy
+    @GuardedBy("mLock")
+    private String mPendingPowerPolicyId;
+    @GuardedBy("mLock")
+    private String mCurrentPowerPolicyGroupId;
+    @GuardedBy("mLock")
+    private boolean mIsPowerPolicyLocked;
+    // TODO(b/286303350): remove after policy refactor, since daemon will control power policy
+    @GuardedBy("mLock")
+    private boolean mHasControlOverDaemon;
     private final CountDownLatch mPowerPolicyInitializationLatch = new CountDownLatch(1);
     @GuardedBy("mLock")
     private CarPowerPolicy mCurrentAccumulatedPowerPolicy = getInitialAccumulatedPowerPolicy();
@@ -361,6 +387,16 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private FeatureFlags mFeatureFlags = new FeatureFlagsImpl();
     @GuardedBy("mSimulationWaitObject")
     private boolean mBlockFromSimulatedCancelEvent;
+
+    @VisibleForTesting
+    void readPowerPolicyFromXml(InputStream inputStream)
+            throws IOException, PolicyReader.PolicyXmlException, XmlPullParserException {
+        mPolicyReader.readPowerPolicyFromXml(inputStream);
+        Integer[] customComponents =
+                new Integer[mPolicyReader.getCustomComponents().values().size()];
+        mPolicyReader.getCustomComponents().values().toArray(customComponents);
+        mPowerComponentHandler.registerCustomComponents(customComponents);
+    }
 
     interface ActionOnDeath<T extends IInterface> {
         void take(T listener);
@@ -572,8 +608,17 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
         // In a real situation, this should be null.
         IInterface powerManagementDaemon = builder.mPowerManagementDaemon;
-        mCarPowerManagementDaemon = (ICarPowerManagementDelegate) powerManagementDaemon;
-        mPowerPoliciesInitialized = false;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            mRefactoredCarPowerManagementDaemon =
+                    (ICarPowerManagementDelegate) powerManagementDaemon;
+            mPowerPoliciesInitialized = false;
+        } else {
+            mCarPowerPolicyDaemon = (ICarPowerPolicySystemNotification) powerManagementDaemon;
+            if (powerManagementDaemon != null) {
+                // For testing purpose
+                mHasControlOverDaemon = true;
+            }
+        }
         mWifiManager = mContext.getSystemService(WifiManager.class);
         mTetheringManager = mContext.getSystemService(TetheringManager.class);
         mWifiStateFile = new AtomicFile(
@@ -583,8 +628,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         mWifiAdjustmentForSuspend = isWifiAdjustmentForSuspendConfig();
         mPowerComponentHandler = Objects.requireNonNullElseGet(builder.mPowerComponentHandler,
                 () -> new PowerComponentHandler(mContext, mSystemInterface));
-        mSilentModeHandler = new SilentModeHandler(this, builder.mSilentModeHwStatePath,
-                builder.mSilentModeKernelStatePath, builder.mBootReason);
+        mSilentModeHandler = new SilentModeHandler(this, mFeatureFlags,
+                builder.mSilentModeHwStatePath, builder.mSilentModeKernelStatePath,
+                builder.mBootReason);
         mMaxSuspendWaitDurationMs = Math.max(MIN_SUSPEND_WAIT_DURATION_MS,
                 Math.min(getMaxSuspendWaitDurationConfig(), MAX_SUSPEND_WAIT_DURATION_MS));
         mScreenOffHandler = Objects.requireNonNullElseGet(builder.mScreenOffHandler, () ->
@@ -595,14 +641,14 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     public void destroy() {
         mPolicyCallbackHelper.stop();
         mHandler.cancelAll();
+        mPowerPolicyHandler.cancelAll();
         mStateNotificationHandler.cancelAll();
         mBroadcastHandler.removeCallbacksAndMessages(null);
-        mPowerPolicyHandler.removeCallbacksAndMessages(null);
         try {
             CarServiceUtils.releaseHandlerThread(mHandlerThreadName);
             CarServiceUtils.releaseHandlerThread(mBroadcastHandlerThreadName);
-            CarServiceUtils.releaseHandlerThread(POWER_STATE_NOTIFY_THREAD_NAME);
             CarServiceUtils.releaseHandlerThread(mPowerPolicyHandlerThreadName);
+            CarServiceUtils.releaseHandlerThread(POWER_STATE_NOTIFY_THREAD_NAME);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -631,7 +677,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @Override
     public void init() {
         Trace.traceBegin(TraceHelper.TRACE_TAG_CAR_SERVICE, "init");
-        mPolicyReader.init();
+        mPolicyReader.init(mFeatureFlags);
         mPowerComponentHandler.init(mPolicyReader.getCustomComponents());
         mHal.setListener(this);
         mSystemInterface.init(this, mUserService);
@@ -657,11 +703,15 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         synchronized (mLock) {
             clearWaitingForCompletion(/* clearQueue= */ false);
             mCurrentState = null;
-            mCarPowerManagementDaemon = null;
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                mRefactoredCarPowerManagementDaemon = null;
+            } else {
+                mCarPowerPolicyDaemon = null;
+            }
             mHandler.cancelAll();
+            mPowerPolicyHandler.cancelAll();
             mStateNotificationHandler.cancelAll();
             mBroadcastHandler.removeCallbacksAndMessages(null);
-            mPowerPolicyHandler.removeCallbacksAndMessages(null);
             mListenersWeAreWaitingFor.clear();
             if (NativePowerNotificationsFlag.isFeatureSupported()) {
                 mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
@@ -690,10 +740,10 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             writer.printf("mShutdownPrepareTimeMs: %d\n", mShutdownPrepareTimeMs);
             writer.printf("mRebootAfterGarageMode: %b\n", mRebootAfterGarageMode);
             writer.printf("mSwitchGuestUserBeforeSleep: %b\n", mSwitchGuestUserBeforeSleep);
-            writer.printf("mCurrentPowerPolicyId: %s\n",
-                    mCurrentAccumulatedPowerPolicy == null
-                            ? null
-                            : mCurrentAccumulatedPowerPolicy.getPolicyId());
+            writer.printf("mCurrentPowerPolicyId: %s\n", mCurrentPowerPolicyId);
+            writer.printf("mPendingPowerPolicyId: %s\n", mPendingPowerPolicyId);
+            writer.printf("mCurrentPowerPolicyGroupId: %s\n", mCurrentPowerPolicyGroupId);
+            writer.printf("mIsPowerPolicyLocked: %b\n", mIsPowerPolicyLocked);
             writer.printf("mMaxSuspendWaitDurationMs: %d\n", mMaxSuspendWaitDurationMs);
             writer.printf("config_maxSuspendWaitDuration: %d\n", getMaxSuspendWaitDurationConfig());
             writer.printf("mWifiStateFile: %s\n", mWifiStateFile);
@@ -758,11 +808,11 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             proto.write(CarPowerDumpProto.REBOOT_AFTER_GARAGE_MODE, mRebootAfterGarageMode);
             proto.write(
                     CarPowerDumpProto.SWITCH_GUEST_USER_BEFORE_SLEEP, mSwitchGuestUserBeforeSleep);
-            if (mCurrentAccumulatedPowerPolicy != null
-                    && mCurrentAccumulatedPowerPolicy.getPolicyId() != null) {
-                proto.write(CarPowerDumpProto.CURRENT_POWER_POLICY_ID,
-                        mCurrentAccumulatedPowerPolicy.getPolicyId());
-            }
+            proto.write(CarPowerDumpProto.CURRENT_POWER_POLICY_ID, mCurrentPowerPolicyId);
+            proto.write(CarPowerDumpProto.PENDING_POWER_POLICY_ID, mPendingPowerPolicyId);
+            proto.write(
+                    CarPowerDumpProto.CURRENT_POWER_POLICY_GROUP_ID, mCurrentPowerPolicyGroupId);
+            proto.write(CarPowerDumpProto.IS_POWER_POLICY_LOCKED, mIsPowerPolicyLocked);
             proto.write(CarPowerDumpProto.MAX_SUSPEND_WAIT_DURATION_MS, mMaxSuspendWaitDurationMs);
             proto.write(CarPowerDumpProto.MAX_SUSPEND_WAIT_DURATION_CONFIG,
                     getMaxSuspendWaitDurationConfig());
@@ -911,7 +961,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             mCurrentState = newState;
         }
         mHandler.cancelProcessingComplete();
-        mStateNotificationHandler.notifyPowerStateChange(newState.mCarPowerStateListenerState);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            mStateNotificationHandler.notifyPowerStateChange(newState.mCarPowerStateListenerState);
+        }
 
         Slogf.i(TAG, "setCurrentState %s", newState);
         CarStatsLogHelper.logPowerState(newState.mState);
@@ -950,24 +1002,30 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         Slogf.i(TAG, "Notifying CPPD of power state (%s) with expiration duration of %d ms",
                 powerStateName, expirationTimeMs);
 
-        mPolicyCallbackHelper.runOrSchedule(mHandler, (daemon) -> {
-            int changeId = mPowerChangeIdCounter.getAndIncrement();
-            if (isCompletionAllowed(newState)
-                    && newState != CarPowerManager.STATE_SHUTDOWN_PREPARE) {
-                synchronized (mLock) {
-                    mWaitingNativeListenerChangeId = changeId;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            mPolicyCallbackHelper.runOrSchedule(mHandler, (daemon) -> {
+                int changeId = mPowerChangeIdCounter.getAndIncrement();
+                if (isCompletionAllowed(newState)
+                        && newState != CarPowerManager.STATE_SHUTDOWN_PREPARE) {
+                    synchronized (mLock) {
+                        mWaitingNativeListenerChangeId = changeId;
+                    }
                 }
-            }
-            try {
-                daemon.notifyPowerStateChange(changeId, newState, expirationTimeMs);
-            } catch (IllegalArgumentException | SecurityException | RemoteException e) {
-                Slogf.e(TAG, e, "Failed to notify daemon of power state(%s)", powerStateName);
-                synchronized (mLock) {
-                    // If an exception occurs, no reason to wait on native listener completion
-                    mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
+                try {
+                    daemon.notifyPowerStateChange(changeId, newState, expirationTimeMs);
+                } catch (IllegalArgumentException | SecurityException | RemoteException e) {
+                    Slogf.e(TAG, e, "Failed to notify daemon of power state(%s)", powerStateName);
+                    synchronized (mLock) {
+                        // If an exception occurs, no reason to wait on native listener completion
+                        mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
+                    }
                 }
-            }
-        });
+            });
+            return;
+        }
+
+        Slogf.w(TAG, "Failed to notify car power management daemon of power state change "
+                + "to %s, refactoring not enabled", powerStateName);
     }
     private void handleWaitForVhal(CpmsState state) {
         @CarPowerManager.CarPowerState int carPowerStateListenerState =
@@ -975,6 +1033,14 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         // TODO(b/177478420): Restore Wifi, Audio, Location, and Bluetooth, if they are artificially
         // modified for S2R.
         mSilentModeHandler.querySilentModeHwState();
+
+        if (!mFeatureFlags.carPowerPolicyRefactoring()) {
+            applyDefaultPowerPolicyForState(CarPowerManager.STATE_WAIT_FOR_VHAL,
+                    PolicyReader.POWER_POLICY_ID_INITIAL_ON);
+            if (!mSilentModeHandler.isSilentMode()) {
+                cancelPreemptivePowerPolicy();
+            }
+        }
 
         sendPowerManagerEvent(carPowerStateListenerState, INVALID_TIMEOUT);
         // Inspect CarPowerStateListenerState to decide which message to send via VHAL
@@ -1049,6 +1115,14 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             updateCarUserNoticeServiceIfNecessary();
         }
 
+        if (!mFeatureFlags.carPowerPolicyRefactoring()) {
+            if (!mSilentModeHandler.isSilentMode()) {
+                cancelPreemptivePowerPolicy();
+            }
+            applyDefaultPowerPolicyForState(VehicleApPowerStateReport.ON,
+                    PolicyReader.POWER_POLICY_ID_ALL_ON);
+        }
+
         sendPowerManagerEvent(CarPowerManager.STATE_ON, INVALID_TIMEOUT);
 
         mHal.sendOn();
@@ -1084,6 +1158,25 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             Slogf.wtf(TAG, e, "Should have factory reset, but failed");
             return false;
         }
+    }
+
+    // TODO(b/286303350): remove once power policy refactor is complete, CPPD will handle applying
+    //                    default power policies according to state
+    private void applyDefaultPowerPolicyForState(@CarPowerManager.CarPowerState int state,
+            @Nullable String fallbackPolicyId) {
+        Slogf.i(TAG, "Applying the default power policy for %s", powerStateToString(state));
+        CarPowerPolicy policy;
+        synchronized (mLock) {
+            policy = mPolicyReader
+                    .getDefaultPowerPolicyForState(mCurrentPowerPolicyGroupId, state);
+        }
+        if (policy == null && fallbackPolicyId == null) {
+            Slogf.w(TAG, "No default power policy for %s is found", powerStateToString(state));
+            return;
+        }
+        String policyId = policy == null ? fallbackPolicyId : policy.getPolicyId();
+        applyPowerPolicy(policyId, /* delayNotification= */ false, /* upToDaemon= */ true,
+                /* force= */ false);
     }
 
     /**
@@ -1122,8 +1215,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             case CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE:
                 updateShutdownPrepareStatus(currentState);
                 boolean isComplete = false;
-                if (prevState != null &&
-                        prevState.mCarPowerStateListenerState == STATE_SHUTDOWN_PREPARE) {
+                if (prevState.mCarPowerStateListenerState == STATE_SHUTDOWN_PREPARE) {
                     // Received request to update SHUTDOWN target
                     currentState = new CpmsState(currentState.mState,
                             prevState.mCarPowerStateListenerState,
@@ -1149,8 +1241,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                                 "Received 2nd shutdown request after listeners were completed");
                         finishShutdownPrepare();
                     }
-                } else if (prevState != null &&
-                        prevState.mCarPowerStateListenerState == STATE_PRE_SHUTDOWN_PREPARE) {
+                } else if (prevState.mCarPowerStateListenerState == STATE_PRE_SHUTDOWN_PREPARE) {
                     synchronized (mLock) {
                         isComplete = arePowerStateChangeListenersCompleteLocked();
                     }
@@ -1771,8 +1862,12 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     private void doHandleSuspend(boolean simulatedMode) {
         int status;
-        status = applyPowerPolicy(PolicyReader.POWER_POLICY_ID_SUSPEND_PREP,
-                /* delayNotification= */ false, /* force= */ true);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            status = applyPowerPolicy(PolicyReader.POWER_POLICY_ID_SUSPEND_PREP,
+                    /* delayNotification= */ false, /* upToDaemon= */ false, /* force= */ true);
+        } else {
+            status = applyPreemptivePowerPolicy(PolicyReader.POWER_POLICY_ID_SUSPEND_PREP);
+        }
         if (status != PolicyOperationStatus.OK) {
             Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(status));
         }
@@ -1913,7 +2008,12 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     }
 
     private void doHandlePowerPolicyNotification(PowerPolicyChangeNotification notification) {
-        notifyPowerPolicyChange(notification);
+        // Sending notification of power policy change triggered through CarPowerManager API.
+        if (notification.legacyNotification) {
+            notifyPowerPolicyChange(notification, /* upToDaemon= */ true, /* force= */ false);
+        } else {
+            notifyPowerPolicyChange(notification);
+        }
     }
 
     /**
@@ -2076,8 +2176,12 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @Override
     public CarPowerPolicy getCurrentPowerPolicy() {
         CarServiceUtils.assertPermission(mContext, Car.PERMISSION_READ_CAR_POWER_POLICY);
-        synchronized (mLock) {
-            return mCurrentAccumulatedPowerPolicy;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            synchronized (mLock) {
+                return mCurrentAccumulatedPowerPolicy;
+            }
+        } else {
+            return mPowerComponentHandler.getAccumulatedPolicy();
         }
     }
 
@@ -2091,7 +2195,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         Preconditions.checkArgument(policyId != null, "policyId cannot be null");
         Preconditions.checkArgument(!policyId.startsWith(PolicyReader.SYSTEM_POWER_POLICY_PREFIX),
                 "System power policy cannot be applied by apps");
-        int status = applyPowerPolicy(policyId, /* delayNotification= */ true,
+        // notify daemon of power policy change not needed after policy refactor
+        boolean upToDaemon = !mFeatureFlags.carPowerPolicyRefactoring();
+        int status = applyPowerPolicy(policyId, /* delayNotification= */ true, upToDaemon,
                 /* force= */ false);
         if (status != PolicyOperationStatus.OK) {
             throw new IllegalArgumentException(PolicyOperationStatus.errorCodeToString(status));
@@ -2106,20 +2212,33 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         Slogf.i(TAG, "setPowerPolicyGroup(%s)", policyGroupId);
         CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CONTROL_CAR_POWER_POLICY);
         Preconditions.checkArgument(policyGroupId != null, "policyGroupId cannot be null");
-        ICarPowerManagementDelegate daemon;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            ICarPowerManagementDelegate daemon;
+            synchronized (mLock) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+            try {
+                daemon.setPowerPolicyGroup(policyGroupId);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("Policy group ID is invalid");
+            } catch (SecurityException e) {
+                Slogf.e(TAG, e, "Failed to set power policy group, insufficient permissions");
+            }
+            synchronized (mLock) {
+                mCurrentPowerPolicyGroupId = policyGroupId;
+            }
+        } else {
+            int status = setCurrentPowerPolicyGroup(policyGroupId);
+            if (status != PolicyOperationStatus.OK) {
+                throw new IllegalArgumentException(PolicyOperationStatus.errorCodeToString(status));
+            }
+        }
+    }
+
+    @VisibleForTesting
+    String getCurrentPowerPolicyGroupId() {
         synchronized (mLock) {
-            daemon = mCarPowerManagementDaemon;
-        }
-        if (daemon == null) {
-            throw new IllegalStateException("Car power management daemon is not available");
-        }
-        try {
-            daemon.setPowerPolicyGroup(policyGroupId);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Policy group ID is invalid");
-        } catch (SecurityException e) {
-            Slogf.e(TAG, e, "Failed to set power policy group, insufficient permissions");
-            throw e;
+            return mCurrentPowerPolicyGroupId;
         }
     }
 
@@ -2169,6 +2288,17 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             Binder.restoreCallingIdentity(token);
         }
         mSystemInterface.setDisplayState(displayId, enable);
+    }
+
+    // TODO(b/286303350): remove once power policy refactor complete; CPPD will handle power policy
+    //                    change in response to silent mode status changes
+    void notifySilentModeChange(boolean silent) {
+        Slogf.i(TAG, "Silent mode is set to %b", silent);
+        if (silent) {
+            applyPreemptivePowerPolicy(PolicyReader.POWER_POLICY_ID_NO_USER_INTERACTION);
+        } else {
+            cancelPreemptivePowerPolicy();
+        }
     }
 
     private void handleListenerCompletion(int state, ICarPowerStateListener listener,
@@ -2301,11 +2431,11 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                         convertPowerPolicyFromDaemon(accumulatedPolicy);
                 updateCurrentPowerPolicy(currentAccumulatedPolicy);
                 String policyId = accumulatedPolicy.policyId;
-                Slogf.i(TAG, "Queueing power policy notification (ID: %s) "
-                        + "in the handler", policyId);
+                Slogf.i(TAG, "Queueing power policy notification (ID: %s) in the handler",
+                        policyId);
                 mHandler.handlePowerPolicyNotification(new PowerPolicyChangeNotification(
                         mPowerComponentHandler.getLastModifiedComponents(),
-                        currentAccumulatedPolicy));
+                        currentAccumulatedPolicy, /* legacyNotification= */ false));
             });
         }
 
@@ -2356,57 +2486,125 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     @VisibleForTesting
     public void initializePowerPolicy() {
-        ICarPowerManagementDelegate daemon;
-        synchronized (mLock) {
-            daemon = mCarPowerManagementDaemon;
-        }
-        PowerPolicyInitData powerPolicyInitData;
-        if (daemon != null) {
-            try {
-                PowerPolicyCallback powerPolicyCallback = new PowerPolicyCallback();
-                powerPolicyInitData = daemon.notifyCarServiceReady(powerPolicyCallback);
-            } catch (IllegalArgumentException | RemoteException e) {
-                Slogf.e(TAG, e, "Failed to tell car power management daemon that CarService is "
-                        + "ready");
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            ICarPowerManagementDelegate daemon;
+            synchronized (mLock) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+            PowerPolicyInitData powerPolicyInitData;
+            if (daemon != null) {
+                try {
+                    PowerPolicyCallback powerPolicyCallback = new PowerPolicyCallback();
+                    powerPolicyInitData = daemon.notifyCarServiceReady(powerPolicyCallback);
+                } catch (IllegalArgumentException | RemoteException e) {
+                    Slogf.e(TAG, e, "Failed to tell car power management daemon that CarService is "
+                            + "ready");
+                    return;
+                }
+            } else {
+                Slogf.w(TAG, "Failed to notify car service is ready, car power management "
+                                + "daemon is not available");
                 return;
             }
-        } else {
-            Slogf.w(TAG, "Failed to notify car service is ready, car power management "
-                            + "daemon is not available");
-            return;
-        }
-        mPolicyCallbackHelper.setPolicyCallbackReady(daemon);
-        int[] registeredCustomComponents = powerPolicyInitData.registeredCustomComponents;
-        Integer[] customComponents = new Integer[registeredCustomComponents.length];
-        for (int i = 0; i < customComponents.length; i++) {
-            customComponents[i] = registeredCustomComponents[i];
-        }
-        mPowerComponentHandler.registerCustomComponents(customComponents);
-        initializeRegisteredPowerPolicies(powerPolicyInitData.registeredPolicies);
-        CarPowerPolicy currentPolicy;
-        synchronized (mLock) {
-            currentPolicy = mCurrentAccumulatedPowerPolicy;
-        }
-        if (mIsReconnectionToPowerDaemon.get() && currentPolicy != null) {
-            // If we've already connected to the power daemon and have reconnected, the daemon
-            // most likely crashed and lost the power policy state, so use CPMS' current policy
-            // instead.
-            int status = applyPowerPolicy(currentPolicy.getPolicyId(),
-                    /* delayNotification= */ true, /* force= */ false);
-            if (status != PolicyOperationStatus.OK) {
-                throw new IllegalArgumentException(
-                        PolicyOperationStatus.errorCodeToString(status));
+            mPolicyCallbackHelper.setPolicyCallbackReady(daemon);
+            int[] registeredCustomComponents = powerPolicyInitData.registeredCustomComponents;
+            Integer[] customComponents = new Integer[registeredCustomComponents.length];
+            for (int i = 0; i < customComponents.length; i++) {
+                customComponents[i] = registeredCustomComponents[i];
+            }
+            mPowerComponentHandler.registerCustomComponents(customComponents);
+            initializeRegisteredPowerPolicies(powerPolicyInitData.registeredPolicies);
+            CarPowerPolicy currentPolicy;
+            synchronized (mLock) {
+                currentPolicy = mCurrentAccumulatedPowerPolicy;
+            }
+            if (mIsReconnectionToPowerDaemon.get() && currentPolicy != null) {
+                // If we've already connected to the power daemon and have reconnected, the daemon
+                // most likely crashed and lost the power policy state, so use CPMS' current policy
+                // instead.
+                int status = applyPowerPolicy(currentPolicy.getPolicyId(),
+                        /* delayNotification= */ true, /* upToDaemon= */ false, /* force= */ false);
+                if (status != PolicyOperationStatus.OK) {
+                    throw new IllegalArgumentException(
+                            PolicyOperationStatus.errorCodeToString(status));
+                }
+            } else {
+                CarPowerPolicy currentPowerPolicy = convertPowerPolicyFromDaemon(
+                        powerPolicyInitData.currentPowerPolicy);
+                updateCurrentPowerPolicy(currentPowerPolicy);
+                mPowerComponentHandler.applyPowerPolicy(currentPowerPolicy);
+                notifyPowerPolicyChange(new PowerPolicyChangeNotification(
+                        mPowerComponentHandler.getLastModifiedComponents(),
+                        currentPowerPolicy, /* legacyNotification= */ false));
             }
         } else {
-            CarPowerPolicy currentPowerPolicy = convertPowerPolicyFromDaemon(
-                    powerPolicyInitData.currentPowerPolicy);
-            updateCurrentPowerPolicy(currentPowerPolicy);
-            mPowerComponentHandler.applyPowerPolicy(currentPowerPolicy);
-            notifyPowerPolicyChange(new PowerPolicyChangeNotification(
-                    mPowerComponentHandler.getLastModifiedComponents(),
-                    currentPowerPolicy));
+            Slogf.i(TAG, "CPMS is taking control from carpowerpolicyd");
+            ICarPowerPolicySystemNotification daemon;
+            synchronized (mLock) {
+                daemon = mCarPowerPolicyDaemon;
+            }
+            PolicyState state;
+            if (daemon != null) {
+                try {
+                    state = daemon.notifyCarServiceReady();
+                } catch (RemoteException e) {
+                    Slogf.e(TAG, e, "Failed to tell car power management daemon that "
+                            + "CarService is ready");
+                    return;
+                }
+            } else {
+                Slogf.w(TAG,
+                        "Failed to notify car service is ready. car power management daemon "
+                                + "is not available");
+                return;
+            }
+
+            String currentPowerPolicyId;
+            String currentPolicyGroupId;
+            synchronized (mLock) {
+                mHasControlOverDaemon = true;
+                currentPowerPolicyId = mCurrentPowerPolicyId;
+                currentPolicyGroupId = mCurrentPowerPolicyGroupId;
+            }
+            // If the current power policy or the policy group has been modified by CPMS, we ignore
+            // the power policy or the policy group passed from car power management daemon, and
+            // notifies the current power policy to the daemon.
+            if (currentPowerPolicyId == null || currentPowerPolicyId.isEmpty()) {
+                Slogf.i(TAG, "Attempting to apply the power policy(%s) from the daemon",
+                        state.policyId);
+                int status = applyPowerPolicy(state.policyId, /* delayNotification= */ false,
+                        /* upToDaemon= */ false, /* force= */ false);
+                if (status != PolicyOperationStatus.OK) {
+                    Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(status));
+                }
+            } else {
+                Slogf.i(TAG,
+                        "CPMS applied power policy(%s) before connecting to the daemon. Notifying "
+                                + "to the daemon...", currentPowerPolicyId);
+                notifyPowerPolicyChangeToDaemon(currentPowerPolicyId, /* force= */ true);
+            }
+            if (currentPolicyGroupId == null || currentPolicyGroupId.isEmpty()) {
+                int status = setCurrentPowerPolicyGroup(state.policyGroupId);
+                if (status != PolicyOperationStatus.OK) {
+                    Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(status));
+                }
+            }
         }
         mSilentModeHandler.init();
+    }
+
+    @PolicyOperationStatus.ErrorCode
+    private int setCurrentPowerPolicyGroup(String policyGroupId) {
+        if (!mPolicyReader.isPowerPolicyGroupAvailable(policyGroupId)) {
+            int error = PolicyOperationStatus.ERROR_SET_POWER_POLICY_GROUP;
+            Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error,
+                    policyGroupId + " is not registered"));
+            return error;
+        }
+        synchronized (mLock) {
+            mCurrentPowerPolicyGroupId = policyGroupId;
+        }
+        return PolicyOperationStatus.OK;
     }
 
     private static final class AsyncPolicyRequest {
@@ -2512,95 +2710,211 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     @PolicyOperationStatus.ErrorCode
     private int applyPowerPolicy(@Nullable String policyId, boolean delayNotification,
-            boolean force) {
-        Trace.traceBegin(TraceHelper.TRACE_TAG_CAR_SERVICE, "applyPowerPolicy");
-        AsyncPolicyRequest request = generateAsyncPolicyRequest(
-                DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
-        int requestId = request.getRequestId();
-        ICarPowerManagementDelegate daemon;
-        synchronized (mLock) {
-            daemon = mCarPowerManagementDaemon;
-        }
-        if (daemon == null) {
-            Slogf.w(TAG, "Cannot call applyPowerPolicyAsync(requestId=%d, policyId=%s) to CPPD:"
-                    + " CPPD is not available", requestId, policyId);
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
-        }
-        if (!mPolicyCallbackHelper.isPolicyCallbackReady()) {
-            Slogf.w(TAG, "Cannot call applyPowerPolicyAsync(requestId=%d, policyId=%s) to CPPD:"
-                    + " not ready for calling to CPPD", requestId, policyId);
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
-        }
-        synchronized (mLock) {
-            mRequestIdToPolicyRequest.put(requestId, request);
-        }
-        try {
-            Slogf.i(TAG, "Request(%d) of applying power policy(%s) to CPPD in async", requestId,
-                    policyId);
-            daemon.applyPowerPolicyAsync(requestId, policyId, force);
-            boolean policyRequestServed = request.await();
-            if (!policyRequestServed) {
-                Slogf.w(TAG, "Power policy request (ID: %d) successful application timed out"
-                        + " after %d ms", requestId, DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
+            boolean upToDaemon, boolean force) {
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            Trace.traceBegin(TraceHelper.TRACE_TAG_CAR_SERVICE, "applyPowerPolicy");
+            AsyncPolicyRequest request = generateAsyncPolicyRequest(
+                    DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
+            int requestId = request.getRequestId();
+            ICarPowerManagementDelegate daemon;
+            synchronized (mLock) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+                mRequestIdToPolicyRequest.put(requestId, request);
+            }
+            if (daemon == null) {
+                Slogf.w(TAG, "Cannot call applyPowerPolicyAsync(requestId=%d, policyId=%s) to CPPD:"
+                        + " CPPD is not available", requestId, policyId);
                 Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
                 return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
             }
-        } catch (IllegalArgumentException e) {
-            int error = PolicyOperationStatus.ERROR_INVALID_POWER_POLICY_ID;
-            Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
+            if (!mPolicyCallbackHelper.isPolicyCallbackReady()) {
+                Slogf.w(TAG, "Cannot call applyPowerPolicyAsync(requestId=%d, policyId=%s) to CPPD:"
+                        + " not ready for calling to CPPD", requestId, policyId);
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
+            }
+            try {
+                Slogf.i(TAG, "Request(%d) of applying power policy(%s) to CPPD in async", requestId,
+                        policyId);
+                daemon.applyPowerPolicyAsync(requestId, policyId, force);
+                boolean policyRequestServed = request.await();
+                if (!policyRequestServed) {
+                    Slogf.w(TAG, "Power policy request (ID: %d) successful application timed out"
+                            + " after %d ms", requestId, DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
+                    Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                    return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
+                }
+            } catch (IllegalArgumentException e) {
+                int error = PolicyOperationStatus.ERROR_INVALID_POWER_POLICY_ID;
+                Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return error;
+            } catch (IllegalStateException e) {
+                int error = PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
+                Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return error;
+            } catch (SecurityException e) {
+                Slogf.w(TAG, e, "Failed to apply power policy, insufficient permissions");
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
+            } catch (InterruptedException e) {
+                Slogf.w(TAG, e, "Wait for power policy change request interrupted");
+                Thread.currentThread().interrupt();
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
+            } catch (RemoteException e) {
+                Slogf.w(TAG, e, "Failed to apply power policy, connection issue");
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
+            } finally {
+                synchronized (mLock) {
+                    mRequestIdToPolicyRequest.remove(requestId);
+                }
+            }
+            if (!request.isSuccessful()) {
+                Slogf.w(TAG, "Failed to apply power policy, failure reason = %d",
+                        request.getFailureReason());
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return getPolicyRequestError(requestId, request.getFailureReason());
+            }
+            if (request.isDeferred()) {
+                Slogf.i(TAG, "Applying power policy(%s) is deferred", policyId);
+                Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
+                return PolicyOperationStatus.OK;
+            }
+            CarPowerPolicy accumulatedPolicy = request.getAccumulatedPolicy();
+            updateCurrentPowerPolicy(accumulatedPolicy);
+            PowerPolicyChangeNotification notification = new PowerPolicyChangeNotification(policyId,
+                    mPowerComponentHandler.getLastModifiedComponents(),
+                    mPowerComponentHandler.getAccumulatedPolicy(), /* legacyNotification= */ false);
+            if (delayNotification) {
+                Slogf.d(TAG,
+                        "Queueing power policy notification (id: %s) in the handler", policyId);
+                mHandler.handlePowerPolicyNotification(notification);
+            } else {
+                notifyPowerPolicyChange(notification);
+            }
             Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return error;
-        } catch (IllegalStateException e) {
-            int error = PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
-            Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return error;
-        } catch (SecurityException e) {
-            Slogf.w(TAG, e, "Failed to apply power policy, insufficient permissions");
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
-        } catch (InterruptedException e) {
-            Slogf.w(TAG, e, "Wait for power policy change request interrupted");
-            Thread.currentThread().interrupt();
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
-        } catch (RemoteException e) {
-            Slogf.w(TAG, e, "Failed to apply power policy, connection issue");
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return PolicyOperationStatus.ERROR_APPLY_POWER_POLICY;
-        } finally {
+        } else {
+            CarPowerPolicy policy = mPolicyReader.getPowerPolicy(policyId);
+            if (policy == null) {
+                int error = PolicyOperationStatus.ERROR_NOT_REGISTERED_POWER_POLICY_ID;
+                Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
+                return error;
+            }
             synchronized (mLock) {
-                mRequestIdToPolicyRequest.remove(requestId);
+                if (mIsPowerPolicyLocked) {
+                    Slogf.i(TAG, "Power policy is locked. The request policy(%s) will be applied "
+                            + "when power policy becomes unlocked", policyId);
+                    mPendingPowerPolicyId = policyId;
+                    return PolicyOperationStatus.OK;
+                }
+                mCurrentPowerPolicyId = policyId;
+            }
+            mPowerComponentHandler.applyPowerPolicy(policy);
+            PowerPolicyChangeNotification notification = new PowerPolicyChangeNotification(
+                    mPowerComponentHandler.getLastModifiedComponents(),
+                    policy, /* legacyNotification= */ true);
+            if (delayNotification) {
+                Slogf.d(TAG,
+                        "Queueing power policy notification (id: %s) in the handler", policyId);
+                mHandler.handlePowerPolicyNotification(notification);
+            } else {
+                notifyPowerPolicyChange(notification, upToDaemon, force);
             }
         }
-        if (!request.isSuccessful()) {
-            Slogf.w(TAG, "Failed to apply power policy, failure reason = %d",
-                    request.getFailureReason());
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return getPolicyRequestError(requestId, request.getFailureReason());
-        }
-        if (request.isDeferred()) {
-            Slogf.i(TAG, "Applying power policy(%s) is deferred", policyId);
-            Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
-            return PolicyOperationStatus.OK;
-        }
-        CarPowerPolicy accumulatedPolicy = request.getAccumulatedPolicy();
-        updateCurrentPowerPolicy(accumulatedPolicy);
-        PowerPolicyChangeNotification notification = new PowerPolicyChangeNotification(policyId,
-                mPowerComponentHandler.getLastModifiedComponents(),
-                accumulatedPolicy);
-        if (delayNotification) {
-            Slogf.d(TAG,
-                    "Queueing power policy notification (id: %s) in the handler", policyId);
-            mHandler.handlePowerPolicyNotification(notification);
-        } else {
-            notifyPowerPolicyChange(notification);
-        }
-        Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
         Slogf.i(TAG, "The current power policy is %s", policyId);
         return PolicyOperationStatus.OK;
+    }
+
+    @PolicyOperationStatus.ErrorCode
+    private int applyPreemptivePowerPolicy(String policyId) {
+        CarPowerPolicy policy = mPolicyReader.getPreemptivePowerPolicy(policyId);
+        if (policy == null) {
+            int error = PolicyOperationStatus.ERROR_NOT_REGISTERED_POWER_POLICY_ID;
+            Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
+            return error;
+        }
+        synchronized (mLock) {
+            mIsPowerPolicyLocked = true;
+            if (!mPolicyReader.isPreemptivePowerPolicy(mCurrentPowerPolicyId)) {
+                mPendingPowerPolicyId = mCurrentPowerPolicyId;
+            }
+            mCurrentPowerPolicyId = policyId;
+        }
+        mPowerComponentHandler.applyPowerPolicy(policy);
+        notifyPowerPolicyChange(new PowerPolicyChangeNotification(policyId,
+                        mPowerComponentHandler.getLastModifiedComponents(),
+                        mPowerComponentHandler.getAccumulatedPolicy(),
+                        /* legacyNotification= */ true),
+                /* upToDaemon= */ true, /* force= */ true);
+        Slogf.i(TAG, "The current power policy is %s", policyId);
+        return PolicyOperationStatus.OK;
+    }
+
+    private void cancelPreemptivePowerPolicy() {
+        Slogf.i(TAG, "Canceling preemptive power policy");
+        String policyId;
+        synchronized (mLock) {
+            if (!mIsPowerPolicyLocked) {
+                Slogf.w(TAG, "Failed to cancel system power policy: the current policy is not the "
+                        + "system power policy");
+                return;
+            }
+            mIsPowerPolicyLocked = false;
+            policyId = mPendingPowerPolicyId;
+            mPendingPowerPolicyId = null;
+        }
+        if (policyId != null) { // Pending policy exist
+            int status = applyPowerPolicy(policyId, /* delayNotification= */ false,
+                    /* upToDaemon= */ true, /* force= */ true);
+            if (status != PolicyOperationStatus.OK) {
+                Slogf.w(TAG, "Failed to cancel system power policy: %s",
+                        PolicyOperationStatus.errorCodeToString(status));
+            }
+        } else {
+            Slogf.w(TAG, "cancelPreemptivePowerPolicy(), no pending power policy");
+        }
+    }
+
+    private void notifyPowerPolicyChangeToDaemon(String policyId, boolean force) {
+        ICarPowerPolicySystemNotification daemon;
+        synchronized (mLock) {
+            daemon = mCarPowerPolicyDaemon;
+            if (daemon == null) {
+                Slogf.e(TAG, "Failed to notify car power management daemon: the daemon is not "
+                        + "ready");
+                return;
+            }
+            if (!mHasControlOverDaemon) {
+                Slogf.w(TAG, "Notifying policy change is deferred: CPMS has not yet taken control");
+                return;
+            }
+        }
+        try {
+            daemon.notifyPowerPolicyChange(policyId, force);
+        } catch (RemoteException | IllegalStateException e) {
+            Slogf.e(TAG, e, "Failed to notify car power management daemon of a new power "
+                        + "policy(%s)", policyId);
+        }
+    }
+
+    // TODO(b/286303350): remove after power policy refactor is complete - will only use version
+    //                    that takes 'accumulatedPowerPolicy' as input
+    private void notifyPowerPolicyChange(PowerPolicyChangeNotification policyChangeNotification,
+            boolean upToDaemon, boolean force) {
+        // Notify system clients
+        String policyId = policyChangeNotification.policyId;
+        if (upToDaemon) {
+            notifyPowerPolicyChangeToDaemon(policyId, force);
+        }
+        // Notify Java clients
+        CarPowerPolicy appliedPolicy = mPolicyReader.isPreemptivePowerPolicy(policyId)
+                ? mPolicyReader.getPreemptivePowerPolicy(policyId)
+                : mPolicyReader.getPowerPolicy(policyId);
+        CarPowerPolicy accumulatedPolicy = mPowerComponentHandler.getAccumulatedPolicy();
+        notifyPowerPolicyChangeToListeners(policyChangeNotification, appliedPolicy);
     }
 
     @Nullable
@@ -2671,10 +2985,24 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     private void makeSureNoUserInteraction() {
         mSilentModeHandler.updateKernelSilentMode(true);
-        int status = applyPowerPolicy(PolicyReader.POWER_POLICY_ID_NO_USER_INTERACTION,
-                /* delayNotification= */ false, /* force= */ true);
+        int status;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            status = applyPowerPolicy(PolicyReader.POWER_POLICY_ID_NO_USER_INTERACTION,
+                    /* delayNotification= */ false, /* upToDaemon= */ false, /* force= */ true);
+        } else {
+            status = applyPreemptivePowerPolicy(
+                    PolicyReader.POWER_POLICY_ID_NO_USER_INTERACTION);
+        }
         if (status != PolicyOperationStatus.OK) {
             Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(status));
+        }
+    }
+
+    private android.os.IInterface getPowerManagementDaemonLocked() {
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            return mRefactoredCarPowerManagementDaemon;
+        } else {
+            return mCarPowerPolicyDaemon;
         }
     }
 
@@ -2682,7 +3010,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         Trace.asyncTraceBegin(TraceHelper.TRACE_TAG_CAR_SERVICE,
                 "connectToPowerManagementDaemon", /* cookie= */ 0);
         synchronized (mLock) {
-            android.os.IInterface powerManagementDaemon = mCarPowerManagementDaemon;
+            android.os.IInterface powerManagementDaemon = getPowerManagementDaemonLocked();
             if (powerManagementDaemon != null || mConnectionInProgress) {
                 Trace.asyncTraceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE,
                         "connectToPowerManagementDaemon", /* cookie= */ 0);
@@ -2718,8 +3046,13 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     private boolean makeBinderConnection() {
         long currentTimeMs = SystemClock.uptimeMillis();
-        IBinder binder = ServiceManagerHelper.getService(
-                CAR_POWER_MANAGEMENT_DAEMON_INTERFACE);
+        IBinder binder;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            binder = ServiceManagerHelper.getService(
+                    REFACTORED_CAR_POWER_MANAGEMENT_DAEMON_INTERFACE);
+        } else {
+            binder = ServiceManagerHelper.getService(CAR_POWER_POLICY_DAEMON_INTERFACE);
+        }
         if (binder == null) {
             Slogf.w(TAG, "Finding car power management daemon failed. Power management is not "
                     + "supported");
@@ -2731,24 +3064,40 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     elapsedTimeMs);
         }
 
-        ICarPowerManagementDelegate daemon =
-                ICarPowerManagementDelegate.Stub.asInterface(binder);
-        if (daemon == null) {
-            Slogf.w(TAG, "Getting car power management daemon interface failed. Power "
-                    + "management is not supported");
-            return false;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            ICarPowerManagementDelegate daemon =
+                    ICarPowerManagementDelegate.Stub.asInterface(binder);
+            if (daemon == null) {
+                Slogf.w(TAG, "Getting car power management daemon interface failed. Power "
+                        + "management is not supported");
+                return false;
+            }
+            synchronized (mLock) {
+                mRefactoredCarPowerManagementDaemon = daemon;
+                mConnectionInProgress = false;
+            }
+            mBinderHandler = new BinderHandler(daemon);
+        } else {
+            ICarPowerPolicySystemNotification daemon =
+                    ICarPowerPolicySystemNotification.Stub.asInterface(binder);
+            if (daemon == null) {
+                Slogf.w(TAG, "Getting car power management daemon interface failed. Power "
+                        + "management is not supported");
+                return false;
+            }
+            synchronized (mLock) {
+                mCarPowerPolicyDaemon = daemon;
+                mConnectionInProgress = false;
+            }
+            mBinderHandler = new BinderHandler(daemon);
         }
-        synchronized (mLock) {
-            mCarPowerManagementDaemon = daemon;
-            mConnectionInProgress = false;
-        }
-        mBinderHandler = new BinderHandler(daemon);
         mBinderHandler.linkToDeath();
         return true;
     }
 
     private void updateCurrentPowerPolicy(CarPowerPolicy accumulatedPolicy) {
         synchronized (mLock) {
+            mCurrentPowerPolicyId = accumulatedPolicy.getPolicyId();
             mCurrentAccumulatedPowerPolicy = accumulatedPolicy;
         }
     }
@@ -2871,20 +3220,35 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     }
 
     private final class BinderHandler implements IBinder.DeathRecipient {
-        private ICarPowerManagementDelegate mDaemon;
+        // TODO(b/286303350): replace with refactored daemon once power policy refactor is complete
+        private ICarPowerPolicySystemNotification mDaemon;
+        private ICarPowerManagementDelegate mRefactoredDaemon;
+
+        private BinderHandler(ICarPowerPolicySystemNotification daemon) {
+            mDaemon = daemon;
+        }
 
         private BinderHandler(ICarPowerManagementDelegate daemon) {
-            mDaemon = daemon;
+            mRefactoredDaemon = daemon;
         }
 
         @Override
         public void binderDied() {
             Slogf.w(TAG, "Car power policy daemon died: reconnecting");
             unlinkToDeath();
-            mDaemon = null;
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                mRefactoredDaemon = null;
+            } else {
+                mDaemon = null;
+            }
             mPolicyCallbackHelper.setPolicyCallbackNotReady();
             synchronized (mLock) {
-                mCarPowerManagementDaemon = null;
+                if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                    mRefactoredCarPowerManagementDaemon = null;
+                } else {
+                    mCarPowerPolicyDaemon = null;
+                    mHasControlOverDaemon = false;
+                }
             }
             mIsReconnectionToPowerDaemon.set(true);
             mHandler.postDelayed(
@@ -2893,10 +3257,21 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
 
         private void linkToDeath() {
-            if (mDaemon == null) {
-                return;
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                if (mRefactoredDaemon == null) {
+                    return;
+                }
+            } else {
+                if (mDaemon == null) {
+                    return;
+                }
             }
-            IBinder binder = mDaemon.asBinder();
+            IBinder binder;
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                binder = mRefactoredDaemon.asBinder();
+            } else {
+                binder = mDaemon.asBinder();
+            }
             if (binder == null) {
                 Slogf.w(TAG, "Linking to binder death recipient skipped");
                 return;
@@ -2904,16 +3279,31 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             try {
                 binder.linkToDeath(this, 0);
             } catch (RemoteException e) {
-                mDaemon = null;
-                Slogf.w(TAG, e, "Linking to binder death recipient failed");
+                if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                    mRefactoredDaemon = null;
+                } else {
+                    mDaemon = null;
+                }
+                Slogf.w(TAG, e, "Linking to binder death recipient failed: %s");
             }
         }
 
         private void unlinkToDeath() {
-            if (mDaemon == null) {
-                return;
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                if (mRefactoredDaemon == null) {
+                    return;
+                }
+            } else {
+                if (mDaemon == null) {
+                    return;
+                }
             }
-            IBinder binder = mDaemon.asBinder();
+            IBinder binder;
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                binder = mRefactoredDaemon.asBinder();
+            } else {
+                binder = mDaemon.asBinder();
+            }
             if (binder == null) {
                 Slogf.w(TAG, "Unlinking from binder death recipient skipped");
                 return;
@@ -2972,14 +3362,19 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         private void handlePowerPolicyNotification(PowerPolicyChangeNotification notification) {
             // Buffer power policy change notifications if the daemon is not ready to process them.
             // This prevents dropped transitions during the boot phase.
-            mHandler.post(() -> {
-                mPolicyCallbackHelper.runOrSchedule(mHandler, (daemon) -> {
-                    CarPowerManagementService service = mService.get();
-                    if (service != null) {
-                        service.doHandlePowerPolicyNotification(notification);
-                    }
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                mHandler.post(() -> {
+                    mPolicyCallbackHelper.runOrSchedule(mHandler, (daemon) -> {
+                        CarPowerManagementService service = mService.get();
+                        if (service != null) {
+                            service.doHandlePowerPolicyNotification(notification);
+                        }
+                    });
                 });
-            });
+                return;
+            }
+            Message msg = obtainMessage(MSG_POWER_POLICY_NOTIFICATION, notification);
+            sendMessage(msg);
         }
 
         private void cancelAll() {
@@ -3071,6 +3466,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 ICarPowerManagementDelegate daemon, @CarPowerManager.CarPowerState int powerState) {
             String powerStateName = powerStateToString(powerState);
             Slogf.i(TAG, "Notifying CPPD of power state(%s)", powerStateName);
+
             AsyncPolicyRequest request = generateAsyncPolicyRequest(
                     DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
             int requestId = request.getRequestId();
@@ -3119,12 +3515,22 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             updateCurrentPowerPolicy(accumulatedPolicy);
             notifyPowerPolicyChange(new PowerPolicyChangeNotification(
                     mPowerComponentHandler.getLastModifiedComponents(),
-                    accumulatedPolicy));
+                    accumulatedPolicy, /* legacyNotification= */ false));
         }
 
         @Override
         public void handleMessage(Message msg) {
             Slogf.w(TAG, "handleMessage invalid message type: %d", msg.what);
+        }
+    }
+
+    private final class PowerPolicyHandler extends Handler {
+        private PowerPolicyHandler(Looper looper) {
+            super(looper);
+        }
+
+        private void cancelAll() {
+            removeCallbacksAndMessages(null);
         }
     }
 
@@ -3514,36 +3920,50 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         if (status != PolicyOperationStatus.OK) {
             return status;
         }
-        mPowerComponentHandler.registerCustomComponents(
-                mPolicyReader.getCustomComponents().values().toArray(
-                        new Integer[mPolicyReader.getCustomComponents().size()]));
-        ICarPowerManagementDelegate daemon;
-        synchronized (mLock) {
-            daemon = mCarPowerManagementDaemon;
+        // Get custom power components and update components list in PowerComponentHandler
+        Collection<Integer> customComponents = mPolicyReader.getCustomComponents().values();
+        if (customComponents.size() > 0) {
+            mPowerComponentHandler.registerCustomComponents(
+                    customComponents.toArray(new Integer[customComponents.size()]));
         }
-        if (daemon == null) {
-            Slogf.w(TAG, "Car power management daemon is not available");
-            return PolicyOperationStatus.ERROR_DEFINE_POWER_POLICY;
-        }
-        try {
-            daemon.notifyPowerPolicyDefinition(powerPolicyId, enabledComponents,
-                    disabledComponents);
-        } catch (IllegalArgumentException e) {
-            int policyError = PolicyOperationStatus.ERROR_INVALID_POWER_POLICY_ID;
-            int componentError = PolicyOperationStatus.ERROR_INVALID_POWER_COMPONENT;
-            Slogf.w(TAG, e, "%s and/or %s",
-                    PolicyOperationStatus.errorCodeToString(policyError),
-                    PolicyOperationStatus.errorCodeToString(componentError));
-            return policyError;
-        } catch (IllegalStateException | RemoteException e) {
-            int error = PolicyOperationStatus.ERROR_DEFINE_POWER_POLICY;
-            Slogf.w(TAG, e, PolicyOperationStatus.errorCodeToString(error));
-            return error;
-        } catch (SecurityException e) {
-            int error = PolicyOperationStatus.ERROR_DEFINE_POWER_POLICY;
-            Slogf.w(TAG, e, "%s; insufficient permissions",
-                    PolicyOperationStatus.errorCodeToString(error));
-            return error;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            ICarPowerManagementDelegate daemon;
+            synchronized (mLock) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+            try {
+                daemon.notifyPowerPolicyDefinition(powerPolicyId, enabledComponents,
+                        disabledComponents);
+            } catch (IllegalArgumentException e) {
+                int policyError = PolicyOperationStatus.ERROR_INVALID_POWER_POLICY_ID;
+                int componentError = PolicyOperationStatus.ERROR_INVALID_POWER_COMPONENT;
+                Slogf.w(TAG, e, "%s and/or %s",
+                        PolicyOperationStatus.errorCodeToString(policyError),
+                        PolicyOperationStatus.errorCodeToString(componentError));
+                return policyError;
+            } catch (IllegalStateException | RemoteException e) {
+                int error = PolicyOperationStatus.ERROR_DEFINE_POWER_POLICY;
+                Slogf.w(TAG, e, PolicyOperationStatus.errorCodeToString(error));
+                return error;
+            } catch (SecurityException e) {
+                int error = PolicyOperationStatus.ERROR_DEFINE_POWER_POLICY;
+                Slogf.w(TAG, e, "%s; insufficient permissions",
+                        PolicyOperationStatus.errorCodeToString(error));
+                return error;
+            }
+        } else {
+            ICarPowerPolicySystemNotification daemon;
+            synchronized (mLock) {
+                daemon = mCarPowerPolicyDaemon;
+            }
+            try {
+                daemon.notifyPowerPolicyDefinition(powerPolicyId, enabledComponents,
+                        disabledComponents);
+            } catch (RemoteException e) {
+                int error = PolicyOperationStatus.ERROR_DEFINE_POWER_POLICY;
+                Slogf.w(TAG, e, PolicyOperationStatus.errorCodeToString(error));
+                return error;
+            }
         }
         return PolicyOperationStatus.OK;
     }
@@ -3567,8 +3987,15 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
         int status;
         Slogf.i(TAG, "Applying power policy(%s) from shell command", powerPolicyId);
-        status = applyPowerPolicy(powerPolicyId, /* delayNotification= */ false,
-                /* force= */ false);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            status = applyPowerPolicy(powerPolicyId, /* delayNotification= */ false,
+                    /* upToDaemon= */ false, /* force= */ false);
+        } else {
+            boolean isPreemptive = mPolicyReader.isPreemptivePowerPolicy(powerPolicyId);
+            status = isPreemptive ? applyPreemptivePowerPolicy(powerPolicyId)
+                    : applyPowerPolicy(powerPolicyId, /* delayNotification= */ false,
+                            /* upToDaemon= */ true, /* force= */ false);
+        }
         if (status != PolicyOperationStatus.OK) {
             writer.println(PolicyOperationStatus.errorCodeToString(status));
             return false;
@@ -3592,6 +4019,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
         String policyGroupId = args[1];
         int index = 2;
+        SparseArray<String> defaultPolicyPerState = new SparseArray<>();
         String[] powerPolicyPerState = {"", ""};
         while (index < args.length) {
             String[] tokens = args[index].split(":");
@@ -3604,6 +4032,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 writer.printf("Invalid power state: %s\n", tokens[0]);
                 return false;
             }
+            defaultPolicyPerState.put(state, tokens[1]);
             switch (state) {
                 case VehicleApPowerStateReport.WAIT_FOR_VHAL:
                     powerPolicyPerState[INDEX_WAIT_FOR_VHAL] = tokens[1];
@@ -3614,23 +4043,27 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             }
             index++;
         }
-        ICarPowerManagementDelegate daemon;
-        synchronized (mLock) {
-            daemon = mCarPowerManagementDaemon;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            ICarPowerManagementDelegate daemon;
+            synchronized (mLock) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+            try {
+                daemon.notifyPowerPolicyGroupDefinition(policyGroupId, powerPolicyPerState);
+            } catch (IllegalArgumentException e) {
+                Slogf.w(TAG, e, "The given policy group ID(%s) or mapping between power state and"
+                        + " policy is invalid", policyGroupId);
+                return false;
+            } catch (RemoteException e) {
+                Slogf.w(TAG, e, "Calling ICarPowerManagementDelegate."
+                        + "notifyPowerPolicyGroupDefinition failed");
+                return false;
+            }
         }
-        if (daemon == null) {
-            writer.println("Car power management daemon is not available");
-            return false;
-        }
-        try {
-            daemon.notifyPowerPolicyGroupDefinition(policyGroupId, powerPolicyPerState);
-        } catch (IllegalArgumentException e) {
-            Slogf.w(TAG, e, "The given policy group ID(%s) or mapping between power state and"
-                    + " policy is invalid", policyGroupId);
-            return false;
-        } catch (RemoteException e) {
-            Slogf.w(TAG, e, "Calling ICarPowerManagementDelegate."
-                    + "notifyPowerPolicyGroupDefinition failed");
+        int status = mPolicyReader.definePowerPolicyGroup(policyGroupId,
+                defaultPolicyPerState);
+        if (status != PolicyOperationStatus.OK) {
+            writer.println(PolicyOperationStatus.errorCodeToString(status));
             return false;
         }
         writer.printf("Power policy group(%s) is successfully defined.\n", policyGroupId);
@@ -3650,11 +4083,19 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             return false;
         }
         String policyGroupId = args[1];
-        try {
-            setPowerPolicyGroup(policyGroupId);
-        } catch (RemoteException e) {
-            writer.println("RemoteException encountered when setting power policy group");
-            return false;
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            try {
+                setPowerPolicyGroup(policyGroupId);
+            } catch (RemoteException e) {
+                writer.println("RemoteException encountered when setting power policy group");
+                return false;
+            }
+        } else {
+            int status = setCurrentPowerPolicyGroup(policyGroupId);
+            if (status != PolicyOperationStatus.OK) {
+                writer.println(PolicyOperationStatus.errorCodeToString(status));
+                return false;
+            }
         }
         writer.printf("Setting power policy group(%s) is successful.\n", policyGroupId);
         return true;
@@ -3723,24 +4164,26 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     public void setSilentMode(String silentMode) {
         CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CAR_POWER);
         mSilentModeHandler.setSilentMode(silentMode);
-        ICarPowerManagementDelegate daemon;
-        synchronized (mLock) {
-            daemon = mCarPowerManagementDaemon;
-        }
-        if (daemon != null) {
-            try {
-                daemon.setSilentMode(silentMode);
-            } catch (RemoteException e) {
-                Slogf.e(TAG, e, "Failed to notify car power policy daemon of the new silent "
-                        + "mode(%s)", silentMode);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            ICarPowerManagementDelegate daemon;
+            synchronized (mLock) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+            if (daemon != null) {
+                try {
+                    daemon.setSilentMode(silentMode);
+                } catch (RemoteException e) {
+                    Slogf.e(TAG, e, "Failed to notify car power policy daemon of the new silent "
+                            + "mode(%s)", silentMode);
+                    return;
+                }
+            } else {
+                Slogf.w(TAG, "Failed to notify the new silent mode, car power policy daemon"
+                                + " is not available");
                 return;
             }
-        } else {
-            Slogf.w(TAG, "Failed to notify the new silent mode, car power policy daemon"
-                            + " is not available");
-            return;
+            Slogf.i(TAG, "Set the new silent mode(%s) to CPPD", silentMode);
         }
-        Slogf.i(TAG, "Set the new silent mode(%s) to CPPD", silentMode);
     }
 
     /**
@@ -4059,12 +4502,15 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         mGlobalSleepLock.release();
     }
 
+    // TODO (b/286303350): remove legacyNotification field after power policy refactor is complete
     private record PowerPolicyChangeNotification(String policyId,
                                                  SparseBooleanArray lastModifiedComponents,
-                                                 CarPowerPolicy accumulatedPolicy) {
+                                                 CarPowerPolicy accumulatedPolicy,
+                                                 boolean legacyNotification) {
         PowerPolicyChangeNotification(SparseBooleanArray lastModifiedComponents,
-                CarPowerPolicy accumulatedPolicy) {
-            this(accumulatedPolicy.getPolicyId(), lastModifiedComponents, accumulatedPolicy);
+                CarPowerPolicy accumulatedPolicy, boolean legacyNotification) {
+            this(accumulatedPolicy.getPolicyId(), lastModifiedComponents, accumulatedPolicy,
+                    legacyNotification);
         }
     }
 }

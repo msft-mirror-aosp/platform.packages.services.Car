@@ -68,7 +68,7 @@ import android.car.remoteaccess.CarRemoteAccessManager;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
 import android.car.test.mocks.AbstractExtendedMockitoTestCase;
 import android.car.test.mocks.JavaMockitoHelper;
-import android.car.testapi.FakeCarPowerManagementDaemon;
+import android.car.testapi.FakeRefactoredCarPowerManagementDaemon;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.pm.UserInfo;
@@ -250,7 +250,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     private File mFileHwStateMonitoring;
     private File mFileKernelSilentMode;
     private ICarPowerStateListener mBlockingListener;
-    private FakeCarPowerManagementDaemon mCarPowerManagementDaemon;
+    private FakeCarPowerPolicyDaemon mPowerPolicyDaemon;
+    private FakeRefactoredCarPowerManagementDaemon mRefactoredCarPowerManagementDaemon;
     private boolean mVoiceInteractionEnabled;
     private FakeScreenOffHandler mScreenOffHandler;
 
@@ -335,8 +336,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         }
         CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
         mIOInterface.tearDown();
-        if (mCarPowerManagementDaemon != null) {
-            mCarPowerManagementDaemon.destroy();
+        if (mRefactoredCarPowerManagementDaemon != null) {
+            mRefactoredCarPowerManagementDaemon.destroy();
         }
         CarServiceUtils.releaseHandlerThread(TAG);
         mPowerHal.destroy();
@@ -964,6 +965,9 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
         verify(mUserService).onSuspend();
 
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(SYSTEM_POWER_POLICY_INITIAL_ON);
+
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, /* param= */ 0));
         assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_ON);
 
@@ -1036,7 +1040,49 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testShutdownPostponeAfterSuspend() throws Exception {
+    public void testShutdownPostponeAfterSuspend_powerPolicyRefactorFlagDisabled()
+            throws Exception {
+        grantPowerPolicyPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_EXIT);
+        // Start in the ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.CAN_SLEEP));
+        mDisplayInterface.waitForAllDisplaysOff(WAIT_TIMEOUT_MS);
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_DEEP_SLEEP_ENTRY);
+        mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_MS);
+
+        // Send the finished signal
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.FINISHED, 0));
+        mSystemStateInterface.setWakeupCausedByTimer(true);
+        mSystemStateInterface.waitForSleepEntryAndWakeup(WAIT_TIMEOUT_MS);
+        assertStateReceived(PowerHalService.SET_DEEP_SLEEP_EXIT, 0);
+        mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_EXIT, WAIT_TIMEOUT_MS);
+        mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
+        // Second processing after wakeup
+        assertThat(mDisplayInterface.isAnyDisplayEnabled()).isTrue();
+        expectPowerPolicySet(SYSTEM_POWER_POLICY_INITIAL_ON);
+
+        mService.setStateForWakeUp();
+
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
+        // Should wait until Handler has finished ON processing
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.CAN_SLEEP));
+
+        // Should suspend within timeout
+        mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_MS);
+    }
+
+    @Test
+    public void testShutdownPostponeAfterSuspend_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
         mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
@@ -1067,8 +1113,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         // Should wait until Handler has finished ON processing
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
-        if (mCarPowerManagementDaemon.isWaitingForListeners(CarPowerManager.STATE_ON)) {
-            mCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
+        if (mRefactoredCarPowerManagementDaemon.isWaitingForListeners(CarPowerManager.STATE_ON)) {
+            mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                     CarPowerManager.STATE_ON);
         }
 
@@ -1085,10 +1131,6 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
      */
     @Test
     public void testSleepEntryAndWakeUpForProcessing() throws Exception {
-        grantPowerPolicyPermission();
-        applyPowerPolicyFromCommand(FakeCarPowerManagementDaemon.SYSTEM_POWER_POLICY_ALL_ON);
-        waitForPowerPolicy(FakeCarPowerManagementDaemon.SYSTEM_POWER_POLICY_ALL_ON);
-
         mService.handleOn();
         // Speed up the polling for power state transitions
         mService.setShutdownTimersForTest(10, 40);
@@ -1204,9 +1246,25 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testInitializePowerPolicy_invalidPowerState()
+    public void testInitializePowerPolicy_invalidPowerState_powerPolicyRefactorFlagEnabled()
             throws Exception {
-        recreateServiceWithoutInitPowerPolicy();
+        mRefactoredCarPowerManagementDaemon = new FakeRefactoredCarPowerManagementDaemon(
+                mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
+                        CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
+        setCarPowerPolicyRefactoringFeatureFlag(true);
+        mService.destroy();
+        mService = new CarPowerManagementService.Builder()
+                .setContext(mContext).setResources(mResources)
+                .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
+                .setUserManager(mUserManager).setCarUserService(mUserService)
+                .setPowerManagementDaemon(mRefactoredCarPowerManagementDaemon)
+                .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
+                .setScreenOffHandler(mScreenOffHandler)
+                .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
+                .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
+                .setBootReason(NORMAL_BOOT).build();
+        CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
+        CarLocalServices.addService(CarPowerManagementService.class, mService);
         mService.init();
         int invalidPowerState = CarPowerManager.STATE_INVALID;
         int shutdownParam = 0;
@@ -1217,23 +1275,34 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.initializePowerPolicy();
 
         assertWithMessage("Power policy daemon last notified power state").that(
-                mCarPowerManagementDaemon.getLastNotifiedPowerState()).isNotEqualTo(
+                mRefactoredCarPowerManagementDaemon.getLastNotifiedPowerState()).isNotEqualTo(
                         invalidPowerState);
     }
 
     @Test
-    public void testDefineValidPowerPolicy() throws Exception {
+    public void testDefineValidPowerPolicy_powerPolicyRefactorFlagDisabled() {
+        int status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
+                new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
+
+        assertThat(status).isEqualTo(PolicyOperationStatus.OK);
+        assertThat(mPowerPolicyDaemon.getLastDefinedPolicyId()).isEqualTo(POWER_POLICY_VALID_1);
+    }
+
+    @Test
+    public void testDefineValidPowerPolicy_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
+
         int status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
                 new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
 
         assertThat(status).isEqualTo(PolicyOperationStatus.OK);
 
-        assertThat(mCarPowerManagementDaemon.getLastDefinedPolicyId()).isEqualTo(
+        assertThat(mRefactoredCarPowerManagementDaemon.getLastDefinedPolicyId()).isEqualTo(
                 POWER_POLICY_VALID_1);
     }
 
     @Test
-    public void testDefineDoubleRegisteredPowerPolicy() {
+    public void testDefineDoubleRegisteredPowerPolicy_powerPolicyRefactorFlagDisabled() {
         int status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
                 new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
         assertThat(status).isEqualTo(PolicyOperationStatus.OK);
@@ -1244,8 +1313,20 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testDefinePowerPolicyWithInvalidComponent()
+    public void testDefineDoubleRegisteredPowerPolicy_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+        int status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
+                new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
+        assertThat(status).isEqualTo(PolicyOperationStatus.OK);
+
+        status = mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[]{}, new String[]{});
+
+        assertThat(status).isEqualTo(PolicyOperationStatus.ERROR_DOUBLE_REGISTERED_POWER_POLICY_ID);
+    }
+
+    @Test
+    public void testDefinePowerPolicyWithInvalidComponent_powerPolicyRefactorFlagDisabled() {
         int status = mService.definePowerPolicy(POWER_POLICY_INVALID_COMPONENT,
                 new String[]{"AUDIO", "INVALID_COMPONENT"}, new String[]{"WIFI"});
 
@@ -1253,8 +1334,35 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testDefinePowerPolicyFromValidCommand()
+    public void testDefinePowerPolicyWithInvalidComponent_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+
+        int status = mService.definePowerPolicy(POWER_POLICY_INVALID_COMPONENT,
+                new String[]{"AUDIO", "INVALID_COMPONENT"}, new String[]{"WIFI"});
+
+        assertThat(status).isEqualTo(PolicyOperationStatus.ERROR_INVALID_POWER_COMPONENT);
+    }
+
+    @Test
+    public void testDefinePowerPolicyFromValidCommand_powerPolicyRefactorFlagDisabled() {
+        String[] args = {COMMAND_DEFINE_POLICY, POWER_POLICY_VALID_COMMAND,
+                "--enable", "AUDIO,BLUETOOTH", "--disable", "ETHERNET,WIFI"};
+
+        boolean status = definePowerPolicyFromCommand(args);
+
+        assertWithMessage("Calling definePowerPolicyFromCommand with args: "
+                + Arrays.toString(args) + " must succeed").that(status).isTrue();
+        assertWithMessage("Power policy daemon must have "
+                + POWER_POLICY_VALID_COMMAND + " as last defined policy id").that(
+                        mPowerPolicyDaemon.getLastDefinedPolicyId()).isEqualTo(
+                                POWER_POLICY_VALID_COMMAND);
+    }
+
+    @Test
+    public void testDefinePowerPolicyFromValidCommand_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        setRefactoredService();
         String[] args = {COMMAND_DEFINE_POLICY, POWER_POLICY_VALID_COMMAND,
                 "--enable", "AUDIO,BLUETOOTH", "--disable", "ETHERNET,WIFI"};
 
@@ -1264,45 +1372,92 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 + Arrays.toString(args) + " must succeed").that(status).isTrue();
         assertWithMessage("Refactored power policy daemon must have "
                 + POWER_POLICY_VALID_COMMAND + " as last defined policy id").that(
-                        mCarPowerManagementDaemon.getLastDefinedPolicyId()).isEqualTo(
+                        mRefactoredCarPowerManagementDaemon.getLastDefinedPolicyId()).isEqualTo(
                                 POWER_POLICY_VALID_COMMAND);
     }
 
     @Test
-    public void testDefinePowerPolicyFromCommand_tooFewArgs()
-            throws Exception {
+    public void testDefinePowerPolicyFromCommand_tooFewArgs_powerPolicyRefactorFlagDisabled() {
         String[] args = {COMMAND_DEFINE_POLICY};
 
         assertDefinePowerPolicyFromCommandFailed(args);
     }
 
     @Test
-    public void testDefinePowerPolicyFromCommand_missingEnComp()
+    public void testDefinePowerPolicyFromCommand_tooFewArgs_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+
+        String[] args = {COMMAND_DEFINE_POLICY};
+
+        assertDefinePowerPolicyFromCommandFailed(args);
+    }
+
+    @Test
+    public void testDefinePowerPolicyFromCommand_missingEnComp_powerPolicyRefactorFlagDisabled() {
         String[] args = {COMMAND_DEFINE_POLICY, "policy_id_no_enabled", "--enable"};
 
         assertDefinePowerPolicyFromCommandFailed(args);
     }
 
     @Test
-    public void testDefinePowerPolicyFromCommand_missingDisComp()
+    public void testDefinePowerPolicyFromCommand_missingEnComp_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+
+        String[] args = {COMMAND_DEFINE_POLICY, "policy_id_no_enabled", "--enable"};
+
+        assertDefinePowerPolicyFromCommandFailed(args);
+    }
+
+    @Test
+    public void testDefinePowerPolicyFromCommand_missingDisComp_powerPolicyRefactorFlagDisabled() {
         String[] args = {COMMAND_DEFINE_POLICY, "policy_id_no_disabled", "--disable"};
 
         assertDefinePowerPolicyFromCommandFailed(args);
     }
 
     @Test
-    public void testDefinePowerPolicyFromCommand_unknownArg()
+    public void testDefinePowerPolicyFromCommand_missingDisComp_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+
+        String[] args = {COMMAND_DEFINE_POLICY, "policy_id_no_disabled", "--disable"};
+
+        assertDefinePowerPolicyFromCommandFailed(args);
+    }
+
+    @Test
+    public void testDefinePowerPolicyFromCommand_unknownArg_powerPolicyRefactorFlagDisabled() {
         String[] args = {COMMAND_DEFINE_POLICY, "policy_id_unknown_arg", "--unknown_arg"};
 
         assertDefinePowerPolicyFromCommandFailed(args);
     }
 
     @Test
+    public void testDefinePowerPolicyFromCommand_unknownArg_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        setRefactoredService();
+
+        String[] args = {COMMAND_DEFINE_POLICY, "policy_id_unknown_arg", "--unknown_arg"};
+
+        assertDefinePowerPolicyFromCommandFailed(args);
+    }
+
+    @Test
+    public void testApplyPowerPolicy_powerPolicyRefactorFlagDisabled() throws Exception {
+        grantPowerPolicyPermission();
+        MockedPowerPolicyListener listenerToWait = setUpPowerPolicyAudioInvert();
+
+        mService.applyPowerPolicy(POWER_POLICY_AUDIO_INVERT);
+
+        assertPowerPolicyApplied(POWER_POLICY_AUDIO_INVERT, listenerToWait);
+    }
+
+    @Test
     @FlakyTest(bugId = 323603043)
-    public void testApplyPowerPolicy() throws Exception {
+    public void testApplyPowerPolicy_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         MockedPowerPolicyListener listenerToWait = setUpPowerPolicyAudioInvert();
 
@@ -1313,64 +1468,29 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testApplyPowerPolicyConsequential()
+    public void testApplyPowerPolicyConsequential_powerPolicyRefactorFlagDisabled()
             throws Exception {
-        grantPowerPolicyPermission();
-
-        String defaultEmptyPolicy = "default_empty_policy";
-        String waitForVhalPolicy = "wait_for_vhal_policy";
-        String fullyOnPolicy = "fully_on_policy_no_media";
-        String fullyOnMediaOnPolicy = "fully_on_media_on_policy";
-
-        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
-        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
-        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
-
-        int err = mService.definePowerPolicy(defaultEmptyPolicy, new String[]{}, new String[]{});
-        expectThat(err).isEqualTo(PolicyOperationStatus.OK);
-
-        err = mService.definePowerPolicy(waitForVhalPolicy, new String[]{"CPU"},
-                new String[]{"AUDIO", "DISPLAY", "BLUETOOTH", "WIFI", "CELLULAR", "ETHERNET",
-                        "PROJECTION", "NFC", "INPUT", "VOICE_INTERACTION", "VISUAL_INTERACTION",
-                        "TRUSTED_DEVICE_DETECTION", "LOCATION", "MICROPHONE", "MEDIA"});
-        expectThat(err).isEqualTo(PolicyOperationStatus.OK);
-
-        err = mService.definePowerPolicy(fullyOnPolicy,
-                new String[]{"AUDIO", "DISPLAY", "BLUETOOTH", "WIFI", "CELLULAR", "ETHERNET",
-                        "PROJECTION", "NFC", "INPUT", "VOICE_INTERACTION", "VISUAL_INTERACTION",
-                        "TRUSTED_DEVICE_DETECTION", "LOCATION", "MICROPHONE", "CPU"},
-                new String[]{"MEDIA"});
-        expectThat(err).isEqualTo(PolicyOperationStatus.OK);
-
-        err = mService.definePowerPolicy(fullyOnMediaOnPolicy,
-                new String[]{"AUDIO", "DISPLAY", "BLUETOOTH", "WIFI", "CELLULAR", "ETHERNET",
-                        "PROJECTION", "NFC", "INPUT", "VOICE_INTERACTION", "VISUAL_INTERACTION",
-                        "TRUSTED_DEVICE_DETECTION", "LOCATION", "MICROPHONE", "CPU", "MEDIA"},
-                new String[]{});
-        assertThat(err).isEqualTo(PolicyOperationStatus.OK);
-
-        CarPowerPolicyFilter filterVisual = new CarPowerPolicyFilter.Builder()
-                .setComponents(PowerComponent.VISUAL_INTERACTION).build();
-        MockedPowerPolicyListener listenerToWait = new MockedPowerPolicyListener();
-        mService.addPowerPolicyListener(filterVisual, listenerToWait);
-
-        mService.applyPowerPolicy(defaultEmptyPolicy);
-        waitForPowerPolicy(defaultEmptyPolicy);
-        mService.applyPowerPolicy(waitForVhalPolicy);
-        waitForPowerPolicy(waitForVhalPolicy);
-        // initiate requests from the separate thread
-        new Thread(() -> {
-            mService.applyPowerPolicy(fullyOnPolicy);
-            mService.applyPowerPolicy(fullyOnMediaOnPolicy);
-        }).start();
-
-        waitForPowerPolicy(fullyOnMediaOnPolicy);
-        PollingCheck.check("Wrong power policy in the listener", WAIT_TIMEOUT_LONG_MS,
-                () -> fullyOnPolicy.equals(listenerToWait.mCurrentPowerPolicy.getPolicyId()));
+        testApplyPowerPolicyConsequential(/* refactoredService= */ false);
     }
 
     @Test
-    public void testApplyInvalidPowerPolicy() throws Exception {
+    public void testApplyPowerPolicyConsequential_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        testApplyPowerPolicyConsequential(/* refactoredService= */ true);
+    }
+
+    @Test
+    public void testApplyInvalidPowerPolicy_powerPolicyRefactorFlagDisabled() throws Exception {
+        grantPowerPolicyPermission();
+        // Power policy which doesn't exist.
+        String policyId = "policy_id_not_available";
+
+        assertThrows(IllegalArgumentException.class, () -> mService.applyPowerPolicy(policyId));
+    }
+
+    @Test
+    public void testApplyInvalidPowerPolicy_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         // Power policy which doesn't exist.
         String policyId = "policy_id_not_available";
@@ -1380,8 +1500,17 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testApplySystemPowerPolicyFromApps()
+    public void testApplySystemPowerPolicyFromApps_powerPolicyRefactorFlagDisabled() {
+        grantPowerPolicyPermission();
+        String policyId = "system_power_policy_no_user_interaction";
+
+        assertThrows(IllegalArgumentException.class, () -> mService.applyPowerPolicy(policyId));
+    }
+
+    @Test
+    public void testApplySystemPowerPolicyFromApps_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         String policyId = "system_power_policy_no_user_interaction";
 
@@ -1390,8 +1519,22 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testApplyPowerPolicyFromCommand()
+    public void testApplyPowerPolicyFromCommand_powerPolicyRefactorFlagDisabled() throws Exception {
+        grantPowerPolicyPermission();
+        MockedPowerPolicyListener listenerToWait = setUpPowerPolicyAudioInvert();
+        String policyId = POWER_POLICY_AUDIO_INVERT;
+
+        boolean isSuccess = applyPowerPolicyFromCommand(policyId);
+
+        assertWithMessage("Apply power policy from command status").that(
+                isSuccess).isTrue();
+        assertPowerPolicyApplied(policyId, listenerToWait);
+    }
+
+    @Test
+    public void testApplyPowerPolicyFromCommand_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         MockedPowerPolicyListener listenerToWait = setUpPowerPolicyAudioInvert();
         String policyId = POWER_POLICY_AUDIO_INVERT;
@@ -1408,9 +1551,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    @FlakyTest(bugId = 323603048)
-    public void testApplyPowerPolicyInvalidCommand()
-            throws Exception {
+    public void testApplyPowerPolicyInvalidCommand_powerPolicyRefactorFlagDisabled() {
         grantPowerPolicyPermission();
 
         try (IndentingPrintWriter writer = new IndentingPrintWriter(new StringWriter(), "  ")) {
@@ -1425,8 +1566,25 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testDefinePowerPolicyGroupFromCommand()
+    @FlakyTest(bugId = 323603048)
+    public void testApplyPowerPolicyInvalidCommand_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+        grantPowerPolicyPermission();
+
+        try (IndentingPrintWriter writer = new IndentingPrintWriter(new StringWriter(), "  ")) {
+            expectWithMessage("apply policy from command no id").that(
+                    mService.applyPowerPolicyFromCommand(
+                            new String[]{"apply-power-policy"}, writer)).isFalse();
+        }
+        expectWithMessage("apply policy from command null id").that(
+                applyPowerPolicyFromCommand(null)).isFalse();
+        expectWithMessage("apply policy from command unregistered id").that(
+                applyPowerPolicyFromCommand("unregistered_policy_id")).isFalse();
+    }
+
+    @Test
+    public void testDefinePowerPolicyGroupFromCommand_powerPolicyRefactorFlagDisabled() {
         mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
         mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[0], new String[0]);
         String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, POWER_POLICY_GROUP_VALID,
@@ -1439,8 +1597,22 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testDefinePowerPolicyGroupFromCommandBadPolicy()
+    public void testDefinePowerPolicyGroupFromCommand_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
+        mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[0], new String[0]);
+        String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, POWER_POLICY_GROUP_VALID,
+                POWER_POLICY_GROUP_CMD_VHAL_PREFIX + POWER_POLICY_VALID_1,
+                POWER_POLICY_GROUP_CMD_ON_PREFIX + POWER_POLICY_VALID_2};
+
+        boolean isSuccess = definePowerPolicyGroupFromCommand(args);
+
+        assertWithMessage("Define power policy from command status").that(isSuccess).isTrue();
+    }
+
+    @Test
+    public void testDefinePowerPolicyGroupFromCommandBadPolicy_powerPolicyRefactorFlagDisabled() {
         String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, POWER_POLICY_GROUP_INVALID,
                 POWER_POLICY_GROUP_CMD_ON_PREFIX + "policy_id_not_exist"};
 
@@ -1450,8 +1622,19 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testDefinePowerPolicyGroupFromCommandBadState()
+    public void testDefinePowerPolicyGroupFromCommandBadPolicy_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+        String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, POWER_POLICY_GROUP_INVALID,
+                POWER_POLICY_GROUP_CMD_ON_PREFIX + "policy_id_not_exist"};
+
+        boolean isSuccess = definePowerPolicyGroupFromCommand(args);
+
+        assertThat(isSuccess).isFalse();
+    }
+
+    @Test
+    public void testDefinePowerPolicyGroupFromCommandBadState_powerPolicyRefactorFlagDisabled() {
         mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
         String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, POWER_POLICY_GROUP_INVALID,
                 "InvalidStateName:" + POWER_POLICY_VALID_1};
@@ -1462,7 +1645,20 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testSetPowerPolicyGroup() throws Exception {
+    public void testDefinePowerPolicyGroupFromCommandBadState_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        setRefactoredService();
+        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
+        String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, POWER_POLICY_GROUP_INVALID,
+                "InvalidStateName:" + POWER_POLICY_VALID_1};
+
+        boolean isSuccess = definePowerPolicyGroupFromCommand(args);
+
+        assertThat(isSuccess).isFalse();
+    }
+
+    @Test
+    public void testSetPowerPolicyGroup_powerPolicyRefactorFlagDisabled() throws Exception {
         grantPowerPolicyPermission();
         mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
         mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[0], new String[0]);
@@ -1475,8 +1671,21 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testSetNotRegisteredPowerPolicyGroup()
-            throws Exception {
+    public void testSetPowerPolicyGroup_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
+        grantPowerPolicyPermission();
+        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
+        mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[0], new String[0]);
+        definePowerPolicyGroup(
+                POWER_POLICY_GROUP_VALID, POWER_POLICY_VALID_1, POWER_POLICY_VALID_2);
+
+        mService.setPowerPolicyGroup(POWER_POLICY_GROUP_VALID);
+
+        assertPowerPolicyGroupSet(POWER_POLICY_GROUP_VALID);
+    }
+
+    @Test
+    public void testSetNotRegisteredPowerPolicyGroup_powerPolicyRefactorFlagDisabled() {
         grantPowerPolicyPermission();
         assertThrows("Set unregistered power policy group throws exception",
                 IllegalArgumentException.class,
@@ -1484,34 +1693,17 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testSetPowerPolicyGroupThrowsSecurityException() throws Exception {
+    public void testSetNotRegisteredPowerPolicyGroup_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
-        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
-        mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[0], new String[0]);
-        definePowerPolicyGroup(POWER_POLICY_GROUP_VALID, POWER_POLICY_VALID_1,
-                POWER_POLICY_VALID_2);
-        definePowerPolicyGroup(POWER_POLICY_GROUP_1, POWER_POLICY_VALID_1,
-                POWER_POLICY_VALID_2);
-
-        mService.setPowerPolicyGroup(POWER_POLICY_GROUP_VALID);
-        assertPowerPolicyGroupSet(POWER_POLICY_GROUP_VALID);
-
-        ICarPowerManagementDelegate mockDaemon = mock(ICarPowerManagementDelegate.class);
-        org.mockito.Mockito.doThrow(new SecurityException()).when(mockDaemon)
-                .setPowerPolicyGroup(POWER_POLICY_GROUP_1);
-
-        Field field = CarPowerManagementService.class.getDeclaredField("mCarPowerManagementDaemon");
-        field.setAccessible(true);
-        field.set(mService, mockDaemon);
-
-        assertThrows(SecurityException.class, () ->
-                        mService.setPowerPolicyGroup(POWER_POLICY_GROUP_1));
-
-        assertPowerPolicyGroupSet(POWER_POLICY_GROUP_VALID);
+        assertThrows("Set unregistered power policy group throws exception",
+                IllegalArgumentException.class,
+                () -> mService.setPowerPolicyGroup(POWER_POLICY_GROUP_INVALID));
     }
 
     @Test
-    public void testNotifyPowerPolicyChange() throws Exception {
+    public void testNotifyPowerPolicyChange_powerPolicyRefactorFlagDisabled() throws Exception {
         grantPowerPolicyPermission();
         MockedPowerPolicyListener listenerAudio = new MockedPowerPolicyListener();
         MockedPowerPolicyListener listenerForDisabledComponents = new MockedPowerPolicyListener();
@@ -1543,7 +1735,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testAddPowerPolicyListener() throws Exception {
+    public void testNotifyPowerPolicyChange_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         MockedPowerPolicyListener listenerAudio = new MockedPowerPolicyListener();
         MockedPowerPolicyListener listenerForDisabledComponents = new MockedPowerPolicyListener();
@@ -1575,7 +1768,89 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testRemovePowerPolicyListener() throws Exception {
+    public void testAddPowerPolicyListener_powerPolicyRefactorFlagDisabled() throws Exception {
+        grantPowerPolicyPermission();
+        MockedPowerPolicyListener listenerAudio = new MockedPowerPolicyListener();
+        MockedPowerPolicyListener listenerWifi = new MockedPowerPolicyListener();
+        MockedPowerPolicyListener listenerLocation = new MockedPowerPolicyListener();
+
+        CarPowerPolicyFilter filterAudio = getListenerFilterForComponents(PowerComponent.AUDIO);
+        CarPowerPolicyFilter filterWifi = getListenerFilterForComponents(PowerComponent.WIFI);
+
+        mService.addPowerPolicyListener(filterAudio, listenerAudio);
+        mService.addPowerPolicyListener(filterWifi, listenerWifi);
+
+        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[]{
+                "AUDIO", "WIFI", "DISPLAY"});
+        mService.applyPowerPolicy(POWER_POLICY_VALID_1);
+        waitForPowerPolicy(POWER_POLICY_VALID_1);
+
+        expectPowerComponentDisabled(PowerComponent.AUDIO);
+        expectPowerComponentDisabled(PowerComponent.WIFI);
+        expectPowerComponentDisabled(PowerComponent.DISPLAY);
+
+        mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[]{"AUDIO", "WIFI"},
+                new String[]{});
+        mService.applyPowerPolicy(POWER_POLICY_VALID_2);
+
+        waitForPolicyIdForListeners(POWER_POLICY_VALID_2, listenerAudio, listenerWifi);
+        expectPowerComponentEnabled(PowerComponent.AUDIO);
+
+        expectListenerPowerPolicyNull(listenerLocation);
+    }
+
+    @Test
+    public void testAddPowerPolicyListener_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
+        grantPowerPolicyPermission();
+        MockedPowerPolicyListener listenerAudio = new MockedPowerPolicyListener();
+        MockedPowerPolicyListener listenerWifi = new MockedPowerPolicyListener();
+        MockedPowerPolicyListener listenerLocation = new MockedPowerPolicyListener();
+
+        CarPowerPolicyFilter filterAudio = getListenerFilterForComponents(PowerComponent.AUDIO);
+        CarPowerPolicyFilter filterWifi = getListenerFilterForComponents(PowerComponent.WIFI);
+
+        mService.addPowerPolicyListener(filterAudio, listenerAudio);
+        mService.addPowerPolicyListener(filterWifi, listenerWifi);
+
+        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[]{
+                "AUDIO", "WIFI", "DISPLAY"});
+        mService.applyPowerPolicy(POWER_POLICY_VALID_1);
+        waitForPowerPolicy(POWER_POLICY_VALID_1);
+
+        expectPowerComponentDisabled(PowerComponent.AUDIO);
+        expectPowerComponentDisabled(PowerComponent.WIFI);
+        expectPowerComponentDisabled(PowerComponent.DISPLAY);
+
+        mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[]{"AUDIO", "WIFI"},
+                new String[]{});
+        mService.applyPowerPolicy(POWER_POLICY_VALID_2);
+
+        waitForPolicyIdForListeners(POWER_POLICY_VALID_2, listenerAudio, listenerWifi);
+        expectPowerComponentEnabled(PowerComponent.AUDIO);
+
+        expectListenerPowerPolicyNull(listenerLocation);
+    }
+
+    @Test
+    public void testRemovePowerPolicyListener_powerPolicyRefactorFlagDisabled() throws Exception {
+        grantPowerPolicyPermission();
+        MockedPowerPolicyListener listenerAudio = setUpPowerPolicyAudioInvert();
+        MockedPowerPolicyListener referenceListenerAudio = new MockedPowerPolicyListener();
+        CarPowerPolicyFilter filterAudio = getListenerFilterForComponents(PowerComponent.AUDIO);
+
+        mService.addPowerPolicyListener(filterAudio, referenceListenerAudio);
+        mService.removePowerPolicyListener(listenerAudio);
+        mService.applyPowerPolicy(POWER_POLICY_AUDIO_INVERT);
+
+        waitForPolicyId(referenceListenerAudio, POWER_POLICY_AUDIO_INVERT, "Current power policy "
+                + "of referenceListenerAudio is not " + POWER_POLICY_AUDIO_INVERT);
+        expectListenerPowerPolicyNull(listenerAudio);
+    }
+
+    @Test
+    public void testRemovePowerPolicyListener_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         MockedPowerPolicyListener listenerAudio = setUpPowerPolicyAudioInvert();
         MockedPowerPolicyListener referenceListenerAudio = new MockedPowerPolicyListener();
@@ -1619,6 +1894,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     public void testPowerStateChangeNotifiedToDaemon_nativeNotificationsEnabled() throws Exception {
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
 
+        setRefactoredService();
         mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
@@ -1647,7 +1923,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     @Test
     public void testNotifyPowerStateChangeToDaemon_resetsWaitingIdOnException() throws Exception {
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
-        mCarPowerManagementDaemon.notifyPowerStateChangeThrowsRemoteException(true);
+        setRefactoredService();
+        mRefactoredCarPowerManagementDaemon.notifyPowerStateChangeThrowsRemoteException(true);
         mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
@@ -1673,7 +1950,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     public void testPowerStateChangeWaitsForNativeListenerCompletion() throws Exception {
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
 
-        mCarPowerManagementDaemon.setHasListenersWithCompletion(true);
+        setRefactoredService();
+        mRefactoredCarPowerManagementDaemon.setHasListenersWithCompletion(true);
         // Shorten shutdown-related state change timeouts for test
         setAllShutdownTimeouts(STATE_CHANGE_TIMEOUT_MS);
         mPowerSignalListener.addEventListener(PowerHalService.SET_HIBERNATION_ENTRY);
@@ -1684,24 +1962,24 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         // Allow the service to finish processing state changes.
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
         expectDaemonReceivedPowerState(CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE);
-        mCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
+        mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                 CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE);
         expectDaemonReceivedPowerState(CarPowerManager.STATE_SHUTDOWN_PREPARE);
-        mCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
+        mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                 CarPowerManager.STATE_SHUTDOWN_PREPARE);
         expectDaemonReceivedPowerState(CarPowerManager.STATE_HIBERNATION_ENTER);
 
         // Allow the service to finish processing state changes.
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
         assertWithMessage("Daemon should be waiting for listener completion").that(
-                mCarPowerManagementDaemon.isWaitingForListeners(
+                mRefactoredCarPowerManagementDaemon.isWaitingForListeners(
                         CarPowerManager.STATE_HIBERNATION_ENTER)).isTrue();
 
         assertThrows("Power signal listener should not have received signal yet",
                 IllegalStateException.class, () ->
                 mPowerSignalListener.waitFor(PowerHalService.SET_HIBERNATION_ENTRY, 0));
 
-        mCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
+        mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                 CarPowerManager.STATE_HIBERNATION_ENTER);
         mPowerSignalListener.waitFor(
                 PowerHalService.SET_HIBERNATION_ENTRY, STATE_CHANGE_TIMEOUT_MS);
@@ -1711,7 +1989,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     public void testPowerStateChange_nativeListenerWithCompletionTimesOut() throws Exception {
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
 
-        mCarPowerManagementDaemon.setHasListenersWithCompletion(true);
+        setRefactoredService();
+        mRefactoredCarPowerManagementDaemon.setHasListenersWithCompletion(true);
         // Shorten shutdown-related state change timeouts for test
         setAllShutdownTimeouts(STATE_CHANGE_TIMEOUT_MS);
         mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);
@@ -1726,6 +2005,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     public void testEmergencyShutdownDoesNotWaitForNativeListenerCompletion() throws Exception {
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
 
+        setRefactoredService();
         // Shorten shutdown-related state change timeouts for test
         setAllShutdownTimeouts(STATE_CHANGE_TIMEOUT_MS);
         mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);
@@ -1737,7 +2017,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         int maxTransitionTimeMs = STATE_CHANGE_TIMEOUT_MS * numberCompletableStates;
         mPowerSignalListener.waitFor(PowerHalService.SET_SHUTDOWN_START, maxTransitionTimeMs);
         expectWithMessage("Last power state notified to power daemon").that(
-                mCarPowerManagementDaemon.getLastNotifiedPowerState()).isEqualTo(
+                mRefactoredCarPowerManagementDaemon.getLastNotifiedPowerState()).isEqualTo(
                 CarPowerManager.STATE_SHUTDOWN_ENTER);
     }
 
@@ -1764,27 +2044,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testSuspendImmediately() throws Exception {
-        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
-        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
-        // Start in the ON state
-        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
-        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
-        // Request suspend
-        mPowerHal.setCurrentPowerState(
-                new PowerState(
-                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                        VehicleApPowerStateShutdownParam.CAN_SLEEP));
-        mPowerHal.setCurrentPowerState(
-                new PowerState(
-                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                        VehicleApPowerStateShutdownParam.SLEEP_IMMEDIATELY));
-        // Verify suspend
-        mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_LONG_MS);
-    }
-
-    @Test
-    public void testPowerPolicyAfterShutdownCancel()
+    public void testPowerPolicyAfterShutdownCancel_powerPolicyRefactorFlagDisabled()
             throws Exception {
         grantPowerPolicyPermission();
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
@@ -1811,8 +2071,89 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testApplyPowerPolicyAtStateChanged()
+    public void testSuspendImmediately() throws Exception {
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
+        // Start in the ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        // Request suspend
+        mPowerHal.setCurrentPowerState(
+                new PowerState(
+                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.CAN_SLEEP));
+        mPowerHal.setCurrentPowerState(
+                new PowerState(
+                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.SLEEP_IMMEDIATELY));
+        // Verify suspend
+        mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_LONG_MS);
+    }
+
+    @Test
+    public void testPowerPolicyAfterShutdownCancel_powerPolicyRefactorFlagEnabled()
             throws Exception {
+        setRefactoredService();
+        grantPowerPolicyPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);
+        expectPowerPolicySet(SYSTEM_POWER_POLICY_INITIAL_ON);
+        mPowerHal.setCurrentPowerState(
+                new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_SHUTDOWN_START);
+        mPowerSignalListener.waitFor(PowerHalService.SET_SHUTDOWN_START, WAIT_TIMEOUT_MS);
+
+        mPowerHal.setCurrentPowerState(
+                new PowerState(VehicleApPowerStateReq.CANCEL_SHUTDOWN, /* param= */ 0));
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_SHUTDOWN_CANCELLED);
+
+        waitForPowerPolicy(SYSTEM_POWER_POLICY_INITIAL_ON);
+
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, /* param= */ 0));
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_ON);
+
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        waitForPowerPolicy(SYSTEM_POWER_POLICY_ALL_ON);
+    }
+
+    @Test
+    public void testApplyPowerPolicyAtStateChanged_powerPolicyRefactorFlagDisabled()
+            throws Exception {
+        grantPowerPolicyPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        openRawResource(R.raw.valid_power_policy_with_policy_groups);
+
+        CarPowerPolicyFilter filterAudio = getListenerFilterForComponents(PowerComponent.AUDIO);
+        MockedPowerPolicyListener listenerToWait = new MockedPowerPolicyListener();
+        mService.addPowerPolicyListener(filterAudio, listenerToWait);
+
+        mService.setPowerPolicyGroup(POWER_POLICY_GROUP_1);
+        mService.applyPowerPolicy(POWER_POLICY_WAIT_FOR_VHAL);
+        waitForPowerPolicy(POWER_POLICY_WAIT_FOR_VHAL);
+        AtomicBoolean isPolicyApplicationSuccessful = new AtomicBoolean(false);
+        mService.registerListener(
+                new MockedPowerStateListener(POWER_POLICY_ON, isPolicyApplicationSuccessful));
+
+        // Transition to ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        waitForPowerPolicy(POWER_POLICY_ON);
+
+        expectPowerPolicySet(POWER_POLICY_ON);
+        expectPowerComponentHandlerPolicySet(POWER_POLICY_ON);
+        expectListenerPowerPolicyNonNull(listenerToWait);
+
+        waitForPowerPolicyNotificationToDaemon(POWER_POLICY_ON);
+        PollingCheck.waitFor(WAIT_TIMEOUT_LONG_MS, isPolicyApplicationSuccessful::get);
+    }
+
+    @Test
+    public void testApplyPowerPolicyAtStateChanged_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
         definePowerPolicyOtherComponentsOff(
@@ -1866,8 +2207,27 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testPowerPolicyOnSilentBoot() throws Exception {
-        mCarPowerManagementDaemon.silentModeFileObserverStartWatching();
+    public void testPowerPolicyOnSilentBoot_powerPolicyRefactorFlagDisabled() throws Exception {
+        grantPowerPolicyPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mService.setSilentMode(SilentModeHandler.SILENT_MODE_FORCED_SILENT);
+
+        waitForPowerPolicy(SYSTEM_POWER_POLICY_NO_USER_INTERACTION);
+
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, /* param= */ 0));
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_ON);
+
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        waitForPowerPolicy(SYSTEM_POWER_POLICY_NO_USER_INTERACTION);
+
+        mService.setSilentMode(SilentModeHandler.SILENT_MODE_FORCED_NON_SILENT);
+        waitForPowerPolicy(SYSTEM_POWER_POLICY_ALL_ON);
+    }
+
+    @Test
+    public void testPowerPolicyOnSilentBoot_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
+        mRefactoredCarPowerManagementDaemon.silentModeFileObserverStartWatching();
         grantPowerPolicyPermission();
 
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
@@ -1884,7 +2244,37 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.setSilentMode(SilentModeHandler.SILENT_MODE_FORCED_NON_SILENT);
         waitForPowerPolicy(SYSTEM_POWER_POLICY_ALL_ON);
 
-        mCarPowerManagementDaemon.silentModeFileObserverStopWatching();
+        mRefactoredCarPowerManagementDaemon.silentModeFileObserverStopWatching();
+    }
+
+    @Test
+    public void testDisableWifiAndTethering() throws Exception {
+        grantPowerPolicyPermission();
+        when(mResources.getBoolean(R.bool.config_wifiAdjustmentForSuspend))
+                .thenReturn(true);
+        when(mWifiManager.isWifiEnabled()).thenReturn(true);
+        when(mWifiManager.isWifiApEnabled()).thenReturn(true);
+        mService.destroy();
+        mService = new CarPowerManagementService.Builder()
+                .setContext(mContext).setResources(mResources)
+                .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
+                .setUserManager(mUserManager).setCarUserService(mUserService)
+                .setPowerManagementDaemon(mPowerPolicyDaemon)
+                .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
+                .setScreenOffHandler(mScreenOffHandler)
+                .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
+                .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
+                .setBootReason(NORMAL_BOOT).build();
+        CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
+        CarLocalServices.addService(CarPowerManagementService.class, mService);
+        mService.init();
+        mService.setShutdownTimersForTest(/* pollingIntervalMs= */ 0, /* shutdownTimeoutMs= */ 0);
+        mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
+
+        suspendDevice();
+
+        verify(mWifiManager, atLeastOnce()).setWifiEnabled(false);
+        verify(mTetheringManager).stopTethering(TETHERING_WIFI);
     }
 
     @Test
@@ -2002,8 +2392,70 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testPowerPolicyNotificationCustomComponents()
+    public void testGarageModeSystemPolicyOverride() throws Exception {
+        grantPowerPolicyPermission();
+
+        openRawResource(R.raw.valid_power_policy);
+
+        CarPowerPolicyFilter filterBluetooth =
+                getListenerFilterForComponents(PowerComponent.BLUETOOTH);
+        CarPowerPolicyFilter filterNfc = getListenerFilterForComponents(PowerComponent.NFC);
+        MockedPowerPolicyListener listenerBluetooth = new MockedPowerPolicyListener();
+        MockedPowerPolicyListener listenerNfc = new MockedPowerPolicyListener();
+        mService.addPowerPolicyListener(filterBluetooth, listenerBluetooth);
+        mService.addPowerPolicyListener(filterNfc, listenerNfc);
+
+        mPowerHal.setCurrentPowerState(
+                new PowerState(
+                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_SHUTDOWN_START);
+        assertWithMessage("Garage mode immediate exit status").that(
+                mService.garageModeShouldExitImmediately()).isFalse();
+
+        waitForPowerPolicy(SYSTEM_POWER_POLICY_NO_USER_INTERACTION);
+
+        assertWithMessage("Car power policy daemon policy ID").that(
+                mPowerPolicyDaemon.getLastNotifiedPolicyId()).isEqualTo(
+                        SYSTEM_POWER_POLICY_NO_USER_INTERACTION);
+        PollingCheck.check("Current power policy of bluetooth listener is wrong",
+                WAIT_TIMEOUT_LONG_MS, () -> listenerBluetooth.getCurrentPowerPolicy() != null
+                        && SYSTEM_POWER_POLICY_NO_USER_INTERACTION.equals(
+                        listenerBluetooth.getCurrentPowerPolicy().getPolicyId()));
+        expectWithMessage("Bluetooth component is missing from current policy enabled components")
+                .that(listenerBluetooth.getCurrentPowerPolicy().getEnabledComponents()).asList()
+                .contains(PowerComponent.BLUETOOTH);
+        PollingCheck.check("Current power policy of NFC listener is wrong",
+                WAIT_TIMEOUT_LONG_MS, () -> listenerNfc.getCurrentPowerPolicy() != null
+                        && SYSTEM_POWER_POLICY_NO_USER_INTERACTION.equals(
+                        listenerNfc.getCurrentPowerPolicy().getPolicyId()));
+        expectWithMessage("NFC component is missing from current policy enabled components").that(
+                listenerBluetooth.getCurrentPowerPolicy().getEnabledComponents()).asList().contains(
+                PowerComponent.NFC);
+    }
+
+
+    @Test
+    public void testPowerPolicyNotificationCustomComponents_powerPolicyRefactorFlagDisabled()
             throws Exception {
+        grantPowerPolicyPermission();
+        openRawResource(R.raw.valid_power_policy_custom_components);
+        CarPowerPolicyFilter filter = getListenerFilterForComponents(CUSTOM_COMPONENT_1000);
+        MockedPowerPolicyListener listener = new MockedPowerPolicyListener();
+        mService.addPowerPolicyListener(filter, listener);
+        mService.applyPowerPolicy(POWER_POLICY_CUSTOM_OTHER_OFF);
+
+        waitForPowerPolicy(POWER_POLICY_CUSTOM_OTHER_OFF);
+        expectPowerComponentHandlerPolicySet(POWER_POLICY_CUSTOM_OTHER_OFF);
+        waitForListenerPolicyNotNull(listener);
+        assertThat(mPowerPolicyDaemon.getLastNotifiedPolicyId()).isEqualTo(
+                POWER_POLICY_CUSTOM_OTHER_OFF);
+    }
+
+    @Test
+    public void testPowerPolicyNotificationCustomComponents_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         definePowerPolicyOtherComponentsOff(POWER_POLICY_CUSTOM_OTHER_OFF,
                 POLICY_CUSTOM_OTHER_OFF_ENABLED_COMPONENTS,
@@ -2020,8 +2472,58 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testPowerPolicyNotificationAccumulatedPolicy()
+    public void testPowerPolicyNotificationAccumulatedPolicy_powerPolicyRefactorFlagDisabled()
             throws Exception {
+        grantPowerPolicyPermission();
+        openRawResource(R.raw.valid_power_policy_custom_components);
+        CarPowerPolicyFilter filter1000 = getListenerFilterForComponents(CUSTOM_COMPONENT_1000);
+        CarPowerPolicyFilter filterAudio = getListenerFilterForComponents(PowerComponent.AUDIO);
+        MockedPowerPolicyListener listener = new MockedPowerPolicyListener();
+        MockedPowerPolicyListener referenceListenerAudio = new MockedPowerPolicyListener();
+        mService.addPowerPolicyListener(filterAudio, referenceListenerAudio);
+        mService.addPowerPolicyListener(filter1000, listener);
+
+        // Start test
+        mService.applyPowerPolicy(POWER_POLICY_OTHER_NONE);
+        waitForPowerPolicy(POWER_POLICY_OTHER_NONE);
+
+        expectPowerComponentHandlerPolicySet(POWER_POLICY_OTHER_NONE);
+        waitForListenerPolicyNotNull(referenceListenerAudio);
+        expectPowerComponentDisabledForListener(PowerComponent.AUDIO, referenceListenerAudio);
+        // Custom component state hasn't changed, as result no current policy in listener
+        expectListenerPowerPolicyNull(listener);
+
+        mService.applyPowerPolicy(POWER_POLICY_CUSTOM_OTHER_OFF);
+        waitForPowerPolicy(POWER_POLICY_CUSTOM_OTHER_OFF);
+
+        // Audio state is not expected to change, so listener shouldn't have been updated
+        waitForPolicyIdForListeners(POWER_POLICY_OTHER_NONE, referenceListenerAudio);
+        waitForPolicyIdForListeners(POWER_POLICY_CUSTOM_OTHER_OFF, listener);
+        expectPowerComponentEnabledForListener(CUSTOM_COMPONENT_1000, listener);
+        assertThat(mPowerPolicyDaemon.getLastNotifiedPolicyId()).isEqualTo(
+                POWER_POLICY_CUSTOM_OTHER_OFF);
+
+        // Change again and ensure no notification
+        mService.applyPowerPolicy(POWER_POLICY_CUSTOM);
+        waitForPowerPolicy(POWER_POLICY_CUSTOM);
+
+        // This policy doesn't change state of component_1000, so its listener shouldn't be updated
+        waitForPolicyIdForListeners(POWER_POLICY_CUSTOM_OTHER_OFF, listener);
+        expectPowerComponentEnabledForListener(CUSTOM_COMPONENT_1000, listener);
+
+        // Apply policy_id_other_off, to ensure that custom component is removed from enabled in
+        // accumulated policy and moved to disabled
+        mService.applyPowerPolicy(POWER_POLICY_OTHER_OFF);
+        waitForPowerPolicy(POWER_POLICY_OTHER_OFF);
+
+        waitForPolicyIdForListeners(POWER_POLICY_OTHER_OFF, listener);
+        expectPowerComponentDisabledForListener(CUSTOM_COMPONENT_1000, listener);
+    }
+
+    @Test
+    public void testPowerPolicyNotificationAccumulatedPolicy_powerPolicyRefactorFlagEnabled()
+            throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
 
         definePowerPolicy(POWER_POLICY_OTHER_NONE, POLICY_OTHER_NONE_ENABLED_COMPONENTS,
@@ -2190,6 +2692,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testOnInitComplete() throws Exception {
+        setCarPowerPolicyRefactoringFeatureFlag(true);
         setServerlessRemoteAccessFlag(true);
 
         VehicleStub mockVehicleStub = mock(VehicleStub.class);
@@ -2204,7 +2707,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setPowerHalService(powerHalService)
                 .setSystemInterface(mSystemInterface).setUserManager(mUserManager)
                 .setCarUserService(mUserService).setPowerManagementDaemon(
-                        mCarPowerManagementDaemon)
+                        mRefactoredCarPowerManagementDaemon)
                 .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
                 .setScreenOffHandler(mScreenOffHandler)
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
@@ -2238,6 +2741,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testOnInitComplete_flagDisabled_doNothing() {
+        setCarPowerPolicyRefactoringFeatureFlag(true);
         setServerlessRemoteAccessFlag(false);
 
         VehicleStub mockVehicleStub = mock(VehicleStub.class);
@@ -2252,7 +2756,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setPowerHalService(powerHalService)
                 .setSystemInterface(mSystemInterface).setUserManager(mUserManager)
                 .setCarUserService(mUserService).setPowerManagementDaemon(
-                        mCarPowerManagementDaemon)
+                        mRefactoredCarPowerManagementDaemon)
                 .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
                 .setScreenOffHandler(mScreenOffHandler)
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
@@ -2270,6 +2774,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testOnInitComplete_bootupReasonNotSupported() throws Exception {
+        setCarPowerPolicyRefactoringFeatureFlag(true);
         setServerlessRemoteAccessFlag(true);
 
         VehicleStub mockVehicleStub = mock(VehicleStub.class);
@@ -2284,7 +2789,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setPowerHalService(powerHalService)
                 .setSystemInterface(mSystemInterface).setUserManager(mUserManager)
                 .setCarUserService(mUserService).setPowerManagementDaemon(
-                        mCarPowerManagementDaemon)
+                        mRefactoredCarPowerManagementDaemon)
                 .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
                 .setScreenOffHandler(mScreenOffHandler)
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
@@ -2311,6 +2816,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testOnInitComplete_bootUpReasonNotGarageMode() throws Exception {
+        setCarPowerPolicyRefactoringFeatureFlag(true);
         setServerlessRemoteAccessFlag(true);
 
         VehicleStub mockVehicleStub = mock(VehicleStub.class);
@@ -2325,7 +2831,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setPowerHalService(powerHalService)
                 .setSystemInterface(mSystemInterface).setUserManager(mUserManager)
                 .setCarUserService(mUserService).setPowerManagementDaemon(
-                        mCarPowerManagementDaemon)
+                        mRefactoredCarPowerManagementDaemon)
                 .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
                 .setScreenOffHandler(mScreenOffHandler)
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
@@ -2359,6 +2865,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testOnInitComplete_vehicleInUse() throws Exception {
+        setCarPowerPolicyRefactoringFeatureFlag(true);
         setServerlessRemoteAccessFlag(true);
 
         VehicleStub mockVehicleStub = mock(VehicleStub.class);
@@ -2373,7 +2880,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setPowerHalService(powerHalService)
                 .setSystemInterface(mSystemInterface).setUserManager(mUserManager)
                 .setCarUserService(mUserService).setPowerManagementDaemon(
-                        mCarPowerManagementDaemon)
+                        mRefactoredCarPowerManagementDaemon)
                 .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
                 .setScreenOffHandler(mScreenOffHandler)
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
@@ -2407,6 +2914,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testApplyNonPreemptivePolicyOverPreemptivePolicy() throws Exception {
+        setRefactoredService();
         grantPowerPolicyPermission();
         String policyId = SYSTEM_POWER_POLICY_NO_USER_INTERACTION;
         boolean isSuccess = applyPowerPolicyFromCommand(policyId);
@@ -2473,12 +2981,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testPowerStateBufferingAndReplay() throws Exception {
-        if (mCarPowerManagementDaemon != null) {
-            mCarPowerManagementDaemon.destroy();
-        }
-        mCarPowerManagementDaemon = new FakeCarPowerManagementDaemon(
+        mRefactoredCarPowerManagementDaemon = new FakeRefactoredCarPowerManagementDaemon(
                 mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
                         CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
+        setCarPowerPolicyRefactoringFeatureFlag(true);
         if (mService != null) {
             mService.destroy();
         }
@@ -2486,7 +2992,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setContext(mContext).setResources(mResources)
                 .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
                 .setUserManager(mUserManager).setCarUserService(mUserService)
-                .setPowerManagementDaemon(mCarPowerManagementDaemon)
+                .setPowerManagementDaemon(mRefactoredCarPowerManagementDaemon)
                 .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
                 .setScreenOffHandler(mScreenOffHandler)
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
@@ -2502,7 +3008,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.handleOn();
 
         // 2. Verify it's NOT in the daemon yet
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
+        assertThat(mRefactoredCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
 
         // 3. Initialize power policy (this should trigger replay)
         mService.initializePowerPolicy();
@@ -2510,8 +3016,12 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         // 4. Verify it's replayed to the daemon
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates())
+        assertThat(mRefactoredCarPowerManagementDaemon.getNotifiedPowerStates())
                 .contains(ICarPowerManagementDelegate.PowerState.ON);
+    }
+
+    private void setCarPowerPolicyRefactoringFeatureFlag(boolean flagValue) {
+        mFeatureFlags.setFlag(Flags.FLAG_CAR_POWER_POLICY_REFACTORING, flagValue);
     }
 
     private void setServerlessRemoteAccessFlag(boolean flagValue) {
@@ -2577,14 +3087,48 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         writeToTempFile(mFileHwStateMonitoring, NONSILENT_STRING);
         mPowerComponentHandler = new PowerComponentHandler(mContext, mSystemInterface,
                 new AtomicFile(mComponentStateFile));
-        mCarPowerManagementDaemon = new FakeCarPowerManagementDaemon(
-                mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
-                        CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
+        mPowerPolicyDaemon = new FakeCarPowerPolicyDaemon();
+        setCarPowerPolicyRefactoringFeatureFlag(false);
+        if (mService != null) {
+            mService.destroy();
+        }
         mService = new CarPowerManagementService.Builder()
                 .setContext(mContext).setResources(mResources)
                 .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
                 .setUserManager(mUserManager).setCarUserService(mUserService)
-                .setPowerManagementDaemon(mCarPowerManagementDaemon)
+                .setPowerManagementDaemon(mPowerPolicyDaemon)
+                .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
+                .setScreenOffHandler(mScreenOffHandler)
+                .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
+                .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
+                .setBootReason(NORMAL_BOOT).build();
+        CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
+        CarLocalServices.addService(CarPowerManagementService.class, mService);
+        mService.init();
+        mService.setShutdownTimersForTest(0, 0);
+        mPowerHal.setSignalListener(mPowerSignalListener);
+        mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
+        // Wait for the VHAL notification. Use a longer timeout to prevent failures on slower
+        // devices.
+        assertStateReceived(MockedPowerHalService.SET_WAIT_FOR_VHAL, 0, WAIT_TIMEOUT_LONG_MS);
+    }
+
+    /**
+     * Helper method to set up service for test cases that use the refactored power policy in CPMS
+     */
+    private void setRefactoredService() throws Exception {
+        mRefactoredCarPowerManagementDaemon = new FakeRefactoredCarPowerManagementDaemon(
+                mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
+                        CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
+        setCarPowerPolicyRefactoringFeatureFlag(true);
+        if (mService != null) {
+            mService.destroy();
+        }
+        mService = new CarPowerManagementService.Builder()
+                .setContext(mContext).setResources(mResources)
+                .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
+                .setUserManager(mUserManager).setCarUserService(mUserService)
+                .setPowerManagementDaemon(mRefactoredCarPowerManagementDaemon)
                 .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
                 .setScreenOffHandler(mScreenOffHandler)
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
@@ -2595,7 +3139,6 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.init();
         mService.initializePowerPolicy();
         mService.setShutdownTimersForTest(0, 0);
-        mPowerHal.setSignalListener(mPowerSignalListener);
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
         // Wait for the VHAL notification. Use a longer timeout to prevent failures on slower
         // devices.
@@ -2670,11 +3213,17 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_EXIT, WAIT_TIMEOUT_MS);
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
 
+        // second processing after wakeup
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId()).isEqualTo(
+                SYSTEM_POWER_POLICY_INITIAL_ON);
+        assertThat(mDisplayInterface.isAnyDisplayEnabled()).isTrue();
+
         writeToTempFile(mFileHwStateMonitoring, NONSILENT_STRING); // Wake non-silently
         mService.setStateForWakeUp();
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
         assertVoiceInteractionEnabled();
 
+        mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         // Should wait until Handler has finished ON processing.
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
@@ -2693,6 +3242,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mSystemStateInterface.waitForSleepEntryAndWakeup(WAIT_TIMEOUT_MS);
         // Since we just woke up from shutdown, wake up time will be 0
         assertStateReceived(PowerHalService.SET_DEEP_SLEEP_EXIT, 0);
+        assertThat(mDisplayInterface.isAnyDisplayEnabled()).isTrue();
     }
 
     private void assertStateReceived(int expectedState, int expectedParam) throws Exception {
@@ -2746,6 +3296,12 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 () -> {
                     return !mVoiceInteractionEnabled;
                 });
+    }
+
+    private void openRawResource(int resourceId) throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getContext();
+        mService.readPowerPolicyFromXml(
+                context.getResources().openRawResource(resourceId));
     }
 
     private boolean definePowerPolicyFromCommand(String[] args) {
@@ -2846,9 +3402,14 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         assertThat(mPowerComponentHandler.getAccumulatedPolicy().getPolicyId()).isEqualTo(policyId);
         PollingCheck.check("Current power policy of listener is null", WAIT_TIMEOUT_LONG_MS,
                 () -> listenerToWait.getCurrentPowerPolicy() != null);
-        assertWithMessage("Power policy daemon last notified policy ID").that(
-                mCarPowerManagementDaemon.getCurrentPowerPolicy().policyId)
-                        .isEqualTo(policyId);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            assertWithMessage("Power policy daemon last notified policy ID").that(
+                    mRefactoredCarPowerManagementDaemon.getCurrentPowerPolicy().policyId)
+                            .isEqualTo(policyId);
+        } else {
+            assertWithMessage("Power policy daemon last notified policy ID").that(
+                    mPowerPolicyDaemon.getLastNotifiedPolicyId()).isEqualTo(policyId);
+        }
     }
 
     private void assertPowerPolicyNotApplied(String policyId,
@@ -2863,14 +3424,19 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
             assertWithMessage("Notified policy ID").that(policy.getPolicyId())
                     .isNotEqualTo(policyId);
         }
-        assertWithMessage("Power policy daemon last notified policy ID")
-                .that(mCarPowerManagementDaemon.getCurrentPowerPolicy().policyId)
-                .isNotEqualTo(policyId);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            assertWithMessage("Power policy daemon last notified policy ID")
+                    .that(mRefactoredCarPowerManagementDaemon.getCurrentPowerPolicy().policyId)
+                    .isNotEqualTo(policyId);
+        } else {
+            assertWithMessage("Power policy daemon last notified policy ID").that(
+                    mPowerPolicyDaemon.getLastNotifiedPolicyId()).isNotEqualTo(policyId);
+        }
     }
 
     private void assertPowerPolicyGroupSet(String policyGroupId) {
-        assertThat(mCarPowerManagementDaemon.getLastSetPowerPolicyGroupId())
-                .isEqualTo(policyGroupId);
+        assertWithMessage("Current power policy group id").that(
+                mService.getCurrentPowerPolicyGroupId()).isEqualTo(policyGroupId);
     }
 
     private void assertPowerPolicyRequestRemoved() {
@@ -2948,7 +3514,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     private void expectDaemonReceivedPowerState(int state) throws Exception {
-        boolean stateReceived = mCarPowerManagementDaemon.waitForStateNotified(
+        boolean stateReceived = mRefactoredCarPowerManagementDaemon.waitForStateNotified(
                 state, STATE_CHANGE_TIMEOUT_MS);
         expectWithMessage("Power state notified to power daemon").that(stateReceived).isTrue();
     }
@@ -3013,8 +3579,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     private void waitForPowerPolicyNotificationToDaemon(String policyId) throws Exception {
         waitForPolicyId(policyId,
-                () -> policyId.equals(mCarPowerManagementDaemon.
-                        getCurrentPowerPolicy().policyId));
+                () -> policyId.equals(mPowerPolicyDaemon.getLastNotifiedPolicyId()));
     }
 
     private void grantPowerPolicyPermission() {
@@ -3029,20 +3594,79 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .checkCallingOrSelfPermission(Car.PERMISSION_CONTROL_SHUTDOWN_PROCESS);
     }
 
+    private void testApplyPowerPolicyConsequential(boolean refactoredService) throws Exception {
+        if (refactoredService) {
+            setRefactoredService();
+        }
+        grantPowerPolicyPermission();
+
+        String defaultEmptyPolicy = "default_empty_policy";
+        String waitForVhalPolicy = "wait_for_vhal_policy";
+        String fullyOnPolicy = "fully_on_policy_no_media";
+        String fullyOnMediaOnPolicy = "fully_on_media_on_policy";
+
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        int err = mService.definePowerPolicy(defaultEmptyPolicy, new String[]{}, new String[]{});
+        expectThat(err).isEqualTo(PolicyOperationStatus.OK);
+
+        err = mService.definePowerPolicy(waitForVhalPolicy, new String[]{"CPU"},
+                new String[]{"AUDIO", "DISPLAY", "BLUETOOTH", "WIFI", "CELLULAR", "ETHERNET",
+                        "PROJECTION", "NFC", "INPUT", "VOICE_INTERACTION", "VISUAL_INTERACTION",
+                        "TRUSTED_DEVICE_DETECTION", "LOCATION", "MICROPHONE", "MEDIA"});
+        expectThat(err).isEqualTo(PolicyOperationStatus.OK);
+
+        err = mService.definePowerPolicy(fullyOnPolicy,
+                new String[]{"AUDIO", "DISPLAY", "BLUETOOTH", "WIFI", "CELLULAR", "ETHERNET",
+                        "PROJECTION", "NFC", "INPUT", "VOICE_INTERACTION", "VISUAL_INTERACTION",
+                        "TRUSTED_DEVICE_DETECTION", "LOCATION", "MICROPHONE", "CPU"},
+                new String[]{"MEDIA"});
+        expectThat(err).isEqualTo(PolicyOperationStatus.OK);
+
+        err = mService.definePowerPolicy(fullyOnMediaOnPolicy,
+                new String[]{"AUDIO", "DISPLAY", "BLUETOOTH", "WIFI", "CELLULAR", "ETHERNET",
+                        "PROJECTION", "NFC", "INPUT", "VOICE_INTERACTION", "VISUAL_INTERACTION",
+                        "TRUSTED_DEVICE_DETECTION", "LOCATION", "MICROPHONE", "CPU", "MEDIA"},
+                new String[]{});
+        assertThat(err).isEqualTo(PolicyOperationStatus.OK);
+
+        CarPowerPolicyFilter filterVisual = new CarPowerPolicyFilter.Builder()
+                .setComponents(PowerComponent.VISUAL_INTERACTION).build();
+        MockedPowerPolicyListener listenerToWait = new MockedPowerPolicyListener();
+        mService.addPowerPolicyListener(filterVisual, listenerToWait);
+
+        mService.applyPowerPolicy(defaultEmptyPolicy);
+        waitForPowerPolicy(defaultEmptyPolicy);
+        mService.applyPowerPolicy(waitForVhalPolicy);
+        waitForPowerPolicy(waitForVhalPolicy);
+        // initiate requests from the separate thread
+        new Thread(() -> {
+            mService.applyPowerPolicy(fullyOnPolicy);
+            mService.applyPowerPolicy(fullyOnMediaOnPolicy);
+        }).start();
+
+        waitForPowerPolicy(fullyOnMediaOnPolicy);
+        PollingCheck.check("Wrong power policy in the listener", WAIT_TIMEOUT_LONG_MS,
+                () -> fullyOnPolicy.equals(listenerToWait.mCurrentPowerPolicy.getPolicyId()));
+    }
+
     private void testNotifyPowerStateChangeThrowsException(String exceptionName) throws Exception {
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
 
+        setRefactoredService();
         switch (exceptionName) {
             case "illegalArgument":
-                mCarPowerManagementDaemon
+                mRefactoredCarPowerManagementDaemon
                         .notifyPowerStateChangeThrowsIllegalArgumentException(true);
                 break;
             case "security":
-                mCarPowerManagementDaemon
+                mRefactoredCarPowerManagementDaemon
                         .notifyPowerStateChangeThrowsSecurityException(true);
                 break;
             case "remote":
-                mCarPowerManagementDaemon
+                mRefactoredCarPowerManagementDaemon
                         .notifyPowerStateChangeThrowsRemoteException(true);
                 break;
             default:
@@ -3054,7 +3678,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 VehicleApPowerStateShutdownParam.SLEEP_IMMEDIATELY));
         assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_DEEP_SLEEP_ENTRY, 0);
         mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_MS);
-        assertThat(mCarPowerManagementDaemon.getLastNotifiedPowerState()).isNotEqualTo(
+        assertThat(mRefactoredCarPowerManagementDaemon.getLastNotifiedPowerState()).isNotEqualTo(
                 CarPowerManager.STATE_SUSPEND_ENTER);
     }
 
@@ -3472,6 +4096,46 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         }
     }
 
+    static final class FakeCarPowerPolicyDaemon extends ICarPowerPolicySystemNotification.Stub {
+        private String mLastNotifiedPolicyId;
+        private String mLastDefinedPolicyId;
+
+        @Override
+        public PolicyState notifyCarServiceReady() {
+            // do nothing
+            return null;
+        }
+
+        @Override
+        public void notifyPowerPolicyChange(String policyId, boolean force) {
+            mLastNotifiedPolicyId = policyId;
+        }
+
+        @Override
+        public void notifyPowerPolicyDefinition(String policyId, String[] enabledComponents,
+                String[] disabledComponents) {
+            mLastDefinedPolicyId = policyId;
+        }
+
+        public String getLastNotifiedPolicyId() {
+            return mLastNotifiedPolicyId;
+        }
+
+        public String getLastDefinedPolicyId() {
+            return mLastDefinedPolicyId;
+        }
+
+        @Override
+        public String getInterfaceHash() {
+            return ICarPowerPolicySystemNotification.HASH;
+        }
+
+        @Override
+        public int getInterfaceVersion() {
+            return ICarPowerPolicySystemNotification.VERSION;
+        }
+    }
+
     private static final class MockedPowerPolicyListener extends ICarPowerPolicyListener.Stub {
         private final Object mLock = new Object();
         private CarPowerPolicy mCurrentPowerPolicy;
@@ -3533,6 +4197,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testAddPendingPowerAction_queueOverflow() throws Exception {
+        mFeatureFlags.setFlag(Flags.FLAG_CAR_POWER_POLICY_REFACTORING, true);
         mService.release(); // sets policy callback ready to false and clears queue
 
         int maxPendingActions =
@@ -3559,7 +4224,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 () -> mService.mPolicyCallbackHelper.runOrSchedule(mService.getHandler(),
                         (daemon) -> {}));
 
-        mService.mPolicyCallbackHelper.setPolicyCallbackReady(mCarPowerManagementDaemon);
+        mService.mPolicyCallbackHelper.setPolicyCallbackReady(mRefactoredCarPowerManagementDaemon);
 
         assertWithMessage("Replay timed out")
                 .that(latch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
@@ -3576,6 +4241,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testReplayBufferedPowerActions_differentHandlers() throws Exception {
+        mFeatureFlags.setFlag(Flags.FLAG_CAR_POWER_POLICY_REFACTORING, true);
         mService.release(); // sets policy callback ready to false
 
         Handler mainHandler = mService.getHandler();
@@ -3594,98 +4260,11 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
             latch.countDown();
         });
 
-        mService.mPolicyCallbackHelper.setPolicyCallbackReady(mCarPowerManagementDaemon);
+        mService.mPolicyCallbackHelper.setPolicyCallbackReady(mRefactoredCarPowerManagementDaemon);
 
         assertWithMessage("Replay timed out")
                 .that(latch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
         assertThat(mainExecuted.get()).isTrue();
         assertThat(notifyExecuted.get()).isTrue();
-    }
-
-    private void recreateServiceWithoutInitPowerPolicy() throws Exception {
-        mCarPowerManagementDaemon.destroy();
-        mService.destroy();
-
-        mCarPowerManagementDaemon = new FakeCarPowerManagementDaemon(
-                mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
-                        CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
-        mService = new CarPowerManagementService.Builder()
-                .setContext(mContext).setResources(mResources)
-                .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
-                .setUserManager(mUserManager).setCarUserService(mUserService)
-                .setPowerManagementDaemon(mCarPowerManagementDaemon)
-                .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
-                .setScreenOffHandler(mScreenOffHandler)
-                .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
-                .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
-                .setBootReason(NORMAL_BOOT).build();
-        CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
-        CarLocalServices.addService(CarPowerManagementService.class, mService);
-    }
-
-    @Test
-    public void testInitializePowerPolicy_notifiesDaemon_whenStateIsWaitForVhal() throws Exception {
-        assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
-        recreateServiceWithoutInitPowerPolicy();
-
-        mService.init();
-
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
-
-        mService.initializePowerPolicy();
-        CarServiceUtils.runOnLooperSync(
-                ((Handler) mService.mStateNotificationHandler).getLooper(), () -> { });
-        CarServiceUtils.runOnLooperSync(
-                mService.acquireHandlerThread().getLooper(), () -> { });
-
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates())
-                .containsExactly(ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL,
-                        ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL);
-    }
-
-    @Test
-    public void testInitializePowerPolicy_notifiesDaemon_whenStateIsOn() throws Exception {
-        assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
-        recreateServiceWithoutInitPowerPolicy();
-
-        mService.init();
-        mService.handleOn();
-
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
-
-        mService.initializePowerPolicy();
-        CarServiceUtils.runOnLooperSync(
-                ((Handler) mService.mStateNotificationHandler).getLooper(), () -> { });
-        CarServiceUtils.runOnLooperSync(
-                mService.acquireHandlerThread().getLooper(), () -> { });
-
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates())
-                .containsExactly(ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL,
-                        ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL,
-                        ICarPowerManagementDelegate.PowerState.ON);
-    }
-
-    @Test
-    public void testInitializePowerPolicy_replaysNotification_whenStateIsOther() throws Exception {
-        assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
-        recreateServiceWithoutInitPowerPolicy();
-
-        mService.init();
-        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE, 0));
-        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
-
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
-
-        mService.initializePowerPolicy();
-        CarServiceUtils.runOnLooperSync(
-                ((Handler) mService.mStateNotificationHandler).getLooper(), () -> { });
-        CarServiceUtils.runOnLooperSync(
-                mService.acquireHandlerThread().getLooper(), () -> { });
-
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates())
-                .containsExactly(ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL,
-                        ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL,
-                        ICarPowerManagementDelegate.PowerState.PRE_SHUTDOWN_PREPARE,
-                        ICarPowerManagementDelegate.PowerState.SHUTDOWN_PREPARE);
     }
 }
