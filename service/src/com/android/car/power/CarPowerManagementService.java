@@ -352,6 +352,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private CarPowerPolicy mCurrentAccumulatedPowerPolicy = getInitialAccumulatedPowerPolicy();
     private final AtomicBoolean mIsListenerWaitingCancelled = new AtomicBoolean(false);
     private final Semaphore mListenerCompletionSem = new Semaphore(/* permits= */ 0);
+    private static final long MAX_TOKEN_VALUE = Long.MAX_VALUE;
+    @GuardedBy("mLock")
+    private long mActiveWaitToken = 0;
     @GuardedBy("mLock")
     private int mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
     @GuardedBy("mLock")
@@ -1657,13 +1660,26 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
     }
 
+    @GuardedBy("mLock")
+    private long getNextWaitTokenLocked() {
+        mActiveWaitToken = (mActiveWaitToken % MAX_TOKEN_VALUE) + 1;
+        return mActiveWaitToken;
+    }
+
     // Waits for listeners to complete.
     // If {@code intervalMs} is non-positive value, it is ignored and the method waits up to
     // {@code timeoutMs}.
     private void waitForCompletionAsync(Runnable taskAtCompletion, Runnable taskAtInterval,
             long timeoutMs, long intervalMs) {
+        // The token is used to identify the generation of the power state transition.
+        // It prevents stale async wait threads from incorrectly executing callbacks for a newer
+        // transition.
+        final long waitToken;
+        synchronized (mLock) {
+            waitToken = getNextWaitTokenLocked();
+        }
         ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
+        var unused = executor.submit(() -> {
             long startTimeMs = SystemClock.elapsedRealtime();
             while (true) {
                 try {
@@ -1675,6 +1691,15 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     }
                     boolean isNotified = mListenerCompletionSem.tryAcquire(waitTimeMs,
                             TimeUnit.MILLISECONDS);
+                    synchronized (mLock) {
+                        if (waitToken != mActiveWaitToken) {
+                            Slogf.i(TAG,
+                                    "WaitToken mismatch (stale thread detected)! "
+                                    + "Aborting wait. waitToken: %d, activeWaitToken: %d",
+                                    waitToken, mActiveWaitToken);
+                            return;
+                        }
+                    }
                     mListenerCompletionSem.drainPermits();
                     if (!isNotified) {
                         if (isLastWait) {
