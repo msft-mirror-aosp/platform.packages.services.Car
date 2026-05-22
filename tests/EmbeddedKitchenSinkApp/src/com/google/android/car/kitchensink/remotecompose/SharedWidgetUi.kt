@@ -17,48 +17,266 @@
 package com.google.android.car.kitchensink.remotecompose
 
 import android.annotation.SuppressLint
+import android.car.VehicleAreaType
 import android.car.widget.remotecompose.CarRemoteComposeApplier
 import android.content.Context
 import android.util.Log
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import androidx.compose.remote.creation.compose.ExperimentalRemoteCreationComposeApi
+import androidx.compose.remote.creation.compose.action.Action
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
 import androidx.compose.remote.creation.compose.layout.RemoteAlignment
 import androidx.compose.remote.creation.compose.layout.RemoteBox
+import androidx.compose.remote.creation.compose.layout.RemoteCanvas
+import androidx.compose.remote.creation.compose.layout.RemoteColumn
+import androidx.compose.remote.creation.compose.layout.RemoteRow
+import androidx.compose.remote.creation.compose.layout.RemoteSize
 import androidx.compose.remote.creation.compose.layout.RemoteText
 import androidx.compose.remote.creation.compose.modifier.RemoteModifier
 import androidx.compose.remote.creation.compose.modifier.background
+import androidx.compose.remote.creation.compose.modifier.clickable
 import androidx.compose.remote.creation.compose.modifier.clip
 import androidx.compose.remote.creation.compose.modifier.fillMaxSize
 import androidx.compose.remote.creation.compose.modifier.padding
-import androidx.compose.remote.creation.compose.modifier.rememberRemoteScrollState
 import androidx.compose.remote.creation.compose.modifier.size
-import androidx.compose.remote.creation.compose.modifier.verticalScroll
 import androidx.compose.remote.creation.compose.shapes.RemoteRoundedCornerShape
 import androidx.compose.remote.creation.compose.state.RemoteColor
 import androidx.compose.remote.creation.compose.state.RemoteFloat
+import androidx.compose.remote.creation.compose.state.RemoteInt
+import androidx.compose.remote.creation.compose.state.RemoteMutableFloatArray
+import androidx.compose.remote.creation.compose.state.RemotePaint
 import androidx.compose.remote.creation.compose.state.RemoteState
 import androidx.compose.remote.creation.compose.state.RemoteString
 import androidx.compose.remote.creation.compose.state.rdp
 import androidx.compose.remote.creation.compose.state.rememberNamedRemoteColor
 import androidx.compose.remote.creation.compose.state.rememberNamedRemoteFloat
+import androidx.compose.remote.creation.compose.state.rememberNamedRemoteInt
 import androidx.compose.remote.creation.compose.state.rf
+import androidx.compose.remote.creation.compose.state.rsp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.android.car.oem.tokens.Token
+import java.lang.reflect.Field
+import java.text.DecimalFormat
+import java.util.Collections
+import java.util.HashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @SuppressLint("RestrictedApiAndroidX", "RestrictedApi")
 @OptIn(ExperimentalRemoteCreationComposeApi::class)
 object SharedWidgetUi {
     private const val TAG = "SharedWidgetUi"
+
+    // Cached constructors for reflection workarounds to avoid class loading overhead during composition
+    private val backgroundModifierConstructor by lazy {
+        try {
+            val clazz = Class.forName(
+                "androidx.compose.remote.creation.compose.modifier.BackgroundModifier"
+            )
+            val constructor = clazz.getDeclaredConstructor(RemoteColor::class.java)
+            constructor.isAccessible = true
+            constructor
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to resolve BackgroundModifier constructor", e)
+            null
+        }
+    }
+
+    private val clipModifierConstructor by lazy {
+        try {
+            val clazz = Class.forName(
+                "androidx.compose.remote.creation.compose.modifier.ClipModifier"
+            )
+            val shapeClazz = Class.forName(
+                "androidx.compose.remote.creation.compose.shapes.RemoteShape"
+            )
+            val constructor = clazz.getDeclaredConstructor(shapeClazz)
+            constructor.isAccessible = true
+            constructor
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to resolve ClipModifier constructor", e)
+            null
+        }
+    }
+
+    // Cache resolved Field references to eliminate hierarchy traversal overhead during composition
+    private val fieldCache = Collections.synchronizedMap(HashMap<Class<*>, Field?>())
     const val DEFAULT_BG_TOKEN = "color.car.surface_container_high"
     const val DEFAULT_TEXT_TOKEN = "color.car.on_surface"
     const val DEFAULT_SHAPE_TOKEN = "car.shape.corner.medium"
+
+    // Static named constants to eliminate hardcoded magic numeric fallback literals
+    const val FALLBACK_BATTERY = -1.0f
+    const val FALLBACK_FUEL = -1.0f
+    const val FALLBACK_RANGE = -1.0f
+    const val FALLBACK_SPEED = -999.0f
+    const val FALLBACK_GEAR = -1f
+    const val FALLBACK_TEMP = -999.9f
+    const val FALLBACK_TOGGLE = -1f
+
+    // Static named string constants for VHAL keys to avoid magic duplicate literals
+    const val KEY_SPEED = "car.vhal.speed"
+    const val KEY_SPEED_DISPLAY = "car.vhal.speed_display"
+    const val KEY_EV_BATTERY_LEVEL = "car.vhal.ev_battery_level"
+    const val KEY_FUEL_LEVEL = "car.vhal.fuel_level"
+    const val KEY_RANGE_REMAINING = "car.vhal.range_remaining"
+    const val KEY_EV_CHARGE_TIME_REMAINING = "car.vhal.ev_charge_time_remaining"
+    const val KEY_OUTSIDE_TEMPERATURE = "car.vhal.outside_temperature"
+    const val KEY_HVAC_TEMPERATURE_SET = "car.vhal.hvac_temperature_set"
+    const val KEY_CURRENT_GEAR = "car.vhal.current_gear"
+    const val KEY_GEAR_SELECTION = "car.vhal.gear_selection"
+    const val KEY_DOOR_LOCK = "car.vhal.door_lock"
+    const val KEY_HVAC_AC_ON = "car.vhal.hvac_ac_on"
+    const val KEY_HVAC_AUTO_ON = "car.vhal.hvac_auto_on"
+    const val KEY_HVAC_POWER_ON = "car.vhal.hvac_power_on"
+    const val KEY_CRUISE_CONTROL_ENABLED = "car.vhal.cruise_control_enabled"
+
+    data class PropertyToken(
+        val displayName: String,
+        val tokenName: String,
+        val shortDescription: String,
+        val numericFallback: Float,
+        val isFloat: Boolean,
+        val unit: String = "",
+        val areaType: Int = VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL
+    ) {
+        val dummyValue: String
+            get() = if (tokenName == "none") {
+                ""
+            } else if (numericFallback % 1.0f == 0.0f) {
+                "${numericFallback.toInt()}$unit"
+            } else {
+                "$numericFallback$unit"
+            }
+    }
+
+    val PROPERTY_TOKENS = listOf(
+        PropertyToken("None (Hello World)", "none", "Hello World!", 0f, true, ""),
+        PropertyToken(
+            "EV Battery Level",
+            KEY_EV_BATTERY_LEVEL,
+            "Battery Level",
+            FALLBACK_BATTERY,
+            true,
+            " Wh"
+        ),
+        PropertyToken(
+            "Fuel Level",
+            KEY_FUEL_LEVEL,
+            "Fuel Level",
+            FALLBACK_FUEL,
+            true,
+            " mL"
+        ),
+        PropertyToken(
+            "Range Remaining",
+            KEY_RANGE_REMAINING,
+            "Range",
+            FALLBACK_RANGE,
+            true,
+            " m"
+        ),
+        PropertyToken(
+            "Speed (Display)",
+            KEY_SPEED_DISPLAY,
+            "Speed (Display)",
+            FALLBACK_SPEED,
+            true,
+            " m/s"
+        ),
+        PropertyToken("Speed", KEY_SPEED, "Speed", FALLBACK_SPEED, true, " m/s"),
+        PropertyToken(
+            "Current Gear",
+            KEY_CURRENT_GEAR,
+            "Gear",
+            FALLBACK_GEAR,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Gear Selection",
+            KEY_GEAR_SELECTION,
+            "Selected Gear",
+            FALLBACK_GEAR,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "EV Charge Time Remaining",
+            KEY_EV_CHARGE_TIME_REMAINING,
+            "Charge Time",
+            FALLBACK_RANGE,
+            true,
+            "s"
+        ),
+        PropertyToken(
+            "HVAC Temp Set",
+            KEY_HVAC_TEMPERATURE_SET,
+            "HVAC Temp",
+            FALLBACK_TEMP,
+            true,
+            "°C",
+            VehicleAreaType.VEHICLE_AREA_TYPE_SEAT
+        ),
+        PropertyToken(
+            "HVAC AC On",
+            KEY_HVAC_AC_ON,
+            "HVAC AC",
+            FALLBACK_TOGGLE,
+            false,
+            "",
+            VehicleAreaType.VEHICLE_AREA_TYPE_SEAT
+        ),
+        PropertyToken(
+            "HVAC Auto On",
+            KEY_HVAC_AUTO_ON,
+            "HVAC Auto",
+            FALLBACK_TOGGLE,
+            false,
+            "",
+            VehicleAreaType.VEHICLE_AREA_TYPE_SEAT
+        ),
+        PropertyToken(
+            "HVAC Power On",
+            KEY_HVAC_POWER_ON,
+            "HVAC Power",
+            FALLBACK_TOGGLE,
+            false,
+            "",
+            VehicleAreaType.VEHICLE_AREA_TYPE_SEAT
+        ),
+        PropertyToken(
+            "Outside Temperature",
+            KEY_OUTSIDE_TEMPERATURE,
+            "Outside Temp",
+            FALLBACK_TEMP,
+            true,
+            "°C"
+        ),
+        PropertyToken(
+            "Door Lock",
+            KEY_DOOR_LOCK,
+            "Doors",
+            FALLBACK_TOGGLE,
+            false,
+            "",
+            VehicleAreaType.VEHICLE_AREA_TYPE_DOOR
+        ),
+        PropertyToken(
+            "Cruise Control Enabled",
+            KEY_CRUISE_CONTROL_ENABLED,
+            "Cruise Control",
+            FALLBACK_TOGGLE,
+            false,
+            ""
+        )
+    )
 
     data class TokenPair(
         val displayName: String,
@@ -200,6 +418,66 @@ object SharedWidgetUi {
         )
     )
 
+    fun getBasePropertyToken(token: String): String {
+        return PROPERTY_TOKENS.firstOrNull {
+            it.tokenName != "none" &&
+                (token == it.tokenName || token.startsWith("${it.tokenName}."))
+        }?.tokenName ?: token
+    }
+
+    fun isZonedVhalProperty(tokenName: String): Boolean {
+        val baseToken = getBasePropertyToken(tokenName)
+        return PROPERTY_TOKENS.firstOrNull {
+            it.tokenName == baseToken
+        }?.areaType != VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL
+    }
+
+    data class AreaOption(
+        val displayName: String,
+        val suffix: String
+    )
+
+    val SEAT_AREA_OPTIONS = listOf(
+        // Clean Logical Aliases (Driver/Passenger)
+        AreaOption("Driver Seat", "driver"),
+        AreaOption("Passenger Seat", "passenger"),
+        AreaOption("Rear Left Seat", "rear_left"),
+        AreaOption("Rear Right Seat", "rear_right"),
+
+        // Raw AOSP Seat Physical Suffixes
+        AreaOption("Row 1 Left Seat", "row_1_left"),
+        AreaOption("Row 1 Right Seat", "row_1_right"),
+        AreaOption("Row 2 Left Seat", "row_2_left"),
+        AreaOption("Row 2 Right Seat", "row_2_right"),
+        AreaOption("Row 2 Center Seat", "row_2_center"),
+        AreaOption("Global Seats", "global")
+    )
+
+    val DOOR_AREA_OPTIONS = listOf(
+        // Clean Logical Aliases (Driver/Passenger)
+        AreaOption("Driver Door", "driver"),
+        AreaOption("Passenger Door", "passenger"),
+        AreaOption("Rear Left Door", "rear_left"),
+        AreaOption("Rear Right Door", "rear_right"),
+
+        // Raw AOSP Door Physical Suffixes
+        AreaOption("Row 1 Left Door", "row_1_left"),
+        AreaOption("Row 1 Right Door", "row_1_right"),
+        AreaOption("Row 2 Left Door", "row_2_left"),
+        AreaOption("Row 2 Right Door", "row_2_right"),
+        AreaOption("Global Doors", "global")
+    )
+
+    fun getAreaOptions(tokenName: String): List<AreaOption> {
+        val baseToken = getBasePropertyToken(tokenName)
+        val token = PROPERTY_TOKENS.firstOrNull { it.tokenName == baseToken }
+        return when (token?.areaType) {
+            VehicleAreaType.VEHICLE_AREA_TYPE_DOOR -> DOOR_AREA_OPTIONS
+            VehicleAreaType.VEHICLE_AREA_TYPE_SEAT -> SEAT_AREA_OPTIONS
+            else -> emptyList()
+        }
+    }
+
     // Create an empty Domain bypassing the "system:" prefixing behavior
     // using pure-Kotlin suppression of internal/invisible SDK constructors.
     @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
@@ -221,72 +499,99 @@ object SharedWidgetUi {
     )
 
     @Composable
-    fun rememberSystemColor(name: String, fallback: Color): RemoteColor {
-        Log.d(TAG, "rememberSystemColor called: name=$name")
+    fun rememberColor(name: String, fallback: Color): RemoteColor {
         val domain = NoneDomain
         val base = rememberNamedRemoteColor(name, fallback, domain)
         return remember(base) {
-            try {
-                // Strip out the constantValueOrNull to force the system to evaluate the token ID
-                // instead of short-circuiting to the literal fallback color.
-                val field = base.javaClass.getDeclaredField("constantValueOrNull")
-                field.isAccessible = true
-                field.set(base, null)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to clear constant", e)
-            }
+            Log.d(TAG, "rememberColor called: name=$name")
+            clearConstantValue(base)
             base
         }
     }
 
+    // TODO(b/499049643): Remove reflection workaround once public background extension is fixed.
     @Composable
     fun RemoteModifier.backgroundWithToken(color: RemoteColor): RemoteModifier {
-        return try {
-            val bgModifierClass =
-                Class.forName(
-                    "androidx.compose.remote.creation.compose.modifier.BackgroundModifier"
-                )
-            val constructor = bgModifierClass.getDeclaredConstructor(RemoteColor::class.java)
-            constructor.isAccessible = true
-            val instance = constructor.newInstance(color) as RemoteModifier.Element
-            this.then(instance)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to force BackgroundModifier", e)
+        val constructor = backgroundModifierConstructor
+        return if (constructor != null) {
+            try {
+                val instance = constructor.newInstance(color) as RemoteModifier.Element
+                this.then(instance)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to instantiate BackgroundModifier using cached constructor", e)
+                this.background(color)
+            }
+        } else {
             this.background(color)
         }
     }
 
     @Composable
-    fun rememberSystemFloat(name: String, fallback: Float): RemoteFloat {
-        Log.d(TAG, "rememberSystemFloat called: name=$name")
+    fun rememberFloat(name: String, fallback: Float): RemoteFloat {
+        Log.d(TAG, "rememberFloat called: name=$name")
         val domain = NoneDomain
         val base = rememberNamedRemoteFloat(name, domain) { fallback.rf }
         return remember(base) {
-            try {
-                val field = base.javaClass.getDeclaredField("constantValueOrNull")
-                field.isAccessible = true
-                field.set(base, null)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to clear constant on Float", e)
-            }
+            clearConstantValue(base)
             base
         }
     }
 
     @Composable
-    fun RemoteModifier.clipWithToken(shape: RemoteRoundedCornerShape): RemoteModifier {
-        return try {
-            val clipClass =
-                Class.forName("androidx.compose.remote.creation.compose.modifier.ClipModifier")
-            val constructor =
-                clipClass.getDeclaredConstructor(
-                    Class.forName("androidx.compose.remote.creation.compose.shapes.RemoteShape")
-                )
-            constructor.isAccessible = true
-            val instance = constructor.newInstance(shape) as RemoteModifier.Element
-            this.then(instance)
+    fun rememberInt(name: String, fallback: Int): RemoteInt {
+        Log.d(TAG, "rememberInt called: name=$name")
+        val domain = NoneDomain
+        val base = rememberNamedRemoteInt(name, fallback, domain)
+        return remember(base) {
+            clearConstantValue(base)
+            base
+        }
+    }
+
+    private fun clearConstantValue(variable: Any) {
+        val clazz = variable.javaClass
+        try {
+            val field: Field? = if (fieldCache.containsKey(clazz)) {
+                fieldCache[clazz]
+            } else {
+                var currentClazz: Class<*>? = clazz
+                var resolvedField: Field? = null
+                while (currentClazz != null) {
+                    try {
+                        resolvedField = currentClazz.getDeclaredField("constantValueOrNull")
+                        resolvedField.isAccessible = true
+                        break
+                    } catch (e: NoSuchFieldException) {
+                        currentClazz = currentClazz.superclass
+                    }
+                }
+                fieldCache[clazz] = resolvedField
+                resolvedField
+            }
+
+            if (field != null) {
+                field.set(variable, null)
+            } else {
+                Log.w(TAG, "Field constantValueOrNull not found in hierarchy of ${clazz.name}")
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to force ClipModifier", e)
+            Log.e(TAG, "Failed to clear constantValueOrNull on ${clazz.name}", e)
+        }
+    }
+
+    // TODO(b/499049643): Remove reflection workaround once public clip extension is fixed.
+    @Composable
+    fun RemoteModifier.clipWithToken(shape: RemoteRoundedCornerShape): RemoteModifier {
+        val constructor = clipModifierConstructor
+        return if (constructor != null) {
+            try {
+                val instance = constructor.newInstance(shape) as RemoteModifier.Element
+                this.then(instance)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to instantiate ClipModifier using cached constructor", e)
+                this.clip(shape)
+            }
+        } else {
             this.clip(shape)
         }
     }
@@ -298,40 +603,191 @@ object SharedWidgetUi {
         shapeToken: String = "car.shape.corner.medium",
         backgroundFallback: Color = Color.Gray,
         textFallback: Color = Color.White,
-        onClickActionId: Int? = null
+        onClickActionId: Int? = null,
+        onClickAction: Action? = null,
+        labelText: String = "Hello World!",
+        propertyToken: String = "none"
     ) {
-        val backgroundColor = rememberSystemColor(backgroundToken, backgroundFallback)
-        val textColor = rememberSystemColor(textToken, textFallback)
-        val cornerRadius = rememberSystemFloat(shapeToken, 0f)
+        val backgroundColor = rememberColor(backgroundToken, backgroundFallback)
+        val textColor = rememberColor(textToken, textFallback)
+        val cornerRadius = rememberFloat(shapeToken, 0f)
 
-        // Dummy box compiled at root level to force variables compilation at root.
-        // Added clipWithToken to dummy Box as well to compile float cornerRadius at root!
-        // Added verticalScroll when clickable to force document touch interest end-to-end!
-        val dummyBase = RemoteModifier.size(0.rdp)
-            .clipWithToken(RemoteRoundedCornerShape(cornerRadius))
-            .backgroundWithToken(textColor)
+        // Declare all VHAL variables at root scope to force dynamic root-level index registration
+        val speed = rememberFloat(KEY_SPEED, FALLBACK_SPEED)
+        val speedDisplay = rememberFloat(KEY_SPEED_DISPLAY, FALLBACK_SPEED)
+        val evBattery = rememberFloat(KEY_EV_BATTERY_LEVEL, FALLBACK_BATTERY)
+        val fuelLevel = rememberFloat(KEY_FUEL_LEVEL, FALLBACK_FUEL)
+        val range = rememberFloat(KEY_RANGE_REMAINING, FALLBACK_RANGE)
+        val evChargeTime = rememberFloat(KEY_EV_CHARGE_TIME_REMAINING, FALLBACK_RANGE)
+        val outsideTemp = rememberFloat(KEY_OUTSIDE_TEMPERATURE, FALLBACK_TEMP)
+        val hvacTemp = rememberFloat(
+            if (propertyToken.startsWith(
+                    KEY_HVAC_TEMPERATURE_SET
+                )) {
+                    propertyToken
+                } else {
+                    KEY_HVAC_TEMPERATURE_SET
+                },
+            FALLBACK_TEMP
+        )
+        val currentGear = rememberInt(KEY_CURRENT_GEAR, FALLBACK_GEAR.toInt())
+        val gearSelection = rememberInt(KEY_GEAR_SELECTION, FALLBACK_GEAR.toInt())
+        val doorLock = rememberInt(
+            if (propertyToken.startsWith(KEY_DOOR_LOCK)) propertyToken else KEY_DOOR_LOCK,
+            FALLBACK_TOGGLE.toInt()
+        )
+        val hvacAc = rememberInt(
+            if (propertyToken.startsWith(KEY_HVAC_AC_ON)) propertyToken else KEY_HVAC_AC_ON,
+            FALLBACK_TOGGLE.toInt()
+        )
+        val hvacAuto = rememberInt(
+            if (propertyToken.startsWith(KEY_HVAC_AUTO_ON)) propertyToken else KEY_HVAC_AUTO_ON,
+            FALLBACK_TOGGLE.toInt()
+        )
+        val hvacPower = rememberInt(
+            if (propertyToken.startsWith(KEY_HVAC_POWER_ON)) propertyToken else KEY_HVAC_POWER_ON,
+            FALLBACK_TOGGLE.toInt()
+        )
+        val cruiseControl = rememberInt(KEY_CRUISE_CONTROL_ENABLED, FALLBACK_TOGGLE.toInt())
 
-        val dummyModifier = if (onClickActionId != null) {
-            dummyBase.verticalScroll(rememberRemoteScrollState())
-        } else {
-            dummyBase
+        // Dummy container to force serialization of all VHAL variables by drawing
+        // them using RemoteCanvas to preserve their variable bindings.
+        // TODO(b/499049643): Replace this fragile array-indexing workaround with a safe cast
+        // once the library supports direct RemoteInt to RemoteFloat conversion.
+        // We use an optimized array size of 500 with a small offset of 10 to cover all valid VHAL
+        // integer values (gears -1 to 6, toggles 0/1) while keeping the serialized document payload tiny.
+        val dummyPaint = remember { RemotePaint() }
+        val dummyArray = remember { RemoteMutableFloatArray(500) }
+        val offset = 10
+        RemoteCanvas(modifier = RemoteModifier.size(0.rdp)) {
+            // Float variables
+            drawRect(dummyPaint, size = RemoteSize(speed, 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(speedDisplay, 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(evBattery, 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(fuelLevel, 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(range, 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(evChargeTime, 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(outsideTemp, 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(hvacTemp, 0.rf))
+
+            // Int variables
+            drawRect(dummyPaint, size = RemoteSize(dummyArray[currentGear + offset], 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(dummyArray[gearSelection + offset], 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(dummyArray[doorLock + offset], 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(dummyArray[hvacAc + offset], 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(dummyArray[hvacAuto + offset], 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(dummyArray[hvacPower + offset], 0.rf))
+            drawRect(dummyPaint, size = RemoteSize(dummyArray[cruiseControl + offset], 0.rf))
         }
-
-        RemoteBox(modifier = dummyModifier)
 
         val baseModifier = RemoteModifier.fillMaxSize()
             .padding(16.rdp)
             .clipWithToken(RemoteRoundedCornerShape(cornerRadius))
             .backgroundWithToken(backgroundColor)
 
-        // TODO: b/518914924 - Open configuration activity when widget is clicked
-        val modifier = baseModifier
+        val modifier = if (onClickAction != null) {
+            baseModifier.clickable(onClickAction)
+        } else {
+            baseModifier
+        }
 
         RemoteBox(
             modifier = modifier,
             contentAlignment = RemoteAlignment.Center
         ) {
-            RemoteText(RemoteString("Hello World!"), color = textColor)
+            if (propertyToken == "none") {
+                RemoteText(RemoteString(labelText), color = textColor)
+            } else {
+                val cleanPropertyToken = getBasePropertyToken(propertyToken)
+
+                RemoteColumn(
+                    modifier = RemoteModifier.padding(8.rdp),
+                    horizontalAlignment = RemoteAlignment.CenterHorizontally
+                ) {
+                    val token = PROPERTY_TOKENS.firstOrNull { it.tokenName == cleanPropertyToken }
+                    val desc = token?.shortDescription ?: ""
+
+                    val suffixIndex = propertyToken.lastIndexOf('.')
+                    val suffix = if (suffixIndex != -1) {
+                        propertyToken.substring(
+                            suffixIndex + 1
+                        )
+                    } else {
+                        ""
+                    }
+                    val options = getAreaOptions(cleanPropertyToken)
+                    val areaName = options.firstOrNull { it.suffix == suffix }?.displayName
+                    val displayDesc = desc
+
+                    // 1. VHAL Property Description on top
+                    RemoteText(
+                        RemoteString(displayDesc),
+                        textColor,
+                        14.rsp
+                    )
+
+                    // 2. Target Cockpit Zone Name stacked vertically below it
+                    if (areaName != null) {
+                        RemoteBox(modifier = RemoteModifier.size(2.rdp))
+                        RemoteText(
+                            RemoteString(areaName),
+                            textColor,
+                            11.rsp
+                        )
+                    }
+
+                    // Spatial padding
+                    RemoteBox(modifier = RemoteModifier.size(4.rdp))
+
+                    // 3. Emphasized value row directly below it
+                    RemoteRow(
+                        modifier = RemoteModifier.padding(top = 4.rdp),
+                        verticalAlignment = RemoteAlignment.CenterVertically
+                    ) {
+                        val valueString: RemoteString? = when (cleanPropertyToken) {
+                            KEY_SPEED -> speed.toRemoteString(DecimalFormat("0"))
+                            KEY_SPEED_DISPLAY -> speedDisplay.toRemoteString(DecimalFormat("0"))
+                            KEY_EV_BATTERY_LEVEL -> evBattery.toRemoteString(DecimalFormat("0"))
+                            KEY_FUEL_LEVEL -> fuelLevel.toRemoteString(DecimalFormat("0"))
+                            KEY_RANGE_REMAINING -> range.toRemoteString(DecimalFormat("0"))
+                            KEY_EV_CHARGE_TIME_REMAINING -> evChargeTime.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_OUTSIDE_TEMPERATURE -> outsideTemp.toRemoteString(
+                                DecimalFormat("0.0")
+                            )
+                            KEY_HVAC_TEMPERATURE_SET -> hvacTemp.toRemoteString(
+                                DecimalFormat("0.0")
+                            )
+                            KEY_CURRENT_GEAR -> currentGear.toRemoteString(DecimalFormat("0"))
+                            KEY_GEAR_SELECTION -> gearSelection.toRemoteString(DecimalFormat("0"))
+                            KEY_DOOR_LOCK -> doorLock.toRemoteString(DecimalFormat("0"))
+                            KEY_HVAC_AC_ON -> hvacAc.toRemoteString(DecimalFormat("0"))
+                            KEY_HVAC_AUTO_ON -> hvacAuto.toRemoteString(DecimalFormat("0"))
+                            KEY_HVAC_POWER_ON -> hvacPower.toRemoteString(DecimalFormat("0"))
+                            KEY_CRUISE_CONTROL_ENABLED -> cruiseControl.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            else -> null
+                        }
+
+                        if (valueString != null) {
+                            RemoteText(valueString, textColor, 32.rsp)
+                        } else {
+                            RemoteText(RemoteString("ERROR"), textColor, 20.rsp)
+                        }
+                        if (token != null && token.unit.isNotEmpty()) {
+                            RemoteBox(modifier = RemoteModifier.size(2.rdp))
+                            RemoteText(
+                                RemoteString(token.unit),
+                                textColor,
+                                16.rsp,
+                                modifier = RemoteModifier.padding(bottom = 2.rdp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -342,18 +798,24 @@ object SharedWidgetUi {
         backgroundToken: String,
         textToken: String,
         shapeToken: String = "car.shape.corner.medium",
+        labelText: String = "Hello World!",
+        propertyToken: String = "none",
         previewSize: Int
     ): Job {
         return scope.launch {
             try {
-                val doc = captureSingleRemoteDocument(context) {
-                    Content(
-                        backgroundToken = backgroundToken,
-                        textToken = textToken,
-                        shapeToken = shapeToken,
-                        backgroundFallback = Color.Gray,
-                        textFallback = Color.White
-                    )
+                val doc = withContext(Dispatchers.Default) {
+                    captureSingleRemoteDocument(context) {
+                        Content(
+                            backgroundToken = backgroundToken,
+                            textToken = textToken,
+                            shapeToken = shapeToken,
+                            backgroundFallback = Color.Gray,
+                            textFallback = Color.White,
+                            labelText = labelText,
+                            propertyToken = propertyToken
+                        )
+                    }
                 }
 
                 val instructions = RemoteViews.DrawInstructions.Builder(listOf(doc.bytes)).build()
@@ -365,10 +827,10 @@ object SharedWidgetUi {
 
                 val inflatedView = views.apply(themedContext, container)
 
-                val dpToPx = (previewSize * themedContext.resources.displayMetrics.density).toInt()
-                inflatedView.layoutParams = FrameLayout.LayoutParams(dpToPx, dpToPx).apply {
-                    gravity = android.view.Gravity.CENTER
-                }
+                inflatedView.layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
 
                 container.removeAllViews()
                 container.addView(inflatedView)
@@ -379,12 +841,12 @@ object SharedWidgetUi {
                     Log.d(
                         TAG,
                         "Player named colors: " +
-                            "${player.namedColors?.joinToString() ?: "null"}"
+                            (player.namedColors?.joinToString() ?: "null")
                     )
                     Log.d(
                         TAG,
                         "Player named floats: " +
-                            "${player.namedFloats?.joinToString() ?: "null"}"
+                            (player.namedFloats?.joinToString() ?: "null")
                     )
                 } else {
                     Log.w(

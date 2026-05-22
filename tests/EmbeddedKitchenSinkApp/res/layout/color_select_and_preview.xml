@@ -16,35 +16,96 @@
  -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/select_themed_token_pair"
-        android:textAppearance="?android:attr/textAppearanceMedium"
-        android:textColor="?oemColorOnSurface" />
-
-    <Spinner
-        android:id="@+id/token_pair_spinner"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="24dp"
-        android:spinnerMode="dropdown" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp">
+        <TextView
+            android:labelFor="@+id/token_pair_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/select_themed_token_pair"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="?oemColorOnSurface" />
+        <Spinner
+            android:id="@+id/token_pair_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:spinnerMode="dropdown" />
+    </LinearLayout>
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/select_shape_corner_token"
-        android:textAppearance="?android:attr/textAppearanceMedium"
-        android:textColor="?oemColorOnSurface" />
-
-    <Spinner
-        android:id="@+id/shape_token_spinner"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="24dp"
-        android:spinnerMode="dropdown" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp">
+        <TextView
+            android:labelFor="@+id/shape_token_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/select_shape_corner_token"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="?oemColorOnSurface" />
+        <Spinner
+            android:id="@+id/shape_token_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:spinnerMode="dropdown" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp">
+        <TextView
+            android:labelFor="@+id/property_token_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/select_car_property"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="?oemColorOnSurface" />
+        <Spinner
+            android:id="@+id/property_token_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:spinnerMode="dropdown" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/area_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/area_label"
+            android:labelFor="@+id/area_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/select_vhal_target_zone"
+            android:textAppearance="?android:attr/textAppearanceMedium"
+            android:textColor="?oemColorOnSurface" />
+        <Spinner
+            android:id="@+id/area_spinner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:spinnerMode="dropdown" />
+    </LinearLayout>
 
     <TextView
         android:layout_width="wrap_content"
@@ -54,12 +115,11 @@
         android:textColor="?oemColorOnSurface"
         android:layout_marginBottom="8dp" />
 
-    <!-- Preview Container constrained to wrap_content to minimize surrounding background -->
     <FrameLayout
         android:id="@+id/container"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_margin="8dp"
         android:background="?android:attr/colorBackground" />
 

@@ -117,6 +117,7 @@
         <permission name="android.car.permission.STORAGE_MONITORING"/>
         <permission name="android.car.permission.CONTROL_STEERING_WHEEL"/>
         <permission name="android.car.permission.CONTROL_CAR_POWERTRAIN"/>
+        <permission name="android.car.permission.CAR_POWERTRAIN"/>
         <permission name="android.car.permission.READ_ADAS_SETTINGS"/>
         <permission name="android.car.permission.CONTROL_ADAS_SETTINGS"/>
         <permission name="android.car.permission.READ_ADAS_STATES"/>
@@ -125,6 +126,8 @@
         <permission name="android.car.permission.CONTROL_WINDSHIELD_WIPERS"/>
         <permission name="android.car.permission.CONTROL_CAR_ENERGY"/>
         <permission name="android.car.permission.CONTROL_CAR_ENERGY_PORTS"/>
+        <permission name="android.car.permission.CAR_SPEED"/>
+        <permission name="android.car.permission.CAR_ENERGY"/>
         <permission name="android.car.permission.CONTROL_CAR_DISPLAY_UNITS"/>
         <permission name="android.car.permission.ADJUST_RANGE_REMAINING"/>
         <permission name="android.car.permission.CAR_ENGINE_DETAILED"/>

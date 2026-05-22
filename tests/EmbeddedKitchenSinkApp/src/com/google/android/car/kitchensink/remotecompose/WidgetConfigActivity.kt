@@ -18,6 +18,7 @@ package com.google.android.car.kitchensink.remotecompose
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.car.VehicleAreaType
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -31,17 +32,32 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.android.car.oem.tokens.Token
 import com.google.android.car.kitchensink.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class WidgetConfigActivity : AppCompatActivity() {
 
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var activePreviewJob: Job? = null
     private lateinit var container: FrameLayout
+    private var selectedPropertyToken = "none"
+    private var selectedPropertyLabel = "Hello World!"
+    private var selectedZone = ""
+    private lateinit var areaSpinner: Spinner
+    private lateinit var areaContainer: View
 
     private var selectedBackgroundToken = DEFAULT_BG_TOKEN
     private var selectedTextToken = DEFAULT_TEXT_TOKEN
     private var selectedShapeToken = DEFAULT_SHAPE_TOKEN
+
+    private data class ActivityWidgetConfig(
+        val bg: String,
+        val text: String,
+        val shape: String,
+        val property: String
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Token.applyOemTokenStyle(this)
@@ -65,23 +81,48 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
 
         container = findViewById(R.id.container)
+        areaSpinner = findViewById(R.id.area_spinner)
+        areaContainer = findViewById(R.id.area_container)
 
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        selectedBackgroundToken = prefs.getString(
-            PREF_PREFIX_KEY_BG_TOKEN + appWidgetId,
-            DEFAULT_BG_TOKEN
-        ) ?: DEFAULT_BG_TOKEN
+        lifecycleScope.launch {
+            val config = withContext(Dispatchers.IO) {
+                val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val bg = prefs.getString(
+                    PREF_PREFIX_KEY_BG_TOKEN + appWidgetId,
+                    DEFAULT_BG_TOKEN
+                ) ?: DEFAULT_BG_TOKEN
 
-        selectedTextToken = prefs.getString(
-            PREF_PREFIX_KEY_TEXT_TOKEN + appWidgetId,
-            DEFAULT_TEXT_TOKEN
-        ) ?: DEFAULT_TEXT_TOKEN
+                val text = prefs.getString(
+                    PREF_PREFIX_KEY_TEXT_TOKEN + appWidgetId,
+                    DEFAULT_TEXT_TOKEN
+                ) ?: DEFAULT_TEXT_TOKEN
 
-        selectedShapeToken = prefs.getString(
-            PREF_PREFIX_KEY_SHAPE_TOKEN + appWidgetId,
-            DEFAULT_SHAPE_TOKEN
-        ) ?: DEFAULT_SHAPE_TOKEN
+                val shape = prefs.getString(
+                    PREF_PREFIX_KEY_SHAPE_TOKEN + appWidgetId,
+                    DEFAULT_SHAPE_TOKEN
+                ) ?: DEFAULT_SHAPE_TOKEN
 
+                val savedPropertyToken = prefs.getString(
+                    PREF_PREFIX_KEY_PROPERTY_TOKEN + appWidgetId,
+                    DEFAULT_PROPERTY_TOKEN
+                ) ?: DEFAULT_PROPERTY_TOKEN
+
+                ActivityWidgetConfig(bg, text, shape, savedPropertyToken)
+            }
+
+            selectedBackgroundToken = config.bg
+            selectedTextToken = config.text
+            selectedShapeToken = config.shape
+            selectedPropertyToken = config.property
+
+            val basePropertyToken = getBasePropertyToken(config.property)
+            selectedZone = getZoneSuffix(config.property, basePropertyToken)
+
+            initUi(basePropertyToken)
+        }
+    }
+
+    private fun initUi(basePropertyToken: String) {
         val spinner = findViewById<Spinner>(R.id.token_pair_spinner)
         val adapter = ArrayAdapter(
             this,
@@ -134,7 +175,10 @@ class WidgetConfigActivity : AppCompatActivity() {
         if (shapeIndex != -1) {
             shapeSpinner.setSelection(shapeIndex)
         } else {
-            shapeSpinner.setSelection(3)
+            val defaultShapeIndex = SharedWidgetUi.SHAPE_TOKENS.indexOfFirst {
+                it.tokenName == DEFAULT_SHAPE_TOKEN
+            }
+            shapeSpinner.setSelection(if (defaultShapeIndex != -1) defaultShapeIndex else 0)
         }
 
         shapeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -152,12 +196,63 @@ class WidgetConfigActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
+        val propertySpinner = findViewById<Spinner>(R.id.property_token_spinner)
+        val propertyAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            SharedWidgetUi.PROPERTY_TOKENS.map { token ->
+                if (token.tokenName == "none") {
+                    token.displayName
+                } else {
+                    "${token.displayName} (Default Value: ${token.dummyValue})"
+                }
+            }
+        )
+        propertyAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        propertySpinner.adapter = propertyAdapter
+
+        val propertyIndex = SharedWidgetUi.PROPERTY_TOKENS.indexOfFirst {
+            it.tokenName == basePropertyToken
+        }
+        propertySpinner.setSelection(if (propertyIndex != -1) propertyIndex else 0)
+
+        propertySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                val token = SharedWidgetUi.PROPERTY_TOKENS[position]
+                if (token.tokenName == "none") {
+                    selectedPropertyLabel = "Hello World!"
+                    selectedPropertyToken = "none"
+                    selectedZone = ""
+                    areaContainer.visibility = View.GONE
+                    updatePreview()
+                } else if (token.areaType == VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL) {
+                    selectedPropertyLabel = "${token.shortDescription}: ${token.dummyValue}"
+                    selectedPropertyToken = token.tokenName
+                    selectedZone = ""
+                    areaContainer.visibility = View.GONE
+                    updatePreview()
+                } else {
+                    updateAreaSpinner(token)
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
         findViewById<Button>(R.id.btn_save).setOnClickListener {
             savePreferences()
 
             val appWidgetManager = AppWidgetManager.getInstance(this)
-            val appContext = applicationContext
-            WidgetProvider.updateAppWidgetAsync(appContext, appWidgetManager, appWidgetId)
+            WidgetProvider.updateAppWidgetAsync(
+                this@WidgetConfigActivity,
+                appWidgetManager,
+                appWidgetId
+            )
 
             val resultValue = Intent()
             resultValue.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -177,16 +272,109 @@ class WidgetConfigActivity : AppCompatActivity() {
             backgroundToken = selectedBackgroundToken,
             textToken = selectedTextToken,
             shapeToken = selectedShapeToken,
+            labelText = selectedPropertyLabel,
+            propertyToken = selectedPropertyToken,
             previewSize = 120
         )
     }
 
     private fun savePreferences() {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-        prefs.putString(PREF_PREFIX_KEY_BG_TOKEN + appWidgetId, selectedBackgroundToken)
-        prefs.putString(PREF_PREFIX_KEY_TEXT_TOKEN + appWidgetId, selectedTextToken)
-        prefs.putString(PREF_PREFIX_KEY_SHAPE_TOKEN + appWidgetId, selectedShapeToken)
+        val prefs =
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        prefs.putString(
+            PREF_PREFIX_KEY_BG_TOKEN + appWidgetId,
+            selectedBackgroundToken
+        )
+        prefs.putString(
+            PREF_PREFIX_KEY_TEXT_TOKEN + appWidgetId,
+            selectedTextToken
+        )
+        prefs.putString(
+            PREF_PREFIX_KEY_SHAPE_TOKEN + appWidgetId,
+            selectedShapeToken
+        )
+        prefs.putString(
+            PREF_PREFIX_KEY_PROPERTY_TOKEN + appWidgetId,
+            selectedPropertyToken
+        )
         prefs.apply()
+    }
+
+    private fun updateAreaSpinner(token: SharedWidgetUi.PropertyToken) {
+        if (token.areaType == VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL ||
+            token.tokenName == "none"
+        ) {
+            areaContainer.visibility = View.GONE
+            selectedZone = ""
+            selectedPropertyToken = token.tokenName
+            return
+        }
+
+        areaContainer.visibility = View.VISIBLE
+        val options = SharedWidgetUi.getAreaOptions(token.tokenName)
+        if (options.isEmpty()) {
+            areaContainer.visibility = View.GONE
+            selectedZone = ""
+            selectedPropertyToken = token.tokenName
+            return
+        }
+
+        val adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_item,
+            options.map { it.displayName }
+        )
+        adapter.setDropDownViewResource(
+            android.R.layout.simple_spinner_dropdown_item
+        )
+        areaSpinner.adapter = adapter
+
+        var optionIndex = options.indexOfFirst { it.suffix == selectedZone }
+        if (optionIndex == -1) {
+            optionIndex = 0
+            selectedZone = options[0].suffix
+        }
+        areaSpinner.setSelection(optionIndex)
+
+        val selectedOption = options[optionIndex]
+        selectedPropertyToken = token.tokenName + "." + selectedOption.suffix
+        selectedPropertyLabel =
+            "${token.shortDescription} (${selectedOption.displayName}): " +
+            "${token.dummyValue}"
+
+        areaSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                if (position >= 0 && position < options.size) {
+                    val opt = options[position]
+                    selectedZone = opt.suffix
+                    selectedPropertyToken = token.tokenName + "." + opt.suffix
+                    selectedPropertyLabel =
+                        "${token.shortDescription} (${opt.displayName}): " +
+                        "${token.dummyValue}"
+                    updatePreview()
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        updatePreview()
+    }
+
+    private fun getBasePropertyToken(token: String): String {
+        return SharedWidgetUi.getBasePropertyToken(token)
+    }
+
+    private fun getZoneSuffix(token: String, baseToken: String): String {
+        if (token == baseToken) return ""
+        if (token.startsWith(baseToken + ".")) {
+            return token.substring(baseToken.length + 1)
+        }
+        return ""
     }
 
     companion object {
@@ -194,8 +382,10 @@ class WidgetConfigActivity : AppCompatActivity() {
         const val PREF_PREFIX_KEY_BG_TOKEN = "appwidget_bg_token_"
         const val PREF_PREFIX_KEY_TEXT_TOKEN = "appwidget_text_token_"
         const val PREF_PREFIX_KEY_SHAPE_TOKEN = "appwidget_shape_token_"
+        const val PREF_PREFIX_KEY_PROPERTY_TOKEN = "appwidget_property_token_"
         const val DEFAULT_BG_TOKEN = SharedWidgetUi.DEFAULT_BG_TOKEN
         const val DEFAULT_TEXT_TOKEN = SharedWidgetUi.DEFAULT_TEXT_TOKEN
         const val DEFAULT_SHAPE_TOKEN = SharedWidgetUi.DEFAULT_SHAPE_TOKEN
+        const val DEFAULT_PROPERTY_TOKEN = "none"
     }
 }
