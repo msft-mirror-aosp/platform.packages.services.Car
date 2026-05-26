@@ -17,9 +17,6 @@
 package com.android.wm.shell.automotive.visibilitybarrier
 
 import android.app.ActivityManager
-import android.platform.test.annotations.DisableFlags
-import android.platform.test.annotations.EnableFlags
-import android.platform.test.flag.junit.SetFlagsRule
 import android.testing.AndroidTestingRunner
 import android.view.Display.DEFAULT_DISPLAY
 import android.view.SurfaceControl
@@ -32,14 +29,12 @@ import androidx.test.filters.SmallTest
 import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.automotive.AutoTaskRepository
 import com.android.wm.shell.automotive.CarWmShellTestCase
-import com.android.wm.shell.automotive.Flags
 import com.android.wm.shell.automotive.utility.TestRunningTaskInfoBuilder
 import com.android.wm.shell.automotive.utility.TestShellExecutor
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.ShellExecutor
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
@@ -59,10 +54,6 @@ import org.mockito.Mockito.`when` as whenever
 @SmallTest
 @RunWith(AndroidTestingRunner::class)
 class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
-
-    @Rule
-    @JvmField
-    val setFlagsRule = SetFlagsRule()
 
     @Mock
     private lateinit var taskOrganizer: ShellTaskOrganizer
@@ -105,7 +96,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_AUTO_VISIBILITY_BARRIER)
     fun initialize_registersDisplayWindowListener() {
         // Act
         controller.initialize()
@@ -115,7 +105,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_AUTO_VISIBILITY_BARRIER)
     fun onDisplayAdded_createsBarrierTask() {
         // Arrange
         controller.initialize()
@@ -134,7 +123,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_AUTO_VISIBILITY_BARRIER)
     fun onDisplayAdded_configuresBarrierTask() {
         // Arrange
         val taskId = 100
@@ -153,7 +141,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_AUTO_VISIBILITY_BARRIER)
     fun onDisplayRemoved_deletesBarrierTask() {
         // Arrange
         val taskId = 102
@@ -173,7 +160,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_AUTO_VISIBILITY_BARRIER)
     fun onTaskVanished_removesBarrierFromMap() {
         // Arrange
         val taskId = 103
@@ -192,7 +178,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_ENABLE_AUTO_VISIBILITY_BARRIER)
     fun onDisplayAdded_barrierAlreadyInMap_skipsCreation() {
         // Arrange
         barrierTokenMap[DEFAULT_DISPLAY] = mock(WindowContainerToken::class.java)
@@ -203,16 +188,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
 
         // Verify: createTask is NOT called
         verify(taskOrganizer, org.mockito.Mockito.never()).createTask(any(), any())
-    }
-
-    @Test
-    @DisableFlags(Flags.FLAG_ENABLE_AUTO_VISIBILITY_BARRIER)
-    fun initialize_flagDisabled_doesNotRegisterListener() {
-        // Act
-        controller.initialize()
-
-        // Verify
-        verify(displayController, org.mockito.Mockito.never()).addDisplayWindowListener(any())
     }
 
     private fun createMockTaskInfo(displayId: Int, taskId: Int): ActivityManager.RunningTaskInfo {
