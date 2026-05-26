@@ -88,7 +88,6 @@ public final class KeyguardServiceDelegate {
                 mKeyguardStateMonitor = new KeyguardStateMonitor(mKeyguardService, mUserId,
                         mStateCallback);
 
-                mKeyguardService.setSwitchingUser(false);
                 mKeyguardService.onBootCompleted();
                 mKeyguardService.onStartedWakingUp(PowerManager.WAKE_REASON_UNKNOWN, false);
                 mKeyguardService.onFinishedWakingUp();
