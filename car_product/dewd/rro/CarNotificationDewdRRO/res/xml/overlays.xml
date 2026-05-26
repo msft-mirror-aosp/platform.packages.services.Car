@@ -212,7 +212,7 @@
     <item target="layout/car_headsup_notification_body_view" value="@layout/car_headsup_notification_body_view"/>
     <item target="id/notification_body_icon" value="@id/notification_body_icon"/>
     <item target="id/notification_body_title" value="@id/notification_body_title"/>
-    <item target="id/notification_body_title_icon" value="@id/notification_body_title_icon"/>
+    <item target="id/notification_body_small_icon" value="@id/notification_body_small_icon"/>
     <item target="id/notification_body_content" value="@id/notification_body_content"/>
 
     <item target="layout/call_headsup_notification_template" value="@layout/call_headsup_notification_template"/>
