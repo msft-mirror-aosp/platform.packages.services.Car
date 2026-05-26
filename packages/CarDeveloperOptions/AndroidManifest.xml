@@ -1991,6 +1991,15 @@
         </activity>
 
         <activity
+            android:name="com.android.settings.bluetooth.BluetoothPairingDeviceInfoDialog"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
             android:name="com.android.settings.bluetooth.RequestPermissionActivity"
             android:enabled="false"
             android:exported="false"
