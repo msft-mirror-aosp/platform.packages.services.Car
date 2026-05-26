@@ -1,5 +1,6 @@
 // Signature format: 6.0
 // - style=java
+// - hidden-member-inheritance=consistent
 package android.car {
 
   public abstract class AoapService extends android.app.Service {
@@ -1576,6 +1577,7 @@ package android.car.occupantconnection {
     method public void serializeNullPayload(@NonNull android.os.Parcel);
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.car.occupantconnection.Payload> CREATOR;
+    field public static final int MAX_DIRECT_PAYLOAD_SIZE = 4096; // 0x1000
   }
 
 }
