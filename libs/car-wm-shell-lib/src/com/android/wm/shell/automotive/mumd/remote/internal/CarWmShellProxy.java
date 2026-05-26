@@ -161,8 +161,9 @@ public class CarWmShellProxy {
                     if (DEBUG) {
                         Log.d(TAG, "mergeAnimation: info=" + info);
                     }
-                    transitionHandler.mergeAnimation(transition, info, startTransaction,
-                            mergeTarget, wct -> onTransitionFinished(finishCallback, wct));
+                    mMainHandler.post(() -> transitionHandler.mergeAnimation(transition, info,
+                            startTransaction, mergeTarget,
+                            wct -> onTransitionFinished(finishCallback, wct)));
                 }
 
                 @Override
