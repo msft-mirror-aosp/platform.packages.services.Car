@@ -328,15 +328,12 @@ class ScreenOffHandler {
         List<OccupantZoneInfo> occupantZoneInfos = mOccupantZoneService.getAllOccupantZones();
         for (int i = 0; i < occupantZoneInfos.size(); i++) {
             OccupantZoneInfo zoneInfo = occupantZoneInfos.get(i);
-            int displayId = getMainTypeDisplayId(zoneInfo.zoneId);
-            if (displayId == Display.INVALID_DISPLAY) {
-                Slogf.w(TAG, "No main display associated with occupant zone(id: %d)",
-                        zoneInfo.zoneId);
-                continue;
+            int[] displayIds = mOccupantZoneService.getAllDisplaysForOccupantZone(zoneInfo.zoneId);
+            for (int displayId : displayIds) {
+                if (displayId != Display.INVALID_DISPLAY) {
+                    mEventHandler.post(() -> handleSetDisplayState(displayId, /* on= */ true));
+                }
             }
-            mEventHandler.post(() -> {
-                handleSetDisplayState(displayId, /* on= */ true);
-            });
         }
     }
 
