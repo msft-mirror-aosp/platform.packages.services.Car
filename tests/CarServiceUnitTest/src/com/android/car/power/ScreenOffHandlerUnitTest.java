@@ -987,15 +987,17 @@ public final class ScreenOffHandlerUnitTest extends AbstractExtendedMockitoTestC
 
         List<OccupantZoneInfo> occupantZoneInfos = mCarOccupantZoneService.getAllOccupantZones();
 
-        MockDisplays mockDisplays = new MockDisplays(mDisplayManager);
+        List<Integer> displayIds = new ArrayList<>();
+
+        int displayIdCounter = 10;
         for (OccupantZoneInfo info : occupantZoneInfos) {
-            int displayId = mCarOccupantZoneService.getDisplayForOccupant(
-                    info.zoneId, CarOccupantZoneManager.DISPLAY_TYPE_MAIN);
-            if (displayId != Display.INVALID_DISPLAY) {
-                mockDisplays.addDisplay(createMockDisplay(displayId));
-            }
+            int mainDisplayId = displayIdCounter++;
+            int secondaryDisplayId = displayIdCounter++;
+            displayIds.add(mainDisplayId);
+            displayIds.add(secondaryDisplayId);
+            when(mCarOccupantZoneService.getAllDisplaysForOccupantZone(info.zoneId))
+                    .thenReturn(new int[] { mainDisplayId, secondaryDisplayId });
         }
-        mockDisplays.create();
 
         ScreenOffHandler handler = new ScreenOffHandler(mContext, mSystemInterface,
                 mTestLooper.getLooper(), mClock::now);
@@ -1003,12 +1005,8 @@ public final class ScreenOffHandlerUnitTest extends AbstractExtendedMockitoTestC
         bootComplete();
         mTestLooper.dispatchAll();
 
-        for (OccupantZoneInfo info : occupantZoneInfos) {
-            int displayId = mCarOccupantZoneService.getDisplayForOccupant(
-                    info.zoneId, CarOccupantZoneManager.DISPLAY_TYPE_MAIN);
-            if (displayId != Display.INVALID_DISPLAY) {
-                verify(mSystemInterface).setDisplayState(displayId, true);
-            }
+        for (int displayId : displayIds) {
+            verify(mSystemInterface).setDisplayState(displayId, true);
         }
     }
 
