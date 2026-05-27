@@ -1,6 +1,5 @@
 // Signature format: 6.0
 // - style=java
-// - hidden-member-inheritance=consistent
 package android.car {
 
   public abstract class AoapService extends android.app.Service {
