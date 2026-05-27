@@ -96,14 +96,6 @@ flag {
   bug: "302339402"
 }
 
-# CarPowerManager
-flag {
-  name: "car_power_policy_refactoring"
-  namespace: "car_framework"
-  description: "Controls whether refactored car power policy daemon handles power policy change request"
-  bug: "286303350"
-}
-
 flag {
   name: "native_power_notifications"
   namespace: "car_framework"
