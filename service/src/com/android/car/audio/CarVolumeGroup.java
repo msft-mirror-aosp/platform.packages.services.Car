@@ -1128,22 +1128,23 @@ import java.util.Set;
         return true;
     }
 
-    public boolean audioDevicesRemoved(List<AudioDeviceInfo> devices) {
+    public List<String> audioDevicesRemoved(List<AudioDeviceInfo> devices) {
         Objects.requireNonNull(devices, "Audio devices can not be null");
-        boolean updated = false;
+        List<String> removedAddresses = new ArrayList<>();
         for (int c = 0; c < mContextToDevices.size(); c++) {
-            if (!mContextToDevices.valueAt(c).audioDevicesRemoved(devices)) {
-                continue;
+            CarAudioDeviceInfo info = mContextToDevices.valueAt(c);
+            String addressBefore = info.getAddress();
+            if (info.audioDevicesRemoved(devices)) {
+                removedAddresses.add(addressBefore);
             }
-            updated = true;
         }
-        if (!updated) {
-            return false;
+        if (removedAddresses.isEmpty()) {
+            return removedAddresses;
         }
         synchronized (mLock) {
             updateAudioDevicesMappingLocked();
         }
-        return true;
+        return removedAddresses;
     }
 
     @GuardedBy("mLock")

@@ -66,6 +66,7 @@ final class CarAudioZoneConfig {
     private final boolean mIsDefault;
     private final List<CarVolumeGroup> mVolumeGroups;
     private final List<String> mGroupIdToNames;
+    @GuardedBy("mLock")
     private final Map<String, Integer> mDeviceAddressToGroupId;
     private final CarAudioFadeConfiguration mDefaultCarAudioFadeConfiguration;
     private final Map<AudioAttributes,
@@ -447,7 +448,9 @@ final class CarAudioZoneConfig {
     }
 
     private boolean containsDeviceAddress(String deviceAddress) {
-        return mDeviceAddressToGroupId.containsKey(deviceAddress);
+        synchronized (mLock) {
+            return mDeviceAddressToGroupId.containsKey(deviceAddress);
+        }
     }
 
     List<CarVolumeGroupEvent> onAudioGainChanged(List<Integer> halReasons,
@@ -459,8 +462,11 @@ final class CarAudioZoneConfig {
         // update volume-groups
         for (int index = 0; index < gainInfos.size(); index++) {
             CarAudioGainConfigInfo gainInfo = gainInfos.get(index);
-            int groupId = mDeviceAddressToGroupId.getOrDefault(gainInfo.getDeviceAddress(),
-                    INVALID_GROUP_ID);
+            int groupId;
+            synchronized (mLock) {
+                groupId = mDeviceAddressToGroupId.getOrDefault(gainInfo.getDeviceAddress(),
+                        INVALID_GROUP_ID);
+            }
             if (groupId == INVALID_GROUP_ID) {
                 continue;
             }
@@ -534,8 +540,11 @@ final class CarAudioZoneConfig {
         // car audio device infos
         for (int index = 0; index < deviceInfos.size(); index++) {
             HalAudioDeviceInfo deviceInfo = deviceInfos.get(index);
-            int groupId = mDeviceAddressToGroupId.getOrDefault(deviceInfo.getAddress(),
-                    INVALID_GROUP_ID);
+            int groupId;
+            synchronized (mLock) {
+                groupId = mDeviceAddressToGroupId.getOrDefault(deviceInfo.getAddress(),
+                        INVALID_GROUP_ID);
+            }
             if (groupId == INVALID_GROUP_ID) {
                 continue;
             }
@@ -565,11 +574,17 @@ final class CarAudioZoneConfig {
             return false;
         }
         boolean updated = false;
-        for (int c = 0; c < mVolumeGroups.size(); c++) {
-            if (!mVolumeGroups.get(c).audioDevicesAdded(devices)) {
-                continue;
+        for (CarVolumeGroup group : mVolumeGroups) {
+            if (group.audioDevicesAdded(devices)) {
+                updated = true;
+                // Update address-to-group mapping so validation and HAL events work
+                List<String> addresses = group.getAddresses();
+                synchronized (mLock) {
+                    for (String address : addresses) {
+                        mDeviceAddressToGroupId.put(address, group.getId());
+                    }
+                }
             }
-            updated = true;
         }
         return updated;
     }
@@ -577,11 +592,25 @@ final class CarAudioZoneConfig {
     boolean audioDevicesRemoved(List<AudioDeviceInfo> devices) {
         Objects.requireNonNull(devices, "Audio devices can not be null");
         boolean updated = false;
-        for (int c = 0; c < mVolumeGroups.size(); c++) {
-            if (!mVolumeGroups.get(c).audioDevicesRemoved(devices)) {
+        for (CarVolumeGroup group : mVolumeGroups) {
+            List<String> removedAddresses = group.audioDevicesRemoved(devices);
+            if (removedAddresses.isEmpty()) {
                 continue;
             }
             updated = true;
+            synchronized (mLock) {
+                for (String address : removedAddresses) {
+                    if (mDeviceAddressToGroupId.getOrDefault(address, INVALID_GROUP_ID)
+                            == group.getId()) {
+                        mDeviceAddressToGroupId.remove(address);
+                    } else {
+                        Slogf.w(CarLog.TAG_AUDIO,
+                                "Device address %s is mapped to a different group %d, expected %d",
+                                address, mDeviceAddressToGroupId.getOrDefault(address,
+                                        INVALID_GROUP_ID), group.getId());
+                    }
+                }
+            }
         }
         return updated;
     }

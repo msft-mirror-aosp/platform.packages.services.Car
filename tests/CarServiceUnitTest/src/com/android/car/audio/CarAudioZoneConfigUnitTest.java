@@ -656,6 +656,64 @@ public final class CarAudioZoneConfigUnitTest extends AbstractExpectableTestCase
     }
 
     @Test
+    public void isAudioDeviceInfoValidForZone_withDynamicDeviceAddressAdded_returnsTrue() {
+        AudioDeviceInfo dynamicDeviceInfo = Mockito.mock(AudioDeviceInfo.class);
+        when(dynamicDeviceInfo.getAddress()).thenReturn("DA:4C:10:DE:00:01");
+
+        // Mock mMockMusicGroup to return false initially, then true on devices added,
+        // and return dynamic address list on subsequent getAddresses() call.
+        when(mMockInactiveMusicGroup.audioDevicesAdded(any())).thenReturn(true);
+        when(mMockInactiveMusicGroup.getAddresses()).thenReturn(List.of(MUSIC_ADDRESS))
+                .thenReturn(List.of(MUSIC_ADDRESS, "DA:4C:10:DE:00:01"));
+
+        CarAudioZoneConfig zoneConfig = mTestAudioZoneConfigBuilder
+                .addVolumeGroup(mMockInactiveMusicGroup).build();
+
+        // 1. Initially, the dynamic MAC address is not valid for the zone config
+        expectWithMessage("Dynamic address initially invalid")
+                .that(zoneConfig.isAudioDeviceInfoValidForZone(dynamicDeviceInfo)).isFalse();
+
+        // 2. Dynamically connect/hot-plug the A2DP device
+        boolean updated = zoneConfig.audioDevicesAdded(List.of(dynamicDeviceInfo));
+
+        // 3. Assert that the configuration was updated and the MAC address is now valid!
+        expectWithMessage("Added device status").that(updated).isTrue();
+        expectWithMessage("Dynamic address successfully validated after hot-plug")
+                .that(zoneConfig.isAudioDeviceInfoValidForZone(dynamicDeviceInfo)).isTrue();
+    }
+
+    @Test
+    public void isAudioDeviceInfoValidForZone_withDynamicDeviceAddressRemoved_returnsFalse() {
+        AudioDeviceInfo dynamicDeviceInfo = Mockito.mock(AudioDeviceInfo.class);
+        when(dynamicDeviceInfo.getAddress()).thenReturn("DA:4C:10:DE:00:01");
+
+        when(mMockInactiveMusicGroup.audioDevicesAdded(any())).thenReturn(true);
+        when(mMockInactiveMusicGroup.audioDevicesRemoved(any()))
+                .thenReturn(List.of("DA:4C:10:DE:00:01"));
+        when(mMockInactiveMusicGroup.getAddresses())
+                .thenReturn(List.of(MUSIC_ADDRESS))
+                .thenReturn(List.of(MUSIC_ADDRESS, "DA:4C:10:DE:00:01"))
+                .thenReturn(List.of(MUSIC_ADDRESS, "DA:4C:10:DE:00:01"))
+                .thenReturn(List.of(MUSIC_ADDRESS));
+
+        CarAudioZoneConfig zoneConfig = mTestAudioZoneConfigBuilder
+                .addVolumeGroup(mMockInactiveMusicGroup).build();
+
+        // 1. Dynamically connect/hot-plug the A2DP device
+        zoneConfig.audioDevicesAdded(List.of(dynamicDeviceInfo));
+        expectWithMessage("Dynamic address valid after hot-plug")
+                .that(zoneConfig.isAudioDeviceInfoValidForZone(dynamicDeviceInfo)).isTrue();
+
+        // 2. Dynamically disconnect/hot-unplug the A2DP device
+        boolean updated = zoneConfig.audioDevicesRemoved(List.of(dynamicDeviceInfo));
+
+        // 3. Assert that the configuration was updated and the MAC address is invalid again!
+        expectWithMessage("Removed device status").that(updated).isTrue();
+        expectWithMessage("Dynamic address invalid after hot-unplug")
+                .that(zoneConfig.isAudioDeviceInfoValidForZone(dynamicDeviceInfo)).isFalse();
+    }
+
+    @Test
     public void getVolumeGroupForAudioAttributes() {
         CarAudioZoneConfig zoneConfig = mTestAudioZoneConfigBuilder.addVolumeGroup(mMockMusicGroup)
                 .addVolumeGroup(mMockNavGroup).build();
