@@ -106,7 +106,6 @@ constexpr int32_t VHAL_ERROR_PROP_NOT_SUPPORTED = 2;
 constexpr int32_t VHAL_ERROR_PROP_FAILED_TO_SET = 3;
 
 const nsecs_t kConnectionRetryIntervalNs = 200000000;  // 200 milliseconds.
-const nsecs_t kBackgroundConnectionRetryIntervalNs = 2000000000;  // 2 seconds.
 const nsecs_t kDefaultConnectToVhalTimeoutMillis = 5000;
 constexpr const char kConnectToVhalTimeoutMillisProp[] = "cppd.connectvhal.Timeoutmillis";
 
@@ -1297,24 +1296,17 @@ ScopedAStatus CarPowerPolicyServer::notifyCarServiceReadyInternal(
 
     if (currentPowerPolicy == nullptr) {
         if (!wasCarServiceInOperation) {
-            ALOGW("VHAL not connected on boot. "
-                  "Returning system default initial_on policy to CarService.");
-            auto policyMeta = mPolicyManager.getPowerPolicy(kSystemPolicyIdInitialOn);
-            if (policyMeta.ok()) {
-                currentPowerPolicy = policyMeta->powerPolicy;
-            } else {
-                std::string errorMsg = "Failed to get system default initial_on policy: "
-                        + policyMeta.error().message();
-                return logAndReturnErrorWithMessage(EX_ILLEGAL_STATE, errorMsg,
-                                                    "Failed to notify car service ready");
-            }
+            std::string errorMsg =
+                    StringPrintf("Power policy was never initialized, was never able to "
+                                 "connect to VHAL");
+            const char* errorCause = errorMsg.c_str();
+            ALOGE("%s", errorCause);
+            exit(1);
         } else {
             ALOGI("Skipping setting currentPowerPolicy in notifyCarServiceReadyInternal because "
                   "CarService is already running (reconnection)");
         }
-    }
-
-    if (currentPowerPolicy != nullptr) {
+    } else {
         aidlReturn->currentPowerPolicy = *currentPowerPolicy;
     }
     aidlReturn->registeredCustomComponents = mPolicyManager.getCustomComponents();
@@ -1708,13 +1700,13 @@ void CarPowerPolicyServer::applyAndNotifyPowerPolicy(const CarPowerPolicyMeta& p
         }
     }
     auto accumulatedPolicy = mComponentHandler.getAccumulatedPolicy();
-    ALOGI("Notifying power policy change callbacks");
+    ALOGE("Notifying power policy change callbacks");
     for (auto client : clients) {
         ICarPowerPolicyChangeCallback::fromBinder(client.binder)
                 ->onPolicyChanged(*accumulatedPolicy);
     }
     if (notifyCarService && callback != nullptr) {
-        ALOGI("Notifying car service power policy changed");
+        ALOGE("Notifying car service power policy changed");
         callback->onPowerPolicyChanged(*accumulatedPolicy);
     }
     ALOGI("The current power policy is %s", policyId.c_str());
@@ -1840,30 +1832,22 @@ void CarPowerPolicyServer::connectToVhalHelper() {
     }
     std::shared_ptr<IVhalClient> vhalService = mVhalCreationFn();
     if (vhalService == nullptr) {
+        ALOGW("Failed to connect to VHAL. Retrying in %" PRId64 " ms.",
+              nanoseconds_to_milliseconds(kConnectionRetryIntervalNs));
         if (mRemainingConnectionRetryCount > 0) {
             mRemainingConnectionRetryCount--;
-            if (mRemainingConnectionRetryCount == 0) {
-                ALOGW("Failed to connect to VHAL after %zu attempt%s. "
-                      "Continuing to connect in background.",
-                      mMaxConnectToVhalRetryCount,
-                      mMaxConnectToVhalRetryCount == 1 ? "" : "s");
-                {
-                    std::unique_lock lock(mMutex);
-                    mPowerPolicyInitializedCv.notify_all();
-                }
-            }
         }
-        nsecs_t delay = mRemainingConnectionRetryCount == 0
-                ? kBackgroundConnectionRetryIntervalNs
-                : kConnectionRetryIntervalNs;
         if (mRemainingConnectionRetryCount == 0) {
-            ALOGD("Failed to connect to VHAL. Retrying in %" PRId64 " ms.",
-                  nanoseconds_to_milliseconds(delay));
-        } else {
-            ALOGW("Failed to connect to VHAL. Retrying in %" PRId64 " ms.",
-                  nanoseconds_to_milliseconds(delay));
+            ALOGE("Failed to connect to VHAL after %zu attempt%s. Gave up.",
+                  mMaxConnectToVhalRetryCount, mMaxConnectToVhalRetryCount > 1 ? "s" : "");
+            {
+                std::unique_lock lock(mMutex);
+                mPowerPolicyInitializedCv.notify_all();
+            }
+            return;
         }
-        mHandlerLooper->sendMessageDelayed(delay, mEventHandler, MSG_CONNECT_TO_VHAL);
+        mHandlerLooper->sendMessageDelayed(kConnectionRetryIntervalNs, mEventHandler,
+                                           MSG_CONNECT_TO_VHAL);
         return;
     }
     vhalService->addOnBinderDiedCallback(
