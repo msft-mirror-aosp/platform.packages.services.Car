@@ -2471,7 +2471,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 try {
                     PowerPolicyCallback powerPolicyCallback = new PowerPolicyCallback();
                     powerPolicyInitData = daemon.notifyCarServiceReady(powerPolicyCallback);
-                } catch (IllegalArgumentException | IllegalStateException | RemoteException e) {
+                } catch (IllegalArgumentException | RemoteException e) {
                     Slogf.e(TAG, e, "Failed to tell car power management daemon that CarService is "
                             + "ready");
                     return;
@@ -2498,20 +2498,10 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 // most likely crashed and lost the power policy state, so use CPMS' current policy
                 // instead.
                 int status = applyPowerPolicy(currentPolicy.getPolicyId(),
-                        /* delayNotification= */ true, /* upToDaemon= */ false,
-                        /* force= */ false);
+                        /* delayNotification= */ true, /* upToDaemon= */ false, /* force= */ false);
                 if (status != PolicyOperationStatus.OK) {
-                    Slogf.e(TAG, "Failed to restore power policy (%s) on reconnection: %s",
-                            currentPolicy.getPolicyId(),
+                    throw new IllegalArgumentException(
                             PolicyOperationStatus.errorCodeToString(status));
-                    status = applyPowerPolicy(PolicyReader.POWER_POLICY_ID_INITIAL_ON,
-                            /* delayNotification= */ true, /* upToDaemon= */ false,
-                            /* force= */ false);
-                    if (status != PolicyOperationStatus.OK) {
-                        Slogf.e(TAG, "Failed to apply fallback power policy (%s): %s",
-                                PolicyReader.POWER_POLICY_ID_INITIAL_ON,
-                                PolicyOperationStatus.errorCodeToString(status));
-                    }
                 }
             } else {
                 CarPowerPolicy currentPowerPolicy = convertPowerPolicyFromDaemon(
