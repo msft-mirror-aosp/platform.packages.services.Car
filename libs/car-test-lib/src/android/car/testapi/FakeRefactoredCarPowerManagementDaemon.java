@@ -53,11 +53,12 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Fake power management daemon to be used in car service test and car service unit test.
+ * Fake power management daemon to be used in car service test and car service unit test when
+ * refactored power policy logic is used.
  */
-public final class FakeCarPowerManagementDaemon extends
+public final class FakeRefactoredCarPowerManagementDaemon extends
         ICarPowerManagementDelegate.Default {
-    private static final String TAG = FakeCarPowerManagementDaemon.class.getSimpleName();
+    private static final String TAG = FakeRefactoredCarPowerManagementDaemon.class.getSimpleName();
 
     /**
      * The power policy ID for the system power policy for all power components on; the default
@@ -112,7 +113,7 @@ public final class FakeCarPowerManagementDaemon extends
     @GuardedBy("mLock")
     private ICarPowerManagementDelegateCallback mCallback;
 
-    public FakeCarPowerManagementDaemon(@Nullable File fileKernelSilentMode,
+    public FakeRefactoredCarPowerManagementDaemon(@Nullable File fileKernelSilentMode,
             @Nullable int[] customComponents) throws Exception {
         HandlerThread handlerThread = CarServiceUtils.acquireHandlerThread(TAG);
         mHandler = new Handler(handlerThread.getLooper());
@@ -210,7 +211,7 @@ public final class FakeCarPowerManagementDaemon extends
 
     @Override
     public PowerPolicyInitData notifyCarServiceReady(ICarPowerManagementDelegateCallback callback) {
-        Log.i(TAG, "Fake CPPD was notified that car service is ready");
+        Log.i(TAG, "Fake refactored CPPD was notified that car service is ready");
         synchronized (mLock) {
             mCallback = callback;
         }
@@ -481,13 +482,6 @@ public final class FakeCarPowerManagementDaemon extends
         } else {
             throw new IllegalArgumentException("Policy group " + policyGroupId + " doesn't exist");
         }
-    }
-
-    /**
-     * Get the last power policy group ID set on the daemon.
-     */
-    public String getLastSetPowerPolicyGroupId() {
-        return mLastSetPowerPolicyGroupId;
     }
 
     /**
