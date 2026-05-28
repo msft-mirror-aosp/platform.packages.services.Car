@@ -21,6 +21,8 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DU
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.car.builtin.util.Slogf;
+import android.car.feature.FeatureFlags;
+import android.car.feature.FeatureFlagsImpl;
 import android.os.FileObserver;
 import android.os.SystemProperties;
 import android.util.proto.ProtoOutputStream;
@@ -30,7 +32,6 @@ import com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.car.power.CarPowerDumpProto.SilentModeHandlerProto;
 import com.android.internal.annotations.GuardedBy;
-import com.android.internal.annotations.VisibleForTesting;
 
 import libcore.io.IoUtils;
 
@@ -93,11 +94,15 @@ final class SilentModeHandler {
     private boolean mForcedMode;
     private boolean mSilentModeSupported;
 
-    SilentModeHandler(@NonNull CarPowerManagementService service,
+    // Allows for injecting feature flag values during testing
+    private FeatureFlags mFeatureFlags = new FeatureFlagsImpl();
+
+    SilentModeHandler(@NonNull CarPowerManagementService service, FeatureFlags featureFlags,
             @Nullable String hwStateMonitoringFileName, @Nullable String kernelSilentModeFileName,
             @Nullable String bootReason) {
         Objects.requireNonNull(service, "CarPowerManagementService must not be null");
         mService = service;
+        mFeatureFlags = featureFlags;
         String sysfsDir = searchForSysfsDir();
         mHwStateMonitoringFileName = hwStateMonitoringFileName == null
                 ? sysfsDir + SYSFS_FILENAME_HW_STATE_MONITORING : hwStateMonitoringFileName;
@@ -134,6 +139,9 @@ final class SilentModeHandler {
         }
         if (forcedMode) {
             updateKernelSilentMode(silentMode);
+            if (!mFeatureFlags.carPowerPolicyRefactoring()) {
+                mService.notifySilentModeChange(silentMode);
+            }
             Slogf.i(TAG, "Now in forced mode: monitoring %s is disabled",
                     mHwStateMonitoringFileName);
         } else {
@@ -177,7 +185,6 @@ final class SilentModeHandler {
         }
     }
 
-    @VisibleForTesting
     boolean isSilentMode() {
         synchronized (mLock) {
             return mSilentModeByHwState;
@@ -237,6 +244,9 @@ final class SilentModeHandler {
         }
         if (updated) {
             updateKernelSilentMode(silentMode);
+            if (!mFeatureFlags.carPowerPolicyRefactoring()) {
+                mService.notifySilentModeChange(silentMode);
+            }
         }
         Slogf.i(TAG, "Now in forced %s mode: monitoring %s is disabled",
                 silentMode ? "silent" : "non-silent", mHwStateMonitoringFileName);
@@ -293,6 +303,9 @@ final class SilentModeHandler {
                 }
                 if (newSilentMode != oldSilentMode) {
                     updateKernelSilentMode(newSilentMode);
+                    if (!mFeatureFlags.carPowerPolicyRefactoring()) {
+                        mService.notifySilentModeChange(newSilentMode);
+                    }
                 }
             }
         };

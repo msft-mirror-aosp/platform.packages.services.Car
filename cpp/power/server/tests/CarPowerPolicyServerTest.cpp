@@ -90,6 +90,7 @@ using ::aidl::android::hardware::automotive::vehicle::SupportedValuesListResults
 using ::aidl::android::hardware::automotive::vehicle::VehiclePropConfigs;
 using ::aidl::android::hardware::automotive::vehicle::VehiclePropertyStatus;
 
+using ::android::car::feature::car_power_policy_refactoring;
 using ::android::frameworks::automotive::vhal::IHalPropConfig;
 using ::android::frameworks::automotive::vhal::IHalPropValue;
 using ::android::frameworks::automotive::vhal::ISubscriptionCallback;
@@ -788,6 +789,10 @@ TEST_F(CarPowerPolicyServerTest, TestGetCurrentPowerPolicy) {
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromNativeClients) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     std::shared_ptr<MockPowerManagementDelegateCallback> callback =
             ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
@@ -807,6 +812,10 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromNativeClients) {
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromNativeClients_carServiceNotRegistered) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     server->init();
     const std::string powerPolicyId = "policy_id_other_off";
@@ -821,6 +830,10 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromNativeClients_carServic
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromNativeClients_invalidPolicyId) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     server->init();
 
@@ -829,6 +842,10 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromNativeClients_invalidPo
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     std::shared_ptr<MockPowerManagementDelegateCallback> callback =
             ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
@@ -867,6 +884,10 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService) {
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService_nonSystemUid) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     std::shared_ptr<MockPowerManagementDelegateCallback> callback =
             ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
@@ -882,6 +903,10 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService_nonSystemUid
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService_invalidPolicyId) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     std::shared_ptr<MockPowerManagementDelegateCallback> callback =
             ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
@@ -919,6 +944,10 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService_invalidPolic
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService_duplicatedRequestId) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sem_t blocker_started;
     sem_t should_unblock;
     sem_t callback_finished;
@@ -985,10 +1014,18 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyFromCarService_duplicatedRe
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyPerPowerStateChangeAsync) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     testApplyPowerPolicyPerPowerStateChangeAsyncInternal("", "system_power_policy_all_on");
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyPerPowerStateChangeAsync_nonSystemUid) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     std::shared_ptr<MockPowerManagementDelegateCallback> callback =
             ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
@@ -1008,6 +1045,10 @@ TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyPerPowerStateChangeAsync_no
 
 TEST_F(CarPowerPolicyServerTest,
        TestApplyPowerPolicyPerPowerStateChangeAsync_notSupportedPowerState) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
     std::shared_ptr<MockPowerManagementDelegateCallback> callback =
             ndk::SharedRefBase::make<MockPowerManagementDelegateCallback>();
@@ -1034,6 +1075,10 @@ TEST_F(CarPowerPolicyServerTest,
 }
 
 TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicyPerPowerStateChangeAsync_withNewGroup) {
+    if (!car_power_policy_refactoring()) {
+        GTEST_SKIP() << "car_power_policy_refactoring feature flag is not enabled";
+    }
+
     testApplyPowerPolicyPerPowerStateChangeAsyncInternal("basic_policy_group",
                                                          "policy_id_other_untouched");
 }
