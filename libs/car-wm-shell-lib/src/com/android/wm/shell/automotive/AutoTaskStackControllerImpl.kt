@@ -868,6 +868,15 @@ open class AutoTaskStackControllerImpl constructor(
             return null
         }
 
+        for ((key, value) in taskStackStateMap.entries) {
+            if (!modifiedRootTaskIds.contains(key)) {
+                ast.setTaskStackStateIfNotSet(
+                    key,
+                    AutoTaskStackState(value.bounds, value.isAboveBarrier, value.layer)
+                )
+            }
+        }
+
         for (launchRootTaskId in modifiedRootTaskIds) {
             val currentState = taskStackStateMap[launchRootTaskId]
             if (currentState == null) {
@@ -881,15 +890,6 @@ open class AutoTaskStackControllerImpl constructor(
 
             val newState = currentState.copy(isAboveBarrier = true)
             ast.setTaskStackState(launchRootTaskId, newState)
-        }
-
-        for ((key, value) in taskStackStateMap.entries) {
-            if (!modifiedRootTaskIds.contains(key)) {
-                ast.setTaskStackStateIfNotSet(
-                    key,
-                    AutoTaskStackState(value.bounds, value.isAboveBarrier, value.layer)
-                )
-            }
         }
 
         return ast
