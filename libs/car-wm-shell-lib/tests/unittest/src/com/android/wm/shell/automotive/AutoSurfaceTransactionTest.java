@@ -150,6 +150,30 @@ public class AutoSurfaceTransactionTest {
     }
 
     @Test
+    public void testSetScale() {
+        float scaleX = 0.5f;
+        float scaleY = 0.8f;
+
+        mTransaction.setScale(mDecor, scaleX, scaleY);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setScale(mSurface, scaleX, scaleY);
+    }
+
+    @Test
+    public void testSetMatrix() {
+        float dsdx = 1.0f;
+        float dtdx = 0.1f;
+        float dtdy = 0.2f;
+        float dsdy = 1.1f;
+
+        mTransaction.setMatrix(mDecor, dsdx, dtdx, dtdy, dsdy);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setMatrix(mSurface, dsdx, dtdx, dtdy, dsdy);
+    }
+
+    @Test
     public void testSetTaskCornerRadius() {
         float cornerRadius = 5;
 
