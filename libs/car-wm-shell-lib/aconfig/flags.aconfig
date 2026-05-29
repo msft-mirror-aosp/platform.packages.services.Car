@@ -10,9 +10,3 @@ flag {
     bug: "473838490"
 }
 
-flag {
-    name: "enable_auto_visibility_barrier"
-    namespace: "car_framework"
-    description: "Enables the dedicated auto visibility barrier controller on all displays"
-    bug: "471280938"
-}

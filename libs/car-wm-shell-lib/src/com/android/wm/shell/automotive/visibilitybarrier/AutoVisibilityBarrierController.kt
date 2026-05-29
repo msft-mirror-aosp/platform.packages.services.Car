@@ -25,7 +25,6 @@ import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.automotive.AutoShellInitializable
 import com.android.wm.shell.automotive.AutoTaskRepository
 import com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SHELL_VISIBILITY_BARRIER
-import com.android.wm.shell.automotive.Flags
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.ShellExecutor
 import com.android.wm.shell.dagger.WMSingleton
@@ -65,9 +64,6 @@ class AutoVisibilityBarrierController @Inject constructor(
     }
 
     override fun initialize() {
-        if (!Flags.enableAutoVisibilityBarrier()) {
-            return
-        }
         ProtoLog.i(CAR_WM_SHELL_VISIBILITY_BARRIER, "Initializing AutoVisibilityBarrierController")
         displayController.addDisplayWindowListener(this)
     }
