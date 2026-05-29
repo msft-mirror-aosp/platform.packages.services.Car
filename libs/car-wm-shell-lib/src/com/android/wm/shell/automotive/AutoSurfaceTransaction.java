@@ -328,6 +328,48 @@ public class AutoSurfaceTransaction {
     }
 
     /**
+     * Sets the Auto Decor scale.
+     *
+     * @param autoDecor The {@link AutoDecor} to update.
+     * @param scaleX The scale in X direction.
+     * @param scaleY The scale in Y direction.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setScale(@NonNull AutoDecor autoDecor, float scaleX,
+            float scaleY) {
+        Objects.requireNonNull(autoDecor);
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting scale.");
+            return this;
+        }
+        mTransaction.setScale(surfaceControl, scaleX, scaleY);
+        return this;
+    }
+
+    /**
+     * Sets the Auto Decor matrix.
+     *
+     * @param autoDecor The {@link AutoDecor} to update.
+     * @param dsdx The X scale.
+     * @param dtdx The X skew.
+     * @param dtdy The Y skew.
+     * @param dsdy The Y scale.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setMatrix(@NonNull AutoDecor autoDecor, float dsdx, float dtdx,
+            float dtdy, float dsdy) {
+        Objects.requireNonNull(autoDecor);
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting matrix.");
+            return this;
+        }
+        mTransaction.setMatrix(surfaceControl, dsdx, dtdx, dtdy, dsdy);
+        return this;
+    }
+
+    /**
      * Sets the bounds of an {@link AutoDecor}. This method updates the layout parameters of the
      * decor's view and sets the pending bounds for the {@link AutoDecor}.
      * @param autoDecor The {@link AutoDecor} to update.
