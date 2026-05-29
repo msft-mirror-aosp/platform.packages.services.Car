@@ -434,7 +434,7 @@ filegroup {
 genrule_defaults {
     name: "car_signature_to_jdiff_defaults",
     tools: ["metalava"],
-    cmd: "$(location metalava) signature-to-jdiff --strip $(in) $(out)",
+    cmd: "$(location metalava) signature-to-jdiff $(in) $(out)",
     dist: {
         targets: ["dist_files"],
     },
