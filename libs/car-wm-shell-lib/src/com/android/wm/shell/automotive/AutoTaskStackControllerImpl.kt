@@ -149,7 +149,7 @@ open class AutoTaskStackControllerImpl constructor(
             transaction.setLayer(taskStack.leash, state.layer)
         }
 
-        fun restoreLeash(taskStack: AutoTaskStack, transaction: Transaction) {
+        fun restoreLeashParent(taskStack: AutoTaskStack, transaction: Transaction) {
             if (taskStack !is RootTaskStack) {
                 ProtoLog.e(
                     CAR_WM_SHELL_TASK_STACK_CONTROLLER,
@@ -173,6 +173,38 @@ open class AutoTaskStackControllerImpl constructor(
                 taskStack.leash,
                 rootTdaOrganizer.getDisplayAreaLeash(taskStack.displayId)
             )
+        }
+
+        fun reapplyCornerRadius(
+            taskStack: AutoTaskStack,
+            transaction: Transaction
+        ) {
+            if (taskStack !is RootTaskStack) {
+                return
+            }
+            autoTaskRepository.getTaskCornerRadii(taskStack.id)?.let { radii ->
+                if (radii.size == 4) {
+                    val isUniform = radii[0] == radii[1] &&
+                            radii[1] == radii[2] &&
+                            radii[2] == radii[3]
+                    if (!isUniform) {
+                        // Restore per-corner if they are not uniform
+                        transaction.setCornerRadius(
+                            taskStack.leash,
+                            radii[0],
+                            radii[1],
+                            radii[2],
+                            radii[3]
+                        )
+                    } else {
+                        // Fallback to uniform (or if they are all equal)
+                        transaction.setCornerRadius(taskStack.leash, radii[0])
+                    }
+                } else if (radii.isNotEmpty()) {
+                    // Fallback for unexpected size
+                    transaction.setCornerRadius(taskStack.leash, radii[0])
+                }
+            }
         }
 
         fun setSafeRegionBounds(
@@ -1163,7 +1195,7 @@ open class AutoTaskStackControllerImpl constructor(
             // task stack states, and it will cause startTransition().
             ProtoLog.d(
                 CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                "try to reconcile with empty states, id=%s",
+                "try to reconcile with empty states, id=%d",
                 info.debugId
             )
             changedTaskStacks = calculateTaskStackStateChangesFromTransition(
@@ -1173,8 +1205,8 @@ open class AutoTaskStackControllerImpl constructor(
             updateTaskStackStates(changedTaskStacks.associate { it.taskId to it.state })
         }
 
-        reorderLeashes(startTransaction)
-        reorderLeashes(finishTransaction)
+        restoreTaskStackLeashProperties(startTransaction)
+        restoreTaskStackLeashProperties(finishTransaction)
 
         moveLeashesAwayFromTransitionRoot(info, startTransaction)
 
@@ -1406,7 +1438,7 @@ open class AutoTaskStackControllerImpl constructor(
 
             // Still update the surface order because this means wm didn't lead to any change
             if (finishTransaction != null) {
-                reorderLeashes(finishTransaction)
+                restoreTaskStackLeashProperties(finishTransaction)
             }
 
             if (!pending.delegateToClient) {
@@ -1422,10 +1454,11 @@ open class AutoTaskStackControllerImpl constructor(
         )
     }
 
-    private fun reorderLeashes(transaction: SurfaceControl.Transaction) {
+    private fun restoreTaskStackLeashProperties(transaction: SurfaceControl.Transaction) {
         _taskStackStateMap.forEach { (taskId, taskStackState) ->
             taskStackMap[taskId]?.let { taskStack ->
                 mTaskStackStateTranslator.reorderLeash(taskStack, taskStackState, transaction)
+                mTaskStackStateTranslator.reapplyCornerRadius(taskStack, transaction)
             } ?: ProtoLog.w(CAR_WM_SHELL_TASK_STACK_CONTROLLER,
                 "Warning: AutoTaskStack with id %d not found.", taskId)
         }
@@ -1438,7 +1471,7 @@ open class AutoTaskStackControllerImpl constructor(
             // 1. Restore Root Task leashes to Root TDA
             if (taskStackMap.containsKey(taskInfo.taskId)) {
                 val taskStack = taskStackMap[taskInfo.taskId]!!
-                mTaskStackStateTranslator.restoreLeash(taskStack, transaction)
+                mTaskStackStateTranslator.restoreLeashParent(taskStack, transaction)
                 if (TransitionUtil.isOpeningMode(chg.mode)) {
                     transaction.setAlpha(chg.leash, 1f)
                 }

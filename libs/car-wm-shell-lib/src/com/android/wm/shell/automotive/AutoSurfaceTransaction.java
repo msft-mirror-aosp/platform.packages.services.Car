@@ -25,6 +25,7 @@ import android.annotation.Nullable;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.util.Log;
+import android.util.SparseArray;
 import android.view.SurfaceControl;
 import android.view.SurfaceControlViewHost;
 import android.view.WindowManager;
@@ -52,6 +53,8 @@ public class AutoSurfaceTransaction {
     private final String mTransactionName;
 
     private final HashMap<AutoDecor, AutoDecorPendingChanges> mPendingAutoDecors = new HashMap<>();
+    private final SparseArray<TaskStackPendingChanges> mPendingTaskStackChanges =
+            new SparseArray<>();
 
     // Same AutoSurfaceTransaction can be reused after apply. The counter is to update the
     // TransactionName for debugging and tracking.
@@ -94,7 +97,15 @@ public class AutoSurfaceTransaction {
             decorPendingChanges.applyChanges(decor);
         }
 
+        // Apply pending task changes to repository
+        for (int i = 0; i < mPendingTaskStackChanges.size(); i++) {
+            int taskId = mPendingTaskStackChanges.keyAt(i);
+            TaskStackPendingChanges changes = mPendingTaskStackChanges.valueAt(i);
+            changes.applyChanges(taskId, mAutoTaskRepository);
+        }
+
         mPendingAutoDecors.clear();
+        mPendingTaskStackChanges.clear();
         mSurfaceSyncGroup = new SurfaceSyncGroup(getTransactionName());
         mTransaction = new SurfaceControl.Transaction();
     }
@@ -170,6 +181,8 @@ public class AutoSurfaceTransaction {
         //  are using it as feature is not properly supported at this point.
         SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
         mTransaction.setCornerRadius(surfaceControl, cornerRadius);
+        getOrCreatePendingTaskStackChanges(taskId).setPendingCornerRadii(
+                new float[]{cornerRadius, cornerRadius, cornerRadius, cornerRadius});
         return this;
     }
 
@@ -189,6 +202,8 @@ public class AutoSurfaceTransaction {
             float topRight, float bottomLeft, float bottomRight) {
         SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
         mTransaction.setCornerRadius(surfaceControl, topLeft, topRight, bottomLeft, bottomRight);
+        getOrCreatePendingTaskStackChanges(taskId).setPendingCornerRadii(
+                new float[]{topLeft, topRight, bottomLeft, bottomRight});
         return this;
     }
 
@@ -439,6 +454,36 @@ public class AutoSurfaceTransaction {
             decor.updateVisibility(mPendingIsVisible);
             decor.updateBounds(mPendingBounds);
             decor.updateZOrder(mPendingZOrder);
+        }
+    }
+
+    private TaskStackPendingChanges getOrCreatePendingTaskStackChanges(int taskId) {
+        TaskStackPendingChanges changes = mPendingTaskStackChanges.get(taskId);
+        if (changes == null) {
+            changes = new TaskStackPendingChanges();
+            mPendingTaskStackChanges.put(taskId, changes);
+        }
+        return changes;
+    }
+
+    /**
+     * Holds pending visual property changes (like corner radii, and potentially
+     * scale, crop, or position in the future) for a task stack's surface leash.
+     *
+     * This class is named generically to allow future extensibility when other
+     * surface properties need to be deferred and committed atomically on transaction apply.
+     */
+    private static class TaskStackPendingChanges {
+        private float[] mPendingCornerRadii;
+
+        public void setPendingCornerRadii(float[] radii) {
+            mPendingCornerRadii = radii;
+        }
+
+        public void applyChanges(int taskId, AutoTaskRepository repository) {
+            if (mPendingCornerRadii != null) {
+                repository.setTaskCornerRadii(taskId, mPendingCornerRadii);
+            }
         }
     }
 }
