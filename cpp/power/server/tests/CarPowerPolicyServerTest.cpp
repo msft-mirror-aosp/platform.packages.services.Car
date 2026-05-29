@@ -1586,10 +1586,8 @@ TEST_F(CarPowerPolicyServerTest, TestVhalConnectionTimesOut) {
     setSystemCallingUid();
     PowerPolicyInitData initData;
 
-    ScopedAStatus status = server->notifyCarServiceReady(callback, &initData);
-    ASSERT_TRUE(status.isOk())
-            << "notifyCarServiceReady should succeed on VHAL connection timeout";
-    EXPECT_EQ(initData.currentPowerPolicy.policyId, kSystemPolicyIdInitialOn);
+    EXPECT_DEATH(server->notifyCarServiceReady(callback, &initData), HasSubstr(""))
+            << "Notifying car service ready should fail";
 }
 
 TEST_F(CarPowerPolicyServerTest, TestVhalConnectionTooManyRetries) {
@@ -1617,10 +1615,8 @@ TEST_F(CarPowerPolicyServerTest, TestVhalConnectionTooManyRetries) {
     setSystemCallingUid();
     PowerPolicyInitData initData;
 
-    ScopedAStatus status = server->notifyCarServiceReady(callback, &initData);
-    ASSERT_TRUE(status.isOk())
-            << "notifyCarServiceReady should succeed on VHAL connection failure";
-    EXPECT_EQ(initData.currentPowerPolicy.policyId, kSystemPolicyIdInitialOn);
+    EXPECT_DEATH(server->notifyCarServiceReady(callback, &initData), HasSubstr(""))
+            << "Notifying car service ready should fail";
 }
 
 TEST_F(CarPowerPolicyServerTest, TestNotifyCarServiceReady_ReconnectionWithoutPolicy) {
