@@ -260,7 +260,31 @@
         <item name="android:windowNoTitle">true</item>
     </style>
 
-    <style name="Theme.DeviceDefault.Dialog.Alert" parent="android:Theme.Material.Dialog.Alert">
+    <style name="Theme.DeviceDefault.Dialog.Alert" parent="">
+        <!-- Attributes from Theme.Material.BaseDialog -->
+        <item name="android:colorBackgroundFloating">@android:color/transparent</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowFrame">@null</item>
+        <item name="android:windowTitleBackgroundStyle">@*android:style/DialogWindowTitleBackground.Material</item>
+        <item name="android:windowElevation">@*android:dimen/floating_window_z</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowAnimationStyle">@*android:style/Animation.Material.Dialog</item>
+        <item name="android:windowSoftInputMode">stateUnspecified|adjustPan</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowCloseOnTouchOutside">@*android:bool/config_closeDialogWhenTouchOutside</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:listPreferredItemPaddingLeft">?android:attr/dialogPreferredPadding</item>
+        <item name="android:listPreferredItemPaddingRight">?android:attr/dialogPreferredPadding</item>
+        <item name="android:listPreferredItemPaddingStart">?android:attr/dialogPreferredPadding</item>
+        <item name="android:listPreferredItemPaddingEnd">?android:attr/dialogPreferredPadding</item>
+        <item name="android:listDivider">@null</item>
+
+        <!-- Attributes from Theme.Material.Dialog.BaseAlert -->
+        <item name="android:windowMinWidthMinor">@*android:dimen/dialog_min_width_minor</item>
+        <item name="android:dialogCornerRadius">?oemShapeCornerExtraLarge</item>
+
+        <!-- Existing overrides from RRO -->
         <item name="android:textAppearanceLarge">?oemTextAppearanceBodyLarge</item>
         <item name="android:textAppearanceMedium">?oemTextAppearanceBodyMedium</item>
         <item name="android:textAppearanceSmall">?oemTextAppearanceBodySmall</item>
@@ -272,7 +296,6 @@
         <item name="android:buttonStyle">@*android:style/Widget.DeviceDefault.Button</item>
         <item name="android:colorAccent">?oemColorPrimary</item>
         <item name="android:colorBackground">@android:color/transparent</item>
-        <item name="android:colorBackgroundFloating">@android:color/transparent</item>
         <item name="android:colorButtonNormal">@color/btn_device_default</item>
         <item name="android:colorControlHighlight">@color/car_control_highlight</item>
         <item name="android:colorControlNormal">@color/btn_device_default</item>
@@ -293,6 +316,10 @@
         <item name="android:textAppearanceListItemSecondary">?oemTextAppearanceBodySmall</item>
         <item name="android:windowTitleStyle">?android:attr/textAppearanceLarge</item>
         <item name="android:windowMinWidthMajor">@dimen/car_dialog_min_width_major</item>
+
+        <!-- Critical for dialogs that might not have title -->
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
     </style>
 
     <style name="Theme.DeviceDefault.Settings.Dialog" parent="android:Theme.DeviceDefault.Dialog.Alert">
