@@ -261,7 +261,6 @@ java_defaults {
     name: "carservice-updatable-java-defaults",
 
     visibility: [
-        "//device/generic/car",
         "//packages/services/Car:__subpackages__",
     ],
 
