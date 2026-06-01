@@ -107,7 +107,7 @@ public class CarBluetoothServiceTest {
             new NoActiveHandlerThreadCheckerRule();
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
         mMockContentResolver = new MockContentResolver(null);
         mMockContentProvider = new MockContentProvider() {
             @Override
@@ -146,12 +146,8 @@ public class CarBluetoothServiceTest {
         }).when(mMockUserSwitchService).registerServiceCallback(any(
                 CarPerUserServiceHelper.ServiceCallback.class));
 
-        try {
-            when(mMockCarPerUserService.getBluetoothUserService()).thenReturn(
-                    mMockBluetoothUserService);
-        } catch (RemoteException e) {
-            throw new AssertionError("RemoteException in setup", e);
-        }
+        doReturn(mMockBluetoothUserService)
+                .when(mMockCarPerUserService).getBluetoothUserService();
         CarLocalServices.addService(CarPowerManagementService.class,
                 mMockCarPowerManagementService);
         CarLocalServices.addService(CarUserService.class,
