@@ -22,6 +22,7 @@ import android.appwidget.flags.Flags;
 import android.car.builtin.remotecompose.CarRemoteComposeDocumentLifecycleListener;
 import android.car.builtin.remotecompose.CarRemoteComposePlayerFactory;
 import android.car.builtin.remotecompose.RemoteViewsPlatformHelper;
+import android.car.widget.remotecompose.support.OemTokenSupport;
 import android.content.Context;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
@@ -61,8 +62,8 @@ public final class CarRemoteComposeApplier {
                         if (REMOTE_COMPOSE_PLAYER_CLASS.equals(name)) {
                             List<CarRemoteComposeDocumentLifecycleListener> listeners =
                                     new ArrayList<>();
-                            // TODO: b/501483351 - Add OEM Token support
-                            // listeners.add(new OemTokenSupport());
+                            listeners.add(new OemTokenSupport());
+                            // TODO: b/505892562 - Add Car Property support
                             // listeners.add(new CarPropertySupport());
                             return CarRemoteComposePlayerFactory.createPlayer(context, attrs,
                                     listeners);
