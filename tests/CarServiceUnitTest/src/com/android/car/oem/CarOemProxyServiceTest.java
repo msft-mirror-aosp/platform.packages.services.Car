@@ -53,6 +53,7 @@ import android.os.RemoteException;
 import com.android.car.R;
 import com.android.internal.annotations.GuardedBy;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -85,6 +86,8 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     @Captor
     ArgumentCaptor<ServiceConnection> mConnectionCapture;
 
+    private CarOemProxyService mCarOemProxyService;
+
     private final TestOemCarService mTestOemCarService = new TestOemCarService();
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -100,77 +103,80 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         mockCallTimeout(/* timeoutMs= */ 5000);
     }
 
+    @After
+    public void tearDown() throws Exception {
+        // Use a try-with-resources to ensure the service is destroyed even if an exception is
+        // thrown by waitForHandlerThreadToFinish().
+        try (AutoCloseable ignored = () -> {
+            if (mCarOemProxyService != null) {
+                mCarOemProxyService.destroy();
+            }
+        }) {
+            waitForHandlerThreadToFinish();
+        }
+    }
+
     @Test
     public void testFeatureDisabled() throws Exception {
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
 
-        assertThat(carOemProxyService.isOemServiceEnabled()).isFalse();
-
-        carOemProxyService.destroy();
+        assertThat(mCarOemProxyService.isOemServiceEnabled()).isFalse();
     }
 
     @Test
     public void testFeatureEnabled() throws Exception {
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
 
-        assertThat(carOemProxyService.isOemServiceEnabled()).isTrue();
-        assertThat(carOemProxyService.getOemServiceName()).isEqualTo(COMPONENT_NAME);
-
-        carOemProxyService.destroy();
+        assertThat(mCarOemProxyService.isOemServiceEnabled()).isTrue();
+        assertThat(mCarOemProxyService.getOemServiceName()).isEqualTo(COMPONENT_NAME);
     }
 
     @Test
     public void testOemServiceCalledPriorToInit() throws Exception {
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
         mockServiceConnection();
 
         assertThrows(IllegalStateException.class,
-                () -> carOemProxyService.getCarOemAudioFocusService());
-
-        carOemProxyService.destroy();
+                () -> mCarOemProxyService.getCarOemAudioFocusService());
     }
 
     @Test
     public void getCarOemAudioVolumeService_priorToInit_fails() throws Exception {
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
         mockServiceConnection();
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> carOemProxyService.getCarOemAudioVolumeService());
+                () -> mCarOemProxyService.getCarOemAudioVolumeService());
 
         assertWithMessage("Oem audio volume service exception").that(thrown)
                 .hasMessageThat().contains("should not be call before CarService initialization");
-
-        carOemProxyService.destroy();
     }
 
     @Test
     public void getCarOemAudioDuckingService_priorToInit_fails() throws Exception {
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
         mockServiceConnection();
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                () -> carOemProxyService.getCarOemAudioDuckingService());
+                () -> mCarOemProxyService.getCarOemAudioDuckingService());
 
         assertWithMessage("Oem audio ducking service exception").that(thrown)
                 .hasMessageThat().contains("should not be call before CarService initialization");
-
-        carOemProxyService.destroy();
     }
 
     @Test
     public void testCarServiceCrash_oemNotConnected() throws Exception {
         mockCallTimeout(/* timeoutMs= */ 100);
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext,
+        mCarOemProxyService = new CarOemProxyService(mContext,
                 mCarOemProxyServiceHelper, mHandler);
 
         //call will wait for OEM service connected
-        carOemProxyService.onInitComplete();
+        mCarOemProxyService.onInitComplete();
         waitForHandlerThreadToFinish();
 
         // First it will call crash with "OEM Service not connected", as it is mocked, it would
@@ -178,91 +184,79 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         verify(mCarOemProxyServiceHelper, times(2)).crashCarService(mReasonCapture.capture());
         assertThat(mReasonCapture.getAllValues()).containsExactly("OEM Service not connected",
                 "OEM Service not ready");
-
-        carOemProxyService.destroy();
     }
 
     @Test
     public void testCarServiceCrash_oemNotReady() throws Exception {
         mockCallTimeout(/* timeoutMs= */ 100);
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext,
+        mCarOemProxyService = new CarOemProxyService(mContext,
                 mCarOemProxyServiceHelper, mHandler);
         mockServiceConnection();
 
         //call will wait for OEM service ready
-        carOemProxyService.onInitComplete();
+        mCarOemProxyService.onInitComplete();
         waitForHandlerThreadToFinish();
 
         verify(mCarOemProxyServiceHelper).crashCarService("OEM Service not ready");
-
-        carOemProxyService.destroy();
     }
 
     @Test
     public void testOemServiceIsReady() throws Exception {
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
         mockServiceConnection();
         mockServiceReady();
-        carOemProxyService.onInitComplete();
+        mCarOemProxyService.onInitComplete();
 
         eventually(() -> assertWithMessage("Oem Service not ready.")
-                .that(carOemProxyService.isOemServiceReady()).isTrue());
+                .that(mCarOemProxyService.isOemServiceReady()).isTrue());
 
-        assertThat(carOemProxyService.getCarOemAudioFocusService()).isNull();
-
-        carOemProxyService.destroy();
+        assertThat(mCarOemProxyService.getCarOemAudioFocusService()).isNull();
     }
 
     @Test
     public void getCarOemAudioVolumeService_withServiceReady() throws Exception {
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
         mockServiceConnection();
         mockServiceReady();
-        carOemProxyService.onInitComplete();
+        mCarOemProxyService.onInitComplete();
 
         eventually(() -> assertWithMessage("Oem Service not ready.")
-                .that(carOemProxyService.isOemServiceReady()).isTrue());
+                .that(mCarOemProxyService.isOemServiceReady()).isTrue());
 
         assertWithMessage("Oem audio volume service")
-                .that(carOemProxyService.getCarOemAudioVolumeService()).isNull();
-
-        carOemProxyService.destroy();
+                .that(mCarOemProxyService.getCarOemAudioVolumeService()).isNull();
     }
 
     @Test
     public void getCarOemAudioDuckingService_withServiceReady() throws Exception {
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
         mockServiceConnection();
         mockServiceReady();
-        carOemProxyService.onInitComplete();
+        mCarOemProxyService.onInitComplete();
 
         eventually(() -> assertWithMessage("Oem Service not ready.")
-                .that(carOemProxyService.isOemServiceReady()).isTrue());
+                .that(mCarOemProxyService.isOemServiceReady()).isTrue());
 
         assertWithMessage("Oem audio ducking service")
-                .that(carOemProxyService.getCarOemAudioDuckingService()).isNull();
-
-        carOemProxyService.destroy();
+                .that(mCarOemProxyService.getCarOemAudioDuckingService()).isNull();
     }
 
     @Test
     public void testCallbackWhenOemServiceIsReady() throws Exception {
         CountDownLatch latch = new CountDownLatch(1);
         mockOemCarServiceComponent();
-        CarOemProxyService carOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService = new CarOemProxyService(mContext);
         mockServiceConnection();
         mockServiceReady();
 
-        carOemProxyService.registerCallback(() -> latch.countDown());
-        carOemProxyService.onInitComplete();
+        mCarOemProxyService.registerCallback(() -> latch.countDown());
+        mCarOemProxyService.onInitComplete();
 
         JavaMockitoHelper.await(latch, 5000);
-
-        carOemProxyService.destroy();
     }
 
     private void waitForHandlerThreadToFinish() {
