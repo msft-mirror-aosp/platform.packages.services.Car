@@ -20,13 +20,13 @@ package {
 
 android_app {
     name: "CarMapsPlaceholder",
-    product_specific: true,
 
     srcs: ["src/**/*.java"],
 
     resource_dirs: ["res"],
 
-    sdk_version: "system_current",
+    // TODO(b/73535841): Can build against current once the car stubs exist.
+    platform_apis: true,
 
     certificate: "platform",
 

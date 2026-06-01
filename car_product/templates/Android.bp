@@ -1,9 +1,0 @@
-package {
-    default_applicable_licenses: ["Android-Apache-2.0"],
-}
-
-prebuilt_etc {
-    name: "android.software.car.templates.host.xml",
-    relative_install_path: "permissions",
-    src: "android.software.car.templates.host.xml",
-}

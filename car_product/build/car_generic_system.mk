@@ -52,6 +52,10 @@ ifeq ($(USE_DEFAULT_HW_TIMEOUT_MULTIPLIER), true)
 PRODUCT_PRODUCT_PROPERTIES += ro.hw_timeout_multiplier=2
 endif # USE_DEFAULT_HW_TIMEOUT_MULTIPLIER
 
+# Default boot animation for AAOS
+PRODUCT_COPY_FILES += \
+    packages/services/Car/car_product/bootanimations/bootanimation-832.zip:$(TARGET_COPY_OUT_SYSTEM)/media/bootanimation.zip
+
 # ClusterOsDouble is the testing app to test Cluster2 framework and it can handle Cluster VHAL
 # and do some Cluster OS role.
 ifeq ($(ENABLE_CLUSTER_OS_DOUBLE), true)
