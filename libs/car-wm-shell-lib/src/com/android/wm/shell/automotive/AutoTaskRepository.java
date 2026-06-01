@@ -17,6 +17,7 @@
 package com.android.wm.shell.automotive;
 
 import android.annotation.SuppressLint;
+import android.annotation.Nullable;
 import android.app.ActivityManager;
 import android.car.Car;
 import android.car.app.CarActivityManager;
@@ -59,6 +60,8 @@ public class AutoTaskRepository {
      * Map of task id to surface control
      */
     private final SparseArray<SurfaceControl> mSurfaceControlMap = new SparseArray<>();
+
+    private final SparseArray<float[]> mTaskCornerRadiiMap = new SparseArray<>();
 
     private final SparseArray<Pair<ActivityManager.RunningTaskInfo, SurfaceControl>>
             mPendingTasks = new SparseArray<>();
@@ -198,6 +201,17 @@ public class AutoTaskRepository {
         return mSurfaceControlMap.get(taskId);
     }
 
+    /** Stores the last set corner radii for a task leash. */
+    public void setTaskCornerRadii(int taskId, float[] radii) {
+        mTaskCornerRadiiMap.put(taskId, radii);
+    }
+
+    /** Returns the last set corner radii for a task leash, or null if never set. */
+    @Nullable
+    public float[] getTaskCornerRadii(int taskId) {
+        return mTaskCornerRadiiMap.get(taskId);
+    }
+
     List<ActivityManager.RunningTaskInfo> getTaskStack(RootTaskStack rootTaskStack) {
         if (!mRootTaskStacks.contains(rootTaskStack.getId())) return null;
         return mRootTaskStacks.get(rootTaskStack.getId()).getTaskStack();
@@ -325,6 +339,7 @@ public class AutoTaskRepository {
             mPendingRootTasks.remove(rootTaskStack.getRootTaskInfo().taskId);
         }
         mSurfaceControlMap.remove(rootTaskStack.getRootTaskInfo().taskId);
+        mTaskCornerRadiiMap.remove(rootTaskStack.getRootTaskInfo().taskId);
     }
 
     /**

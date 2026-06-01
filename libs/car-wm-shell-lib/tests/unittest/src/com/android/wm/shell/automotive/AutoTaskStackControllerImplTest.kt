@@ -718,6 +718,74 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
     }
 
     @Test
+    fun startTransition_withTaskStackStates_restoresCornerRadii() {
+        // Arrange
+        val leash13 = mock(SurfaceControl::class.java)
+        val leash15 = mock(SurfaceControl::class.java)
+        val (rootTask13, _) = setupRootTask(taskId = 13, leash = leash13)
+        val (rootTask15, _) = setupRootTask(taskId = 15, leash = leash15)
+
+        val tdaLeash = mock(SurfaceControl::class.java)
+        val startTransaction = mock(SurfaceControl.Transaction::class.java)
+        val finishTransaction = mock(SurfaceControl.Transaction::class.java)
+        val claim = Binder()
+        val info = TransitionInfoBuilder(TRANSIT_OPEN)
+            .addChange(TransitionInfo.Change(rootTask13.token, leash13).apply {
+                taskInfo = rootTask13
+            })
+            .addChange(TransitionInfo.Change(rootTask15.token, leash15).apply {
+                taskInfo = rootTask15
+            })
+            .build()
+
+        whenever(
+            transitions.startTransition(
+                anyInt(),
+                any(WindowContainerTransaction::class.java),
+                any(Transitions.TransitionHandler::class.java)
+            )
+        ).thenAnswer {
+            mMainThreadHandler!!.post({
+                controller.startAnimation(
+                    claim,
+                    info,
+                    startTransaction,
+                    finishTransaction,
+                    mock(TransitionFinishCallback::class.java)
+                )
+            })
+            claim
+        }
+        whenever(rootTdaOrganizer.getDisplayAreaLeash(anyInt())).thenReturn(tdaLeash)
+
+        // Mock repository to return corner radii
+        whenever(mAutoTaskRepository.getTaskCornerRadii(13)).thenReturn(floatArrayOf(10f, 10f, 10f, 10f))
+        whenever(mAutoTaskRepository.getTaskCornerRadii(15)).thenReturn(floatArrayOf(15f, 20f, 25f, 30f))
+
+        // Act
+        val transaction = AutoTaskStackTransaction()
+            .setTaskStackState(
+                rootTask13.taskId,
+                AutoTaskStackState(Rect(10, 10, 100, 100), true, 1)
+            )
+            .setTaskStackState(
+                rootTask15.taskId,
+                AutoTaskStackState(Rect(10, 20, 400, 400), true, 3)
+            )
+        controller.startTransition(transaction)!!
+        waitForMainThread()
+
+        // Assert
+        // Verify uniform corner radius restored for task 13
+        verify(startTransaction).setCornerRadius(leash13, 10f)
+        verify(finishTransaction).setCornerRadius(leash13, 10f)
+
+        // Verify per-corner corner radius restored for task 15
+        verify(startTransaction).setCornerRadius(leash15, 15f, 20f, 25f, 30f)
+        verify(finishTransaction).setCornerRadius(leash15, 15f, 20f, 25f, 30f)
+    }
+
+    @Test
     fun transitionFromCore_delegateWithEmptyOperations_handledInternally() {
         // Arrange
         val transition = mock(IBinder::class.java)

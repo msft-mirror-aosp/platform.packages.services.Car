@@ -281,6 +281,25 @@ public class AutoTaskRepositoryTest {
         assertThat(mTaskRepository.getBarrierToken(displayId1)).isEqualTo(token1);
     }
 
+    @Test
+    public void testTaskCornerRadii_storageAndRetrieval() {
+        int taskId = 5;
+        float[] radii = new float[]{10f, 10f, 10f, 10f};
+
+        mTaskRepository.setTaskCornerRadii(taskId, radii);
+        assertThat(mTaskRepository.getTaskCornerRadii(taskId)).isEqualTo(radii);
+    }
+
+    @Test
+    public void testTaskCornerRadii_cleanupOnRootTaskStackDestroyed() {
+        mTaskRepository.onRootTaskStackCreated(mRootTaskStack1);
+        float[] rootRadii = new float[]{15f, 15f, 15f, 15f};
+        mTaskRepository.setTaskCornerRadii(ROOT_TASK_ID_1, rootRadii);
+
+        mTaskRepository.onRootTaskStackDestroyed(mRootTaskStack1);
+        assertThat(mTaskRepository.getTaskCornerRadii(ROOT_TASK_ID_1)).isNull();
+    }
+
     private ActivityManager.RunningTaskInfo createMockTaskInfo(int taskId) {
         ActivityManager.RunningTaskInfo taskInfo = mock(ActivityManager.RunningTaskInfo.class);
         WindowContainerToken rootTaskToken = mock(WindowContainerToken.class);

@@ -21,8 +21,11 @@ import static com.android.dx.mockito.inline.extended.ExtendedMockito.when;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.verify;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.verifyNoMoreInteractions;
 
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 
 import android.graphics.Rect;
 import android.view.SurfaceControl;
@@ -178,8 +181,15 @@ public class AutoSurfaceTransactionTest {
         float cornerRadius = 5;
 
         mTransaction.setTaskSurfaceCornerRadius(TEST_TASK_ID, cornerRadius);
+
+        // Verify it is NOT committed to repository yet
+        verify(mAutoTaskRepository, never()).setTaskCornerRadii(anyInt(), any());
+
         mTransaction.apply();
 
+        // Verify it IS committed to repository after apply
+        verify(mAutoTaskRepository).setTaskCornerRadii(eq(TEST_TASK_ID),
+                aryEq(new float[]{cornerRadius, cornerRadius, cornerRadius, cornerRadius}));
         verify(mSurfaceTransaction).setCornerRadius(mSurface, cornerRadius);
     }
 
@@ -192,8 +202,15 @@ public class AutoSurfaceTransactionTest {
 
         mTransaction.setTaskSurfaceCornerRadius(TEST_TASK_ID, topLeft, topRight, bottomLeft,
                 bottomRight);
+
+        // Verify it is NOT committed to repository yet
+        verify(mAutoTaskRepository, never()).setTaskCornerRadii(anyInt(), any());
+
         mTransaction.apply();
 
+        // Verify it IS committed to repository after apply
+        verify(mAutoTaskRepository).setTaskCornerRadii(eq(TEST_TASK_ID),
+                aryEq(new float[]{topLeft, topRight, bottomLeft, bottomRight}));
         verify(mSurfaceTransaction).setCornerRadius(mSurface, topLeft, topRight, bottomLeft,
                 bottomRight);
     }
