@@ -31,6 +31,8 @@ PRODUCT_PACKAGES += \
     Settings \
     StatementService \
     CarHotwordDetectionServiceOne \
+    CarSettings \
+
 
 ifneq ($(DO_NOT_INCLUDE_DEFAULT_CAR_PROVISION),true)
 PRODUCT_PACKAGES += CarProvision
