@@ -41,6 +41,7 @@ import android.view.SurfaceControl;
 import android.window.WindowContainerToken;
 
 import com.android.wm.shell.ShellTaskOrganizer;
+import com.android.wm.shell.common.ShellExecutor;
 
 import org.junit.After;
 import org.junit.Before;
@@ -64,6 +65,8 @@ public class AutoTaskRepositoryTest {
     private Context mContext;
     @Mock
     private ShellTaskOrganizer mShellTaskOrganizer;
+    @Mock
+    private ShellExecutor mShellMainExecutor;
 
     @Mock
     private Car mCar;
@@ -108,7 +111,12 @@ public class AutoTaskRepositoryTest {
             return mCar;
         }).when(() -> Car.createCar(any(), any(), anyLong(), any()));
 
-        mTaskRepository = new AutoTaskRepository(mContext, mShellTaskOrganizer);
+        doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(mShellMainExecutor).execute(any(Runnable.class));
+
+        mTaskRepository = new AutoTaskRepository(mContext, mShellTaskOrganizer, mShellMainExecutor);
         mRootTaskStackTask1 = createMockTaskInfo(ROOT_TASK_ID_1);
         mRootTaskStackTask2 = createMockTaskInfo(ROOT_TASK_ID_2);
         mRootTaskStack1 = new RootTaskStack(ROOT_TASK_ID_1, 0, mock(SurfaceControl.class),

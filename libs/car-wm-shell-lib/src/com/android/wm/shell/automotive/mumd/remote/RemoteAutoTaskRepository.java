@@ -22,6 +22,7 @@ import android.content.Context;
 
 import com.android.wm.shell.automotive.AutoTaskRepository;
 import com.android.wm.shell.automotive.mumd.remote.internal.ShellTaskOrganizerProxy;
+import com.android.wm.shell.common.ShellExecutor;
 
 /**
  * Passenger-side AutoTaskRepository
@@ -31,7 +32,8 @@ public class RemoteAutoTaskRepository extends AutoTaskRepository {
     private static final String TAG = RemoteAutoTaskRepository.class.getSimpleName();
 
     public RemoteAutoTaskRepository(Context context,
-            ShellTaskOrganizerProxy shellTaskOrganizer) {
-        super(context, shellTaskOrganizer);
+            ShellTaskOrganizerProxy shellTaskOrganizer,
+            ShellExecutor shellMainExecutor) {
+        super(context, shellTaskOrganizer, shellMainExecutor);
     }
 }

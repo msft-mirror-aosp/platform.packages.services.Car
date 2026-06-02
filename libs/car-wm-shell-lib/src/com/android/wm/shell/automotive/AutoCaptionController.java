@@ -37,6 +37,8 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.utils.Slogf;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 import com.android.wm.shell.ShellTaskOrganizer;
+import com.android.wm.shell.common.ShellExecutor;
+import com.android.wm.shell.shared.annotations.ShellMainThread;
 
 import java.io.PrintWriter;
 import java.util.Objects;
@@ -71,6 +73,7 @@ public class AutoCaptionController {
     private final SparseArray<AutoDecor> mTaskIdToCaptionBar = new SparseArray<>();
     private final AutoTaskRepository mAutoTaskRepository;
     private final PackageManager mPackageManager;
+    private final ShellExecutor mShellMainExecutor;
 
     private CarPackageManager mCarPackageManager;
 
@@ -104,26 +107,31 @@ public class AutoCaptionController {
             ShellTaskOrganizer shellTaskOrganizer, AutoTaskRepository autoTaskRepository,
             RootTaskDisplayAreaOrganizer rootTaskDisplayAreaOrganizer,
             AutoDecorManager autoDecorManager,
-            AutoSurfaceTransactionFactory autoSurfaceTransactionFactory) {
+            AutoSurfaceTransactionFactory autoSurfaceTransactionFactory,
+            @ShellMainThread ShellExecutor shellMainExecutor) {
         mShellTaskOrganizer = shellTaskOrganizer;
         mAutoTaskRepository = autoTaskRepository;
         mRootTaskDisplayAreaOrganizer = rootTaskDisplayAreaOrganizer;
         mAutoDecorManager = autoDecorManager;
         mAutoSurfaceTransactionFactory = autoSurfaceTransactionFactory;
+        mShellMainExecutor = shellMainExecutor;
         autoTaskRepository.addAppTaskListener(mAutoAppTaskListener);
         mPackageManager = context.getPackageManager();
         // TODO((b/401349206): Add a factory or provider for CarService connection.
         Car.createCar(context, /* handler= */ null, Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT,
-                (car, ready) -> {
-                    if (mIsCarReady) {
+                (car, ready) -> mShellMainExecutor.execute(() -> {
+                    if (mIsCarReady == ready) {
+                        Slogf.v(TAG, "Car service connection ready: %b", ready);
                         return;
                     }
                     mIsCarReady = ready;
                     if (ready) {
                         mCarPackageManager = (CarPackageManager) car.getCarManager(
                                 Car.PACKAGE_SERVICE);
+                    } else {
+                        mCarPackageManager = null;
                     }
-                });
+                }));
     }
 
     /**

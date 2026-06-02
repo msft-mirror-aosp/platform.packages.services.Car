@@ -16,8 +16,8 @@
 
 package com.android.wm.shell.automotive;
 
-import android.annotation.SuppressLint;
 import android.annotation.Nullable;
+import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.car.Car;
 import android.car.app.CarActivityManager;
@@ -34,6 +34,8 @@ import android.window.WindowContainerToken;
 
 import com.android.server.utils.Slogf;
 import com.android.wm.shell.ShellTaskOrganizer;
+import com.android.wm.shell.common.ShellExecutor;
+import com.android.wm.shell.shared.annotations.ShellMainThread;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -78,6 +80,7 @@ public class AutoTaskRepository {
 
     private final Context mContext;
     private final ShellTaskOrganizer mShellTaskOrganizer;
+    private final ShellExecutor mShellMainExecutor;
 
     // TODO(b/401349206): Move the task reporting outside of the Task Repository
     private CarActivityManager mCarActivityManager;
@@ -91,15 +94,18 @@ public class AutoTaskRepository {
      */
     private final SparseArray<WindowContainerToken> mDisplayToBarrierToken = new SparseArray<>();
 
-    public AutoTaskRepository(Context context, ShellTaskOrganizer shellTaskOrganizer) {
+    public AutoTaskRepository(Context context, ShellTaskOrganizer shellTaskOrganizer,
+            @ShellMainThread ShellExecutor shellMainExecutor) {
         mShellTaskOrganizer = shellTaskOrganizer;
         mContext = context;
+        mShellMainExecutor = shellMainExecutor;
         // register task monitor only for User 0. It is possible that AutoTaskRepository is created
         // for other users if system UI runs any process on any other users.
         if (UserHandle.getCallingUserId() == UserHandle.USER_SYSTEM) {
             Car.createCar(context, /* handler= */ null, Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT,
-                    (car, ready) -> {
-                        if (mIsCarReady) {
+                    (car, ready) -> mShellMainExecutor.execute(() -> {
+                        if (mIsCarReady == ready) {
+                            Slogf.v(TAG, "Car service connection ready: %b", ready);
                             return;
                         }
                         mIsCarReady = ready;
@@ -107,8 +113,10 @@ public class AutoTaskRepository {
                             mCarActivityManager = (CarActivityManager) car.getCarManager(
                                     Car.CAR_ACTIVITY_SERVICE);
                             onCarServiceConnectedLocked();
+                        } else {
+                            mCarActivityManager = null;
                         }
-                    });
+                    }));
         }
     }
 
