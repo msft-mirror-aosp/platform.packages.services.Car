@@ -28,8 +28,7 @@ endif
 $(call inherit-product-if-exists, frameworks/base/data/sounds/AllAudio.mk)
 
 PRODUCT_PACKAGES += \
-    CarSettingsIntelligence \
-    CarMapsPlaceholder \
+    CarSettingsIntelligence
 
 # Additional settings for AAOS builds
 PRODUCT_PRODUCT_PROPERTIES += \
@@ -81,10 +80,6 @@ endif
 ifeq ($(DISABLE_CAR_PRODUCT_VISUAL_OVERLAY),)
 PRODUCT_PACKAGE_OVERLAYS += packages/services/Car/car_product/overlay-visual
 endif
-
-# Default boot animation for AAOS
-PRODUCT_COPY_FILES += \
-    packages/services/Car/car_product/bootanimations/bootanimation-832.zip:$(TARGET_COPY_OUT_PRODUCT)/media/bootanimation.zip
 
 # CarSystemUIPassengerOverlay is an RRO package required for enabling unique look
 # and feel for Passenger(Secondary) User.
