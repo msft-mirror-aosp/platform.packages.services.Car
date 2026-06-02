@@ -1,0 +1,9 @@
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+prebuilt_etc {
+    name: "preinstalled-packages-product-car-base.xml",
+    sub_dir: "sysconfig",
+    src: "preinstalled-packages-product-car-base.xml",
+}
