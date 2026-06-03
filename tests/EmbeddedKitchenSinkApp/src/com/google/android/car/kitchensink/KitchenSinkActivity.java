@@ -28,6 +28,8 @@ import android.car.hardware.property.CarPropertyManager;
 import android.car.os.CarPerformanceManager;
 import android.car.telemetry.CarTelemetryManager;
 import android.car.watchdog.CarWatchdogManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -58,6 +60,7 @@ import com.google.android.car.kitchensink.assistant.CarAssistantFragment;
 import com.google.android.car.kitchensink.audio.AudioConfigurationTestFragment;
 import com.google.android.car.kitchensink.audio.AudioMirrorTestFragment;
 import com.google.android.car.kitchensink.audio.AudioTestFragment;
+import com.google.android.car.kitchensink.controlbar.ControlBarResizerFragment;
 import com.google.android.car.kitchensink.audio.AudioUserAssignmentFragment;
 import com.google.android.car.kitchensink.audio.CarAudioInputTestFragment;
 import com.google.android.car.kitchensink.audio.OemCarServiceTestFragment;
@@ -330,6 +333,7 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("carapi", CarApiTestFragment.class),
             new Pair<>("carboard", KeyboardTestFragment.class),
             new Pair<>("connectivity", ConnectivityFragment.class),
+            new Pair<>("control bar resizer", ControlBarResizerFragment.class),
             new Pair<>("cubes test", CubesTestFragment.class),
             new Pair<>("data subscription", DataSubscriptionTestFragment.class),
             new Pair<>("device policy", DevicePolicyFragment.class),
