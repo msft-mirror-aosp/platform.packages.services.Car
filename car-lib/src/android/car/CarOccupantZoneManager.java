@@ -18,6 +18,7 @@ package android.car;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -93,41 +94,41 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * Auxiliary display which can provide additional screen for {@link #DISPLAY_TYPE_MAIN}.
      * Activities running in {@link #DISPLAY_TYPE_MAIN} or other auxiliary displays may be moved
      * to this type of display.
-     * @hide
      */
+    @Hide
     public static final int DISPLAY_TYPE_AUXILIARY_2 = 6;
 
     /**
      * Auxiliary display which can provide additional screen for {@link #DISPLAY_TYPE_MAIN}.
      * Activities running in {@link #DISPLAY_TYPE_MAIN} or other auxiliary displays may be moved
      * to this type of display.
-     * @hide
      */
+    @Hide
     public static final int DISPLAY_TYPE_AUXILIARY_3 = 7;
 
     /**
      * Auxiliary display which can provide additional screen for {@link #DISPLAY_TYPE_MAIN}.
      * Activities running in {@link #DISPLAY_TYPE_MAIN} or other auxiliary displays may be moved
      * to this type of display.
-     * @hide
      */
+    @Hide
     public static final int DISPLAY_TYPE_AUXILIARY_4 = 8;
 
     /**
      * Auxiliary display which can provide additional screen for {@link #DISPLAY_TYPE_MAIN}.
      * Activities running in {@link #DISPLAY_TYPE_MAIN} or other auxiliary displays may be moved
      * to this type of display.
-     * @hide
      */
+    @Hide
     public static final int DISPLAY_TYPE_AUXILIARY_5 = 9;
 
     /**
      * Display specifically used for showing display compatibility apps.
-     * @hide
      */
+    @Hide
     public static final int DISPLAY_TYPE_DISPLAY_COMPATIBILITY = 10;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "DISPLAY_TYPE_", value = {
             DISPLAY_TYPE_UNKNOWN,
@@ -145,7 +146,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
     @Target({ElementType.TYPE_USE})
     public @interface DisplayTypeEnum {}
 
-    /** @hide */
+    @Hide
     public static final int OCCUPANT_TYPE_INVALID = -1;
 
     /**
@@ -163,7 +164,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
     /** Represents passengers in rear seats. There can be multiple passengers of this type. */
     public static final int OCCUPANT_TYPE_REAR_PASSENGER = 2;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "OCCUPANT_TYPE_", value = {
             OCCUPANT_TYPE_DRIVER,
@@ -181,7 +182,8 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * side passengers may use it but it is abstracted as a single occupant zone.</p>
      */
     public static final class OccupantZoneInfo implements Parcelable {
-        /** @hide */
+
+        @Hide
         public static final int INVALID_ZONE_ID = -1;
 
         /**
@@ -204,7 +206,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
         @VehicleAreaSeat.Enum
         public final int seat;
 
-        /** @hide */
+        @Hide
         public OccupantZoneInfo(int zoneId, @OccupantTypeEnum int occupantType,
                 @VehicleAreaSeat.Enum int seat) {
             this.zoneId = zoneId;
@@ -212,7 +214,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
             this.seat = seat;
         }
 
-        /** @hide */
+        @Hide
         public OccupantZoneInfo(Parcel in) {
             zoneId = in.readInt();
             occupantType = in.readInt();
@@ -294,7 +296,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
      **/
     public static final int ZONE_CONFIG_CHANGE_FLAG_AUDIO = 0x4;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = true, prefix = {"ZONE_CONFIG_CHANGE_FLAG_"}, value = {
             ZONE_CONFIG_CHANGE_FLAG_DISPLAY,
             ZONE_CONFIG_CHANGE_FLAG_USER,
@@ -329,7 +331,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
     @SystemApi
     public static final int USER_ASSIGNMENT_RESULT_FAIL_DRIVER_ZONE = 3;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = false, prefix = {"USER_ASSIGNMENT_RESULT_"}, value = {
             USER_ASSIGNMENT_RESULT_OK,
             USER_ASSIGNMENT_RESULT_FAIL_ALREADY_ASSIGNED,
@@ -376,9 +378,8 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * Gets an instance of the CarOccupantZoneManager.
      *
      * <p>Should not be obtained directly by clients, use {@link Car#getCarManager(String)} instead.
-     *
-     * @hide
      */
+    @Hide
     public CarOccupantZoneManager(Car car, IBinder service) {
         super(car);
         mService = ICarOccupantZone.Stub.asInterface(service);
@@ -576,9 +577,8 @@ public class CarOccupantZoneManager extends CarManagerBase {
      * @return true if the request succeeds or if the user is already assigned to the zone.
      * @deprecated Use {@link #assignVisibleUserToOccupantZone(OccupantZoneInfo, UserHandle)}
      * instead.
-     *
-     * @hide
      */
+    @Hide
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             Car.PERMISSION_MANAGE_OCCUPANT_ZONE})
     @Deprecated
@@ -842,7 +842,7 @@ public class CarOccupantZoneManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         // nothing to do

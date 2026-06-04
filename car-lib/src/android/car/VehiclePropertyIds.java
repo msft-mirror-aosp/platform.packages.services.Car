@@ -27,6 +27,7 @@ import static com.android.car.internal.property.VehiclePropertyIdDebugUtils.isDe
 import static com.android.car.internal.property.VehiclePropertyIdDebugUtils.toName;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.RequiresPermission;
 import android.car.hardware.CarHvacFanDirection;
 import android.car.hardware.CarPropertyConfig;
@@ -6059,9 +6060,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int INITIAL_USER_INFO = 299896583;
 
     /**
@@ -6077,9 +6077,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int SWITCH_USER = 299896584;
 
     /**
@@ -6095,9 +6094,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CREATE_USER = 299896585;
 
     /**
@@ -6113,9 +6111,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_STATIC}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int REMOVE_USER = 299896586;
 
     /**
@@ -6131,9 +6128,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION = 299896587;
 
     /**
@@ -6149,9 +6145,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code String} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int POWER_POLICY_REQ = 286265121;
 
     /**
@@ -6167,9 +6162,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code String} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int POWER_POLICY_GROUP_REQ = 286265122;
 
     /**
@@ -6185,9 +6179,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code String} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CURRENT_POWER_POLICY = 286265123;
 
     /**
@@ -6203,9 +6196,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Long} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int WATCHDOG_ALIVE = 290459441;
 
     /**
@@ -6221,9 +6213,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int WATCHDOG_TERMINATED_PROCESS = 299896626;
 
     /**
@@ -6239,9 +6230,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Long} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int VHAL_HEARTBEAT = 290459443;
 
     /**
@@ -6257,9 +6247,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Integer} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_SWITCH_UI = 289410868;
 
     /**
@@ -6275,9 +6264,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Integer[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_DISPLAY_STATE = 289476405;
 
     /**
@@ -6293,9 +6281,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_REPORT_STATE = 299896630;
 
     /**
@@ -6311,9 +6298,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Integer} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_REQUEST_DISPLAY = 289410871;
 
     /**
@@ -6329,9 +6315,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code byte[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_NAVIGATION_STATE = 292556600;
 
     /**
@@ -6347,9 +6332,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_HEARTBEAT = 299896651;
 
     /**

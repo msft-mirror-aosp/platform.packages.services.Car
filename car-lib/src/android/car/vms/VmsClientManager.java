@@ -17,6 +17,7 @@
 package android.car.vms;
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
@@ -84,9 +85,7 @@ public final class VmsClientManager extends CarManagerBase {
     @GuardedBy("mLock")
     private final Map<VmsClientCallback, VmsClient> mClients = new ArrayMap<>();
 
-    /**
-     * @hide
-     */
+    @Hide
     public VmsClientManager(Car car, IBinder service) {
         super(car);
         mBrokerService = IVmsBrokerService.Stub.asInterface(service);
@@ -107,9 +106,7 @@ public final class VmsClientManager extends CarManagerBase {
         registerVmsClientCallback(executor, callback, false);
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @RequiresPermission(anyOf = {Car.PERMISSION_VMS_PUBLISHER, Car.PERMISSION_VMS_SUBSCRIBER})
     void registerVmsClientCallback(
             @NonNull @CallbackExecutor Executor executor,
@@ -179,9 +176,7 @@ public final class VmsClientManager extends CarManagerBase {
         }
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Override
     protected void onCarDisconnected() {
         synchronized (mLock) {

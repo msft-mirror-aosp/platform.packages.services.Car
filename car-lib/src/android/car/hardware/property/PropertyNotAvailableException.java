@@ -18,6 +18,7 @@ package android.car.hardware.property;
 
 import static com.android.car.internal.util.DebugUtils.toAreaIdString;
 
+import android.annotation.Hide;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
 import android.car.Car;
@@ -35,7 +36,7 @@ public class PropertyNotAvailableException extends IllegalStateException {
     private final int mVendorErrorCode;
     private final boolean mCanReadVendorErrorCode;
 
-    /** @hide */
+    @Hide
     public PropertyNotAvailableException(
             int propertyId,
             int areaId,
@@ -49,7 +50,7 @@ public class PropertyNotAvailableException extends IllegalStateException {
         mCanReadVendorErrorCode = canReadVendorErrorCode;
     }
 
-    /** @hide */
+    @Hide
     public PropertyNotAvailableException(
             int propertyId,
             int areaId,

@@ -17,6 +17,7 @@ package android.car.storagemonitoring;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.SystemApi;
 import android.os.Parcel;
 import android.os.Parcelable;
@@ -126,9 +127,7 @@ public final class IoStatsEntry implements Parcelable {
         dest.writeParcelable(background, flags);
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     public void writeToJson(JsonWriter jsonWriter) throws IOException {
         jsonWriter.beginObject();
         jsonWriter.name("uid").value(uid);
@@ -138,9 +137,7 @@ public final class IoStatsEntry implements Parcelable {
         jsonWriter.endObject();
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     public IoStatsEntry(JSONObject in) throws JSONException {
         uid = in.getInt("uid");
         runtimeMillis = in.getLong("runtimeMillis");
@@ -154,9 +151,8 @@ public final class IoStatsEntry implements Parcelable {
      *
      * It is the same as doing a delta() on foreground and background, plus verifying that
      * both objects refer to the same uid.
-     *
-     * @hide
      */
+    @Hide
     public IoStatsEntry delta(IoStatsEntry other) {
         if (uid != other.uid) {
             throw new IllegalArgumentException("cannot calculate delta between different user IDs");
@@ -194,8 +190,8 @@ public final class IoStatsEntry implements Parcelable {
      * Validates that this object contains the same I/O metrics as a UidIoStatsRecord.
      *
      * It matches UID, and I/O activity values, but ignores runtime.
-     * @hide
      */
+    @Hide
     public boolean representsSameMetrics(UidIoRecord record) {
         return record.uid == uid
                 && record.foreground_rchar == foreground.bytesRead
@@ -278,9 +274,7 @@ public final class IoStatsEntry implements Parcelable {
             dest.writeLong(fsyncCalls);
         }
 
-        /**
-         * @hide
-         */
+        @Hide
         public void writeToJson(JsonWriter jsonWriter) throws IOException {
             jsonWriter.beginObject();
             jsonWriter.name("bytesRead").value(bytesRead);
@@ -299,9 +293,7 @@ public final class IoStatsEntry implements Parcelable {
             fsyncCalls = in.readLong();
         }
 
-        /**
-         * @hide
-         */
+        @Hide
         public Metrics(JSONObject in) throws JSONException {
             bytesRead = in.getLong("bytesRead");
             bytesWritten = in.getLong("bytesWritten");
@@ -316,9 +308,8 @@ public final class IoStatsEntry implements Parcelable {
          *
          * It is the same as doing
          * new PerStateMetrics(bytesRead-other.bytesRead,bytesWritten-other.bytesWritten, ...)
-         *
-         * @hide
          */
+        @Hide
         public Metrics delta(Metrics other) {
             return new Metrics(bytesRead - other.bytesRead,
                 bytesWritten - other.bytesWritten,

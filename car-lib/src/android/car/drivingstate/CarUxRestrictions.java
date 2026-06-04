@@ -18,6 +18,7 @@ package android.car.drivingstate;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.os.Parcel;
@@ -229,9 +230,8 @@ public final class CarUxRestrictions implements Parcelable {
      * Time at which this UX restriction event was deduced based on the car's driving state.
      *
      * @return Elapsed time in nanoseconds since system boot.
-     *
-     * @hide
      */
+    @Hide
     public long getTimeStamp() {
         return mTimeStamp;
     }
@@ -388,8 +388,8 @@ public final class CarUxRestrictions implements Parcelable {
 
     /**
      * Returns active restrictions string.
-     * @hide
      */
+    @Hide
     @NonNull
     public String getActiveRestrictionsString() {
         StringBuilder sb = new StringBuilder();

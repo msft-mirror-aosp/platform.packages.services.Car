@@ -31,6 +31,7 @@ import static java.util.Objects.requireNonNull;
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
 import android.annotation.FloatRange;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -174,9 +175,8 @@ public class CarPropertyManager extends CarManagerBase {
 
     /**
      * Sets fake feature flag for unit testing.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public void setFeatureFlags(FeatureFlags fakeFeatureFlags) {
         mFeatureFlags = fakeFeatureFlags;
@@ -1060,7 +1060,7 @@ public class CarPropertyManager extends CarManagerBase {
      */
     public static final int CAR_SET_PROPERTY_ERROR_CODE_UNKNOWN = 5;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"CAR_SET_PROPERTY_ERROR_CODE_"}, value = {
             CAR_SET_PROPERTY_ERROR_CODE_TRY_AGAIN,
             CAR_SET_PROPERTY_ERROR_CODE_INVALID_ARG,
@@ -1084,7 +1084,7 @@ public class CarPropertyManager extends CarManagerBase {
      */
     public static final int STATUS_ERROR_TIMEOUT = 3;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"STATUS_"}, value = {
             STATUS_OK,
             STATUS_ERROR_INTERNAL_ERROR,
@@ -1101,8 +1101,8 @@ public class CarPropertyManager extends CarManagerBase {
      *
      * @param car the Car instance
      * @param service the ICarProperty instance
-     * @hide
      */
+    @Hide
     public CarPropertyManager(ICarBase car, @NonNull ICarProperty service) {
         super(car);
         mService = service;
@@ -2276,9 +2276,8 @@ public class CarPropertyManager extends CarManagerBase {
      * @param propId the property ID to query
      * @return the permission needed to read this property, {@code null} if the property ID is not
      * available
-     *
-     * @hide
      */
+    @Hide
     @Nullable
     public String getReadPermission(int propId) {
         assertNotUserHalProperty(propId);
@@ -2301,9 +2300,8 @@ public class CarPropertyManager extends CarManagerBase {
      * @param propId the property ID to query
      * @return the permission needed to write this property, {@code null} if the property ID is not
      * available.
-     *
-     * @hide
      */
+    @Hide
     @Nullable
     public String getWritePermission(int propId) {
         assertNotUserHalProperty(propId);
@@ -3215,7 +3213,7 @@ public class CarPropertyManager extends CarManagerBase {
         });
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mLock) {

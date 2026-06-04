@@ -16,6 +16,7 @@
 
 package android.car.admin;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.TestApi;
 import android.car.user.UserStartResult;
@@ -52,7 +53,7 @@ public final class StartUserInBackgroundResult {
      */
     public static final int STATUS_FAILURE_GENERIC = 100;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = "STATUS_", value = {
             STATUS_SUCCESS,
             STATUS_SUCCESS_CURRENT_USER,
@@ -65,7 +66,7 @@ public final class StartUserInBackgroundResult {
 
     private final @Status int mStatus;
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public StartUserInBackgroundResult(@UserStartResult.Status int status) {
         switch(status) {

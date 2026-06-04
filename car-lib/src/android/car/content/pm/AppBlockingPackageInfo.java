@@ -17,6 +17,7 @@ package android.car.content.pm;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -45,7 +46,8 @@ public final class AppBlockingPackageInfo implements Parcelable {
     /** Denylist or allowlist every Activities in the package. When this is set,
      *  {@link #activities} may be null. */
     public static final int FLAG_WHOLE_ACTIVITY = 0x2;
-    /** @hide */
+
+    @Hide
     @IntDef(flag = true,
             value = {FLAG_SYSTEM_APP, FLAG_WHOLE_ACTIVITY})
     @Retention(RetentionPolicy.SOURCE)
@@ -140,7 +142,7 @@ public final class AppBlockingPackageInfo implements Parcelable {
                 }
     };
 
-    /** @hide */
+    @Hide
     public void verify() throws IllegalArgumentException {
         if (signatures == null && (flags & FLAG_SYSTEM_APP) == 0) {
             throw new IllegalArgumentException(
@@ -148,7 +150,7 @@ public final class AppBlockingPackageInfo implements Parcelable {
         }
     }
 
-    /** @hide */
+    @Hide
     public boolean isActivityCovered(String className) {
         if ((flags & FLAG_WHOLE_ACTIVITY) != 0) {
             return true;

@@ -17,6 +17,7 @@
 package android.car.app;
 
 
+import android.annotation.Hide;
 import android.annotation.MainThread;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -313,9 +314,7 @@ public final class ControlledRemoteCarTaskView extends RemoteCarTaskView {
         return mTaskInfo;
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @RequiresPermission(Car.PERMISSION_REGISTER_CAR_SYSTEM_UI_PROXY)
     @MainThread
     public void replaceActivityIntent(@NonNull Intent intent) {

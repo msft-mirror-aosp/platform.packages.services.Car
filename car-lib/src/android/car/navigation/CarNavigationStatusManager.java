@@ -15,6 +15,7 @@
  */
 package android.car.navigation;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
@@ -37,8 +38,8 @@ public final class CarNavigationStatusManager extends CarManagerBase {
 
     /**
      * Only for CarServiceLoader
-     * @hide
      */
+    @Hide
     public CarNavigationStatusManager(Car car, IBinder service) {
         super(car);
         mService = IInstrumentClusterNavigation.Stub.asInterface(service);
@@ -79,7 +80,7 @@ public final class CarNavigationStatusManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
     }

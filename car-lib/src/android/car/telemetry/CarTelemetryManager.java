@@ -17,6 +17,7 @@
 package android.car.telemetry;
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -93,7 +94,7 @@ public final class CarTelemetryManager extends CarManagerBase {
     /** Status to indicate that add MetricsConfig failed because of a general error in cars. */
     public static final int STATUS_ADD_METRICS_CONFIG_UNKNOWN = 5;
 
-    /** @hide */
+    @Hide
     @IntDef(
             prefix = {"STATUS_ADD_METRICS_CONFIG_"},
             value = {
@@ -125,7 +126,7 @@ public final class CarTelemetryManager extends CarManagerBase {
     /** Status to indicate a MetricsConfig does not exist and hence no report can be found. */
     public static final int STATUS_GET_METRICS_CONFIG_DOES_NOT_EXIST = 4;
 
-    /** @hide */
+    @Hide
     @IntDef(
             prefix = {"STATUS_GET_METRICS_CONFIG_"},
             value = {
@@ -208,9 +209,8 @@ public final class CarTelemetryManager extends CarManagerBase {
      *
      * <p>There is only one client to this manager, which is OEM's cloud application. It uses the
      * APIs to send config to and receive data from CarTelemetryService.
-     *
-     * @hide
      */
+    @Hide
     public CarTelemetryManager(Car car, IBinder service) {
         super(car);
         mService = ICarTelemetryService.Stub.asInterface(service);
@@ -221,7 +221,7 @@ public final class CarTelemetryManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {}
 

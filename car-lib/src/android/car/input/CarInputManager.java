@@ -19,6 +19,7 @@ package android.car.input;
 import static android.car.CarOccupantZoneManager.DisplayTypeEnum;
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
@@ -118,7 +119,7 @@ public final class CarInputManager extends CarManagerBase {
     @SystemApi
     public static final int CAPTURE_REQ_FLAGS_TAKE_ALL_EVENTS_FOR_DISPLAY = 0x2;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = true, prefix = {"CAPTURE_REQ_FLAGS_"}, value = {
             CAPTURE_REQ_FLAGS_ALLOW_DELAYED_GRANT,
             CAPTURE_REQ_FLAGS_TAKE_ALL_EVENTS_FOR_DISPLAY,
@@ -145,9 +146,8 @@ public final class CarInputManager extends CarManagerBase {
 
     /**
      * This is for {@code KeyEvent#KEYCODE_VOICE_ASSIST} key.
-     *
-     * @hide
      */
+    @Hide
     public static final int INPUT_TYPE_VOICE_ASSIST = 12;
 
     /**
@@ -185,7 +185,7 @@ public final class CarInputManager extends CarManagerBase {
      */
     public static final int INPUT_TYPE_NONE = -1;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "INPUT_TYPE_", value = {
             INPUT_TYPE_ALL_INPUTS,
@@ -224,7 +224,7 @@ public final class CarInputManager extends CarManagerBase {
     @SystemApi
     public static final int INPUT_CAPTURE_RESPONSE_DELAYED = 2;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "INPUT_CAPTURE_RESPONSE_", value = {
             INPUT_CAPTURE_RESPONSE_SUCCEEDED,
@@ -242,9 +242,7 @@ public final class CarInputManager extends CarManagerBase {
     @GuardedBy("mLock")
     private final SparseArray<CallbackHolder> mCarInputCaptureCallbacks = new SparseArray<>(1);
 
-    /**
-     * @hide
-     */
+    @Hide
     public CarInputManager(Car car, IBinder service) {
         super(car);
         mService = ICarInput.Stub.asInterface(service);
@@ -384,7 +382,7 @@ public final class CarInputManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     protected void onCarDisconnected() {
         synchronized (mLock) {

@@ -22,6 +22,7 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BO
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -169,7 +170,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int SERVICE_TYPE_USER_DEFINED = 1000;
 
-    /** @hide */
+    @Hide
     @IntDef (prefix = {"SERVICE_TYPE_"}, value = {
             SERVICE_TYPE_UNKNOWN,
             SERVICE_TYPE_REARVIEW,
@@ -206,7 +207,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int SERVICE_STATE_ACTIVE = 3;
 
-    /** @hide */
+    @Hide
     @IntDef (prefix = {"SERVICE_STATE_"}, value = {
             SERVICE_STATE_UNAVAILABLE,
             SERVICE_STATE_INACTIVE,
@@ -256,7 +257,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int STREAM_EVENT_OTHER_ERRORS = 7;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"STREAM_EVENT_"}, value = {
         STREAM_EVENT_NONE,
         STREAM_EVENT_STREAM_STARTED,
@@ -285,7 +286,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int ERROR_BUSY = -2;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"ERROR_"}, value = {
         ERROR_NONE,
         ERROR_UNAVAILABLE,
@@ -301,9 +302,8 @@ public final class CarEvsManager extends CarManagerBase {
      * clients can use the Extended View System service.
      *
      * This must not be obtained directly by clients, use {@link Car#getCarManager(String)} instead.
-     *
-     * @hide
      */
+    @Hide
     public CarEvsManager(ICarBase car, IBinder service, @Nullable FeatureFlags featureFlags) {
         super(car);
 
@@ -312,7 +312,7 @@ public final class CarEvsManager extends CarManagerBase {
         mService = ICarEvsService.Stub.asInterface(service);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mStatusLock) {

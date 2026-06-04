@@ -16,6 +16,7 @@
 
 package android.car.wifi;
 
+import android.annotation.Hide;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
 import android.car.Car;
@@ -32,13 +33,13 @@ import com.android.car.internal.ICarBase;
 public final class CarWifiManager extends CarManagerBase {
     private final ICarWifi mService;
 
-    /** @hide */
+    @Hide
     public CarWifiManager(ICarBase car, IBinder service) {
         super(car);
         mService = ICarWifi.Stub.asInterface(service);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {}
 

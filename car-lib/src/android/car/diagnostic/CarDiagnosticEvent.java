@@ -18,6 +18,7 @@ package android.car.diagnostic;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -308,9 +309,8 @@ public final class CarDiagnosticEvent implements Parcelable {
 
     /**
      * Returns a copy of this CarDiagnosticEvent with all vendor-specific sensors removed.
-     *
-     * @hide
      */
+    @Hide
     public CarDiagnosticEvent withVendorSensorsRemoved() {
         SparseIntArray newIntValues = mIntValues.clone();
         SparseArray<Float> newFloatValues = mFloatValues.clone();
@@ -339,7 +339,7 @@ public final class CarDiagnosticEvent implements Parcelable {
         return CarDiagnosticManager.FRAME_TYPE_FREEZE == frameType;
     }
 
-    /** @hide */
+    @Hide
     public boolean isEmptyFrame() {
         boolean empty = (0 == mIntValues.size());
         empty &= (0 == mFloatValues.size());
@@ -347,19 +347,19 @@ public final class CarDiagnosticEvent implements Parcelable {
         return empty;
     }
 
-    /** @hide */
+    @Hide
     public CarDiagnosticEvent checkLiveFrame() {
         if (!isLiveFrame()) throw new IllegalStateException("frame is not a live frame");
         return this;
     }
 
-    /** @hide */
+    @Hide
     public CarDiagnosticEvent checkFreezeFrame() {
         if (!isFreezeFrame()) throw new IllegalStateException("frame is not a freeze frame");
         return this;
     }
 
-    /** @hide */
+    @Hide
     public boolean isEarlierThan(CarDiagnosticEvent otherEvent) {
         Objects.requireNonNull(otherEvent);
         return (timestamp < otherEvent.timestamp);
@@ -657,7 +657,7 @@ public final class CarDiagnosticEvent implements Parcelable {
             this.incomplete = incomplete;
         }
 
-        /** @hide */
+        @Hide
         public static final class Decoder {
             private final int mAvailableBitmask;
             private final int mIncompleteBitmask;
@@ -687,19 +687,22 @@ public final class CarDiagnosticEvent implements Parcelable {
         public final IgnitionMonitor fuelSystem;
         public final IgnitionMonitor misfire;
 
-        /** @hide */
+        @Hide
         public static final int COMPONENTS_AVAILABLE = 0x1 << 0;
-        /** @hide */
+
+        @Hide
         public static final int COMPONENTS_INCOMPLETE = 0x1 << 1;
 
-        /** @hide */
+        @Hide
         public static final int FUEL_SYSTEM_AVAILABLE = 0x1 << 2;
-        /** @hide */
+
+        @Hide
         public static final int FUEL_SYSTEM_INCOMPLETE = 0x1 << 3;
 
-        /** @hide */
+        @Hide
         public static final int MISFIRE_AVAILABLE = 0x1 << 4;
-        /** @hide */
+
+        @Hide
         public static final int MISFIRE_INCOMPLETE = 0x1 << 5;
 
         static final IgnitionMonitor.Decoder COMPONENTS_DECODER =
@@ -753,44 +756,52 @@ public final class CarDiagnosticEvent implements Parcelable {
         public final IgnitionMonitor heatedCatalyst;
         public final IgnitionMonitor catalyst;
 
-        /** @hide */
+        @Hide
         public static final int EGR_AVAILABLE = 0x1 << 6;
-        /** @hide */
+
+        @Hide
         public static final int EGR_INCOMPLETE = 0x1 << 7;
 
-        /** @hide */
+        @Hide
         public static final int OXYGEN_SENSOR_HEATER_AVAILABLE = 0x1 << 8;
-        /** @hide */
+
+        @Hide
         public static final int OXYGEN_SENSOR_HEATER_INCOMPLETE = 0x1 << 9;
 
-        /** @hide */
+        @Hide
         public static final int OXYGEN_SENSOR_AVAILABLE = 0x1 << 10;
-        /** @hide */
+
+        @Hide
         public static final int OXYGEN_SENSOR_INCOMPLETE = 0x1 << 11;
 
-        /** @hide */
+        @Hide
         public static final int AC_REFRIGERANT_AVAILABLE = 0x1 << 12;
-        /** @hide */
+
+        @Hide
         public static final int AC_REFRIGERANT_INCOMPLETE = 0x1 << 13;
 
-        /** @hide */
+        @Hide
         public static final int SECONDARY_AIR_SYSTEM_AVAILABLE = 0x1 << 14;
-        /** @hide */
+
+        @Hide
         public static final int SECONDARY_AIR_SYSTEM_INCOMPLETE = 0x1 << 15;
 
-        /** @hide */
+        @Hide
         public static final int EVAPORATIVE_SYSTEM_AVAILABLE = 0x1 << 16;
-        /** @hide */
+
+        @Hide
         public static final int EVAPORATIVE_SYSTEM_INCOMPLETE = 0x1 << 17;
 
-        /** @hide */
+        @Hide
         public static final int HEATED_CATALYST_AVAILABLE = 0x1 << 18;
-        /** @hide */
+
+        @Hide
         public static final int HEATED_CATALYST_INCOMPLETE = 0x1 << 19;
 
-        /** @hide */
+        @Hide
         public static final int CATALYST_AVAILABLE = 0x1 << 20;
-        /** @hide */
+
+        @Hide
         public static final int CATALYST_INCOMPLETE = 0x1 << 21;
 
         static final IgnitionMonitor.Decoder EGR_DECODER =
@@ -846,34 +857,40 @@ public final class CarDiagnosticEvent implements Parcelable {
         public final IgnitionMonitor NOxSCR;
         public final IgnitionMonitor NMHCCatalyst;
 
-        /** @hide */
+        @Hide
         public static final int EGR_OR_VVT_AVAILABLE = 0x1 << 6;
-        /** @hide */
+
+        @Hide
         public static final int EGR_OR_VVT_INCOMPLETE = 0x1 << 7;
 
-        /** @hide */
+        @Hide
         public static final int PM_FILTER_AVAILABLE = 0x1 << 8;
-        /** @hide */
+
+        @Hide
         public static final int PM_FILTER_INCOMPLETE = 0x1 << 9;
 
-        /** @hide */
+        @Hide
         public static final int EXHAUST_GAS_SENSOR_AVAILABLE = 0x1 << 10;
-        /** @hide */
+
+        @Hide
         public static final int EXHAUST_GAS_SENSOR_INCOMPLETE = 0x1 << 11;
 
-        /** @hide */
+        @Hide
         public static final int BOOST_PRESSURE_AVAILABLE = 0x1 << 12;
-        /** @hide */
+
+        @Hide
         public static final int BOOST_PRESSURE_INCOMPLETE = 0x1 << 13;
 
-        /** @hide */
+        @Hide
         public static final int NOx_SCR_AVAILABLE = 0x1 << 14;
-        /** @hide */
+
+        @Hide
         public static final int NOx_SCR_INCOMPLETE = 0x1 << 15;
 
-        /** @hide */
+        @Hide
         public static final int NMHC_CATALYST_AVAILABLE = 0x1 << 16;
-        /** @hide */
+
+        @Hide
         public static final int NMHC_CATALYST_INCOMPLETE = 0x1 << 17;
 
         static final IgnitionMonitor.Decoder EGR_OR_VVT_DECODER =

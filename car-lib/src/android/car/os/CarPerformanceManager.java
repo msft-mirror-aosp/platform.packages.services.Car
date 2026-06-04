@@ -20,6 +20,7 @@ package android.car.os;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DEPRECATED_CODE;
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
@@ -54,13 +55,13 @@ public final class CarPerformanceManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     public CarPerformanceManager(Car car, IBinder service) {
         super(car);
         mService = ICarPerformanceService.Stub.asInterface(service);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         // nothing to do
@@ -79,10 +80,9 @@ public final class CarPerformanceManager extends CarManagerBase {
      * <li>Handle the CPU availability timeout.
      * </ul>
      * </p>
-     *
-     * @hide
      * @removed API not used since Android U. Must be removed in Android W (release 35).
      */
+    @Hide
     public interface CpuAvailabilityChangeListener {
         /**
          * Called on one of the following events:
@@ -110,10 +110,9 @@ public final class CarPerformanceManager extends CarManagerBase {
      * interface.
      *
      * @throws IllegalStateException if {@code listener} is already added.
-     *
-     * @hide
      * @removed API not used since Android U. Must be removed in Android W (release 35).
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_COLLECT_CAR_CPU_INFO)
     @ExcludeFromCodeCoverageGeneratedReport(reason = DEPRECATED_CODE)
     public void addCpuAvailabilityChangeListener(
@@ -133,10 +132,9 @@ public final class CarPerformanceManager extends CarManagerBase {
      *
      * @param listener Listener implementing {@link CpuAvailabilityChangeListener}
      * interface.
-     *
-     * @hide
      * @removed API not used since Android U. Must be removed in Android W (release 35).
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_COLLECT_CAR_CPU_INFO)
     @ExcludeFromCodeCoverageGeneratedReport(reason = DEPRECATED_CODE)
     public void removeCpuAvailabilityChangeListener(

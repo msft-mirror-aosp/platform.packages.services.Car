@@ -20,6 +20,7 @@ import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -51,7 +52,7 @@ import java.util.concurrent.Executor;
  */
 public class CarPowerManager extends CarManagerBase {
 
-    /** @hide */
+    @Hide
     public static final String TAG = CarPowerManager.class.getSimpleName();
 
     private final Object mLock = new Object();
@@ -208,7 +209,7 @@ public class CarPowerManager extends CarManagerBase {
     @SystemApi
     public static final int STATE_POST_HIBERNATION_ENTER = 14;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "STATE_", value = {
             STATE_INVALID,
@@ -320,9 +321,8 @@ public class CarPowerManager extends CarManagerBase {
      * Gets an instance of the CarPowerManager.
      *
      * <p>Should not be obtained directly by clients, use {@link Car#getCarManager(String)} instead.
-     *
-     * @hide
      */
+    @Hide
     public CarPowerManager(Car car, IBinder service) {
         super(car);
         mService = ICarPower.Stub.asInterface(service);
@@ -330,9 +330,8 @@ public class CarPowerManager extends CarManagerBase {
 
     /**
      * Requests power manager to shutdown in lieu of suspend at the next opportunity.
-     *
-     * @hide
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_CAR_POWER)
     public void requestShutdownOnNextSuspend() {
         try {
@@ -344,9 +343,8 @@ public class CarPowerManager extends CarManagerBase {
 
     /**
      * Schedules next wake up time in CarPowerManagementService.
-     *
-     * @hide
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_CAR_POWER)
     public void scheduleNextWakeupTime(int seconds) {
         try {
@@ -632,8 +630,8 @@ public class CarPowerManager extends CarManagerBase {
      * Notifies that user activity has happened in the given display.
      *
      * @param displayId ID of the display
-     * @hide
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_CAR_POWER)
     public void notifyUserActivity(int displayId) {
         try {
@@ -811,7 +809,7 @@ public class CarPowerManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mLock) {

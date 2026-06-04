@@ -24,6 +24,7 @@ import static android.car.feature.Flags.FLAG_VEHICLE_PROPERTY_25Q2_3P_PERMISSION
 import static android.car.feature.Flags.FLAG_VEHICLE_PROPERTY_REMOVE_SYSTEM_API_TAGS;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -195,9 +196,8 @@ public final class Car implements ICarBase {
 
     /**
      * Binder service name of car service registered to service manager.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String CAR_SERVICE_BINDER_SERVICE_NAME = "car_service";
 
@@ -290,9 +290,8 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for ExperimentalCarKeyguardService
-     *
-     * @hide
      */
+    @Hide
     @OptionalFeature
     public static final String EXPERIMENTAL_CAR_KEYGUARD_SERVICE =
             "experimental_car_keyguard_service";
@@ -308,8 +307,8 @@ public final class Car implements ICarBase {
      * Service name for {@link CarInstrumentClusterManager}
      *
      * @deprecated CarInstrumentClusterManager is being deprecated
-     * @hide
      */
+    @Hide
     @OptionalFeature
     @Deprecated
     public static final String CAR_INSTRUMENT_CLUSTER_SERVICE = "cluster_service";
@@ -449,8 +448,8 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.cluster.ClusterHomeManager}
-     * @hide
      */
+    @Hide
     @OptionalFeature
     public static final String CLUSTER_HOME_SERVICE = "cluster_home_service";
 
@@ -728,9 +727,8 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission required by applications in order to be launched in the
      * instrument cluster display.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String PERMISSION_CAR_DISPLAY_IN_CLUSTER =
             "android.car.permission.CAR_DISPLAY_IN_CLUSTER";
@@ -967,9 +965,8 @@ public final class Car implements ICarBase {
 
     /**
      * Signature permission necessary to access VMS client service.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String PERMISSION_BIND_VMS_CLIENT =
             "android.car.permission.BIND_VMS_CLIENT";
@@ -1169,9 +1166,8 @@ public final class Car implements ICarBase {
 
     /**
      * Permission necessary to fetch car CPU information.
-     *
-     * @hide
      */
+    @Hide
     public static final String PERMISSION_COLLECT_CAR_CPU_INFO =
             "android.car.permission.COLLECT_CAR_CPU_INFO";
 
@@ -1436,14 +1432,13 @@ public final class Car implements ICarBase {
      * directly, but instead they would use
      * <a href="https://developer.android.com/reference/com/google/android/libraries/car/app/packages">
      * Android for Cars App Library</a>.
-     *
-     * @hide
      */
+    @Hide
     @SdkConstant(SdkConstantType.SERVICE_ACTION)
     public static final String CAR_TEMPLATE_HOST_RENDERER_SERVICE =
             "android.car.template.host.RendererService";
 
-    /** @hide */
+    @Hide
     @IntDef({CONNECTION_TYPE_EMBEDDED})
     @Retention(RetentionPolicy.SOURCE)
     public @interface ConnectionType {}
@@ -1491,14 +1486,13 @@ public final class Car implements ICarBase {
     /**
      * Intent for binding the implementation of {@link
      * android.car.occupantconnection.AbstractReceiverService} in the app.
-     *
-     * @hide
      */
+    @Hide
     @SdkConstant(SdkConstantType.SERVICE_ACTION)
     public static final String CAR_INTENT_ACTION_RECEIVER_SERVICE =
             "android.car.intent.action.RECEIVER_SERVICE";
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String CAR_SERVICE_INTERFACE_NAME = CommonConstants.CAR_SERVICE_INTERFACE;
 
@@ -1510,9 +1504,8 @@ public final class Car implements ICarBase {
      * Category used by navigation applications to indicate which activity should be launched on
      * the instrument cluster when such application holds
      * {@link CarAppFocusManager#APP_FOCUS_TYPE_NAVIGATION} focus.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String CAR_CATEGORY_NAVIGATION = "android.car.cluster.NAVIGATION";
 
@@ -1586,7 +1579,7 @@ public final class Car implements ICarBase {
     private static final int STATE_CONNECTING = 1;
     private static final int STATE_CONNECTED = 2;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "STATE_", value = {
             STATE_DISCONNECTED,
@@ -1621,7 +1614,7 @@ public final class Car implements ICarBase {
     @SystemApi
     public static final int FEATURE_REQUEST_NOT_EXISTING = 3;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "FEATURE_REQUEST_", value = {
             FEATURE_REQUEST_SUCCESS,
@@ -1799,9 +1792,8 @@ public final class Car implements ICarBase {
 
     /**
      * The dependencies used by this class.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public record Deps(ServiceManager serviceManager, Process process,
             long carServiceBindRetryIntervalMs, long carServiceBindMaxRetry,
@@ -2071,9 +2063,8 @@ public final class Car implements ICarBase {
 
     /**
      * A wrapper around {@code createCar} functions that allows injecting deps for testing.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public static final class CarBuilder {
         private Deps mDeps = SYSTEM_DEPS;
@@ -2575,8 +2566,8 @@ public final class Car implements ICarBase {
 
     /**
      * Car constructor when ICar binder is already available. The binder can be null.
-     * @hide
      */
+    @Hide
     public Car(Context context, @Nullable ICar service, @Nullable Handler handler) {
         this(context, service, null /*serviceConnectionListener*/, null /*statusChangeListener*/,
                 handler, SYSTEM_DEPS);
@@ -2702,7 +2693,7 @@ public final class Car implements ICarBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public ServiceConnection getServiceConnectionListener() {
         return mServiceConnectionListener;
@@ -2917,26 +2908,26 @@ public final class Car implements ICarBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public Context getContext() {
         return mContext;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public Handler getEventHandler() {
         return mEventHandler;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public <T> T handleRemoteExceptionFromCarService(RemoteException e, T returnValue) {
         handleRemoteExceptionFromCarService(e);
         return returnValue;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public void handleRemoteExceptionFromCarService(RemoteException e) {
         if (e instanceof TransactionTooLargeException) {
@@ -2977,7 +2968,7 @@ public final class Car implements ICarBase {
         mDeps.process().killProcess(mDeps.process().myPid());
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public static <T> T handleRemoteExceptionFromCarService(Service service, RemoteException e,
             T returnValue) {
@@ -2985,7 +2976,7 @@ public final class Car implements ICarBase {
         return returnValue;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public static  void handleRemoteExceptionFromCarService(Service service, RemoteException e) {
         if (e instanceof TransactionTooLargeException) {

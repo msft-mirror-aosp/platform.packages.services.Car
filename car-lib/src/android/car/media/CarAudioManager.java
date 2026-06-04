@@ -21,6 +21,7 @@ import static com.android.car.internal.common.CommonConstants.EMPTY_INT_ARRAY;
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -194,7 +195,7 @@ public final class CarAudioManager extends CarManagerBase {
     @FlaggedApi(Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT)
     public static final int AUDIO_FEATURE_FOCUS_ENFORCEMENT = 8;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = false, prefix = "AUDIO_FEATURE", value = {
             AUDIO_FEATURE_DYNAMIC_ROUTING,
             AUDIO_FEATURE_VOLUME_GROUP_MUTING,
@@ -210,8 +211,8 @@ public final class CarAudioManager extends CarManagerBase {
 
     /**
      * Volume Group ID when volume group not found.
-     * @hide
      */
+    @Hide
     public static final int INVALID_VOLUME_GROUP_ID = -1;
 
     /**
@@ -237,9 +238,8 @@ public final class CarAudioManager extends CarManagerBase {
      * the zone. If the zone id is not defined: the audio focus request will default to the
      * currently mapped zone for the requesting uid or {@link CarAudioManager#PRIMARY_AUDIO_ZONE}
      * if no uid mapping currently exist.
-     *
-     * @hide
      */
+    @Hide
     public static final String AUDIOFOCUS_EXTRA_REQUEST_ZONE_ID =
             "android.car.media.AUDIOFOCUS_EXTRA_REQUEST_ZONE_ID";
 
@@ -267,7 +267,7 @@ public final class CarAudioManager extends CarManagerBase {
     @SystemApi
     public static final int AUDIO_REQUEST_STATUS_STOPPED = 4;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = false, prefix = "AUDIO_REQUEST_STATUS", value = {
             AUDIO_REQUEST_STATUS_APPROVED,
             AUDIO_REQUEST_STATUS_REJECTED,
@@ -299,7 +299,7 @@ public final class CarAudioManager extends CarManagerBase {
     @SystemApi
     public static final int AUDIO_MIRROR_OUT_OF_OUTPUT_DEVICES = 2;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = false, prefix = "AUDIO_MIRROR_", value = {
             AUDIO_MIRROR_INTERNAL_ERROR,
             AUDIO_MIRROR_CAN_ENABLE,
@@ -335,7 +335,7 @@ public final class CarAudioManager extends CarManagerBase {
     @FlaggedApi(Flags.FLAG_CAR_AUDIO_DYNAMIC_DEVICES)
     public static final int CONFIG_STATUS_AUTO_SWITCHED = 2;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = false, prefix = "CONFIG_STATUS_", value = {
             CONFIG_STATUS_CHANGED,
             CONFIG_STATUS_AUTO_SWITCHED,
@@ -1194,8 +1194,8 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @param uid The uid to map
      * @return zone id mapped to uid
-     * @hide
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
     public int getZoneIdForUid(int uid) {
         try {
@@ -1211,8 +1211,8 @@ public final class CarAudioManager extends CarManagerBase {
      * @param zoneId The audio zone id
      * @param uid The uid to map
      * @return true if the uid is successfully mapped
-     * @hide
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
     public boolean setZoneIdForUid(int zoneId, int uid) {
         try {
@@ -1227,9 +1227,8 @@ public final class CarAudioManager extends CarManagerBase {
      *
      * @param uid The uid to clear
      * @return true if the zone was successfully cleared
-     *
-     * @hide
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS)
     public boolean clearZoneIdForUid(int uid) {
         try {
@@ -1894,7 +1893,7 @@ public final class CarAudioManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         if (mService == null) {
@@ -1909,7 +1908,7 @@ public final class CarAudioManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     public CarAudioManager(ICarBase car, IBinder service) {
         super(car);
         mService = ICarAudio.Stub.asInterface(service);

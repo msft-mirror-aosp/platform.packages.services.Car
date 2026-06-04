@@ -26,6 +26,7 @@ import static com.android.car.internal.util.DebugUtils.toAreaIdString;
 import static java.lang.Integer.toHexString;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
@@ -162,9 +163,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      *
      * Note: If this is updated, {@link com.android.car.internal.property.PropertyStatusUtils}
      * must be updated.
-     *
-     * @hide
      */
+    @Hide
     @IntDef({
         STATUS_AVAILABLE,
         STATUS_ERROR,
@@ -184,9 +184,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      *
      * This exists because CarPropertyStatus is for compile time check and this is for runtime
      * check.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public static final List<Integer> ALL_CAR_PROPERTY_STATUS = List.of(
             STATUS_AVAILABLE,
@@ -273,9 +272,8 @@ public final class CarPropertyValue<T> implements Parcelable {
          * {@link RawPropertyValue} is an internal type.
          *
          * @param rawPropertyValue Value of the property.
-         *
-         * @hide
          */
+        @Hide
         public Builder<T> setRawPropertyValue(RawPropertyValue rawPropertyValue) {
             mRawPropertyValue = rawPropertyValue;
             return this;
@@ -392,8 +390,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      *                       <li>{@link android.car.VehicleAreaWheel}</li>
      *                     </ul>
      * @param value Value of Property
-     * @hide
      */
+    @Hide
     public CarPropertyValue(int propertyId, int areaId, T value) {
         this(new Builder(propertyId, areaId).setValue(value));
     }
@@ -420,8 +418,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      *                     </ul>
      * @param timestampNanos  Elapsed time in nanoseconds since boot
      * @param value      Value of Property
-     * @hide
      */
+    @Hide
     public CarPropertyValue(int propertyId, int areaId, long timestampNanos, T value) {
         this(new Builder(propertyId, areaId)
                 .setTimestampNanos(timestampNanos)
@@ -448,8 +446,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      * @param status           The status of the property.
      * @param timestampNanos   Elapsed time in nanoseconds since boot
      * @param value            Value of the property
-     * @hide
      */
+    @Hide
     public CarPropertyValue(int propertyId, int areaId, int status, long timestampNanos, T value) {
         this(new Builder(propertyId, areaId)
                 .setSystemStatus(status)
@@ -461,8 +459,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      * Creates an instance of {@code CarPropertyValue}.
      *
      * @param in Parcel to read
-     * @hide
      */
+    @Hide
     @SuppressWarnings("unchecked")
     public CarPropertyValue(Parcel in) {
         mPropertyId = in.readInt();
@@ -507,9 +505,8 @@ public final class CarPropertyValue<T> implements Parcelable {
 
     /**
      * Returns a {@code CarPropertyValue} same as {@code this}, but with vendor status set to 0.
-     *
-     * @hide
      */
+    @Hide
     public CarPropertyValue cloneWithVendorStatusFiltered() {
         // Make a copy of input, except for the vendor status field.
         return newBuilder(this).setVendorStatus(UNSET_VENDOR_PROPERTY_STATUS).build();
@@ -647,9 +644,8 @@ public final class CarPropertyValue<T> implements Parcelable {
 
     /**
      * Gets the internal raw property value.
-     *
-     * @hide
      */
+    @Hide
     public RawPropertyValue getRawPropertyValue() {
         return mValue;
     }
@@ -672,7 +668,7 @@ public final class CarPropertyValue<T> implements Parcelable {
         return mIsSimulationPropId;
     }
 
-    /** @hide */
+    @Hide
     @Override
     public String toString() {
         String propertyIdToString = VehiclePropertyIds.toString(mPropertyId);
@@ -733,9 +729,8 @@ public final class CarPropertyValue<T> implements Parcelable {
     /**
      * Maps detailed not_available system property status to general not_available status for app
      * that has sdkVersion < CINNAMON_BUN.
-     *
-     * @hide
      */
+    @Hide
     public CarPropertyValue cloneWithSystemStatusConverted(int sdkVersion) {
         // The flag is already checked at car service HalPropValue.
         if (sdkVersion >= Build.VERSION_CODES.CINNAMON_BUN

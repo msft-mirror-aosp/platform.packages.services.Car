@@ -17,6 +17,7 @@ package android.car.storagemonitoring;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.os.Parcel;
@@ -67,9 +68,7 @@ public final class LifetimeWriteInfo implements Parcelable {
         this.writtenBytes = in.readLong();
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     public LifetimeWriteInfo(JSONObject in) throws JSONException {
         partition = in.getString("partition");
         fstype = in.getString("fstype");
@@ -84,9 +83,7 @@ public final class LifetimeWriteInfo implements Parcelable {
         dest.writeLong(writtenBytes);
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     public void writeToJson(JsonWriter jsonWriter) throws IOException {
         jsonWriter.beginObject();
         jsonWriter.name("partition").value(partition);

@@ -21,6 +21,7 @@ import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 
 import android.Manifest;
+import android.annotation.Hide;
 import android.annotation.MainThread;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
@@ -60,8 +61,8 @@ public final class CarTaskViewController {
 
     /**
      * @param service the binder interface to communicate with the car system UI.
-     * @hide
      */
+    @Hide
     CarTaskViewController(@UiContext Context hostContext,
             @NonNull CarTaskViewControllerHostLifecycle lifecycle,
             @NonNull ICarSystemUIProxy service,
@@ -124,8 +125,8 @@ public final class CarTaskViewController {
      * @param callbackExecutor the executor to get the {@link RemoteCarRootTaskViewCallback} on.
      * @param remoteCarRootTaskViewCallback the callback to monitor the
      *                                      {@link RemoteCarRootTaskView} related events.
-     * @hide
      */
+    @Hide
     @RequiresPermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)
     @MainThread
     public void createRemoteCarRootTaskView(
@@ -163,8 +164,8 @@ public final class CarTaskViewController {
      * @param remoteCarDefaultRootTaskViewCallback the callback to monitor the
      *                                             {@link RemoteCarDefaultRootTaskView} related
      *                                             events.
-     * @hide
      */
+    @Hide
     @MainThread
     public void createRemoteCarDefaultRootTaskView(
             @NonNull RemoteCarDefaultRootTaskViewConfig remoteCarDefaultRootTaskViewConfig,

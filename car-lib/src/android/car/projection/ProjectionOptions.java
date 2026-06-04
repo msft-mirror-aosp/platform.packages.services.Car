@@ -16,6 +16,7 @@
 
 package android.car.projection;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -43,7 +44,7 @@ public class ProjectionOptions {
 
     private static final int UI_MODE_DEFAULT = UI_MODE_FULL_SCREEN;
 
-    /** @hide */
+    @Hide
     @IntDef({UI_MODE_FULL_SCREEN, UI_MODE_BLENDED})
     @Retention(RetentionPolicy.SOURCE)
     public @interface ProjectionUiMode {}
@@ -67,7 +68,7 @@ public class ProjectionOptions {
      */
     public static final int AP_MODE_LOHS_STATIC_CREDENTIALS = 3;
 
-    /** @hide */
+    @Hide
     @IntDef({AP_MODE_NOT_SPECIFIED, AP_MODE_TETHERED, AP_MODE_LOHS_DYNAMIC_CREDENTIALS,
             AP_MODE_LOHS_STATIC_CREDENTIALS})
     @Retention(RetentionPolicy.SOURCE)
@@ -158,12 +159,12 @@ public class ProjectionOptions {
         return bundle;
     }
 
-    /** @hide */
+    @Hide
     public static Builder builder() {
         return new Builder();
     }
 
-    /** @hide */
+    @Hide
     public static class Builder {
         private ActivityOptions mActivityOptions;
         private int mUiMode = UI_MODE_DEFAULT;
@@ -200,7 +201,7 @@ public class ProjectionOptions {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public String toString() {
         return toBundle().toString();

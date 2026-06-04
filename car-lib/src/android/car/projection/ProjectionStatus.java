@@ -18,6 +18,7 @@ package android.car.projection;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
@@ -80,7 +81,7 @@ public final class ProjectionStatus implements Parcelable {
 
     private static final int PROJECTION_TRANSPORT_MAX = PROJECTION_TRANSPORT_WIFI;
 
-    /** @hide */
+    @Hide
     @IntDef(value = {
             PROJECTION_TRANSPORT_NONE,
             PROJECTION_TRANSPORT_USB,
@@ -89,7 +90,7 @@ public final class ProjectionStatus implements Parcelable {
     @Retention(RetentionPolicy.SOURCE)
     public @interface ProjectionTransport {}
 
-    /** @hide */
+    @Hide
     @IntDef(value = {
             PROJECTION_STATE_INACTIVE,
             PROJECTION_STATE_READY_TO_PROJECT,

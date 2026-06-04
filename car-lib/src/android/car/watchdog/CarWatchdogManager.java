@@ -17,6 +17,7 @@
 package android.car.watchdog;
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -80,7 +81,7 @@ public final class CarWatchdogManager extends CarManagerBase {
     @SystemApi
     public static final int TIMEOUT_NORMAL = 2;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "TIMEOUT_", value = {
             TIMEOUT_CRITICAL,
@@ -149,7 +150,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         public void onPrepareProcessTermination() {}
     }
 
-    /** @hide */
+    @Hide
     public CarWatchdogManager(Car car, IBinder service) {
         super(car);
         mService = ICarWatchdogService.Stub.asInterface(service);
@@ -274,7 +275,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @IntDef(flag = false, prefix = { "STATS_PERIOD_" }, value = {
         STATS_PERIOD_CURRENT_DAY,
         STATS_PERIOD_PAST_3_DAYS,
@@ -285,14 +286,14 @@ public final class CarWatchdogManager extends CarManagerBase {
     @Retention(RetentionPolicy.SOURCE)
     public @interface StatsPeriod {}
 
-    /** @hide */
+    @Hide
     @IntDef(flag = true, prefix = { "FLAG_RESOURCE_OVERUSE_" }, value = {
             FLAG_RESOURCE_OVERUSE_IO,
     })
     @Retention(RetentionPolicy.SOURCE)
     public @interface ResourceOveruseFlag {}
 
-    /** @hide */
+    @Hide
     @IntDef(flag = true, prefix = { "FLAG_MINIMUM_STATS_" }, value = {
             FLAG_MINIMUM_STATS_IO_1_MB,
             FLAG_MINIMUM_STATS_IO_100_MB,
@@ -301,7 +302,7 @@ public final class CarWatchdogManager extends CarManagerBase {
     @Retention(RetentionPolicy.SOURCE)
     public @interface MinimumStatsFlag {}
 
-    /** @hide */
+    @Hide
     @IntDef(flag = true, prefix = { "RETURN_CODE_" }, value = {
             RETURN_CODE_SUCCESS,
             RETURN_CODE_ERROR,
@@ -745,7 +746,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         // nothing to do
@@ -929,7 +930,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     private final class ClientInfo {
         public CarWatchdogClientCallback callback;
         public Executor executor;
@@ -988,7 +989,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     private static final class ICarWatchdogClientImpl extends ICarWatchdogServiceCallback.Stub {
         private final WeakReference<CarWatchdogManager> mManager;
 
@@ -1023,7 +1024,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     private static final class IResourceOveruseListenerImpl extends IResourceOveruseListener.Stub {
         private static final int[] RESOURCE_OVERUSE_FLAGS = new int[]{ FLAG_RESOURCE_OVERUSE_IO };
 
@@ -1104,7 +1105,7 @@ public final class CarWatchdogManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     private static final class ResourceOveruseListenerInfo {
         public final ResourceOveruseListener listener;
         public final Executor executor;

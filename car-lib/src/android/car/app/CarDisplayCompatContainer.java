@@ -18,6 +18,7 @@ package android.car.app;
 import static android.Manifest.permission.INTERACT_ACROSS_USERS;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -104,9 +105,7 @@ public final class CarDisplayCompatContainer {
         }
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     CarDisplayCompatContainer(@NonNull Activity activity,
             @Nullable Consumer<SurfaceView> callback,
             @NonNull CarActivityManager carActivityManager) {

@@ -19,6 +19,7 @@ package android.car.hardware.property;
 import static android.car.feature.Flags.FLAG_ANDROID_B_VEHICLE_PROPERTIES;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.car.feature.Flags;
@@ -147,7 +148,7 @@ public final class EvChargingConnectorType {
      */
     public static final int OTHER = 101;
 
-    /** @hide */
+    @Hide
     @IntDef({
             UNKNOWN,
             IEC_TYPE_1_AC,

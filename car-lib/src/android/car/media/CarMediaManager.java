@@ -15,6 +15,7 @@
  */
 package android.car.media;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
@@ -44,7 +45,7 @@ public final class CarMediaManager extends CarManagerBase {
     public static final int MEDIA_SOURCE_MODE_PLAYBACK = 0;
     public static final int MEDIA_SOURCE_MODE_BROWSE = 1;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = { "MEDIA_SOURCE_MODE_" }, value = {
             MEDIA_SOURCE_MODE_PLAYBACK,
             MEDIA_SOURCE_MODE_BROWSE
@@ -62,8 +63,8 @@ public final class CarMediaManager extends CarManagerBase {
      * Get an instance of the CarMediaManager.
      *
      * Should not be obtained directly by clients, use {@link Car#getCarManager(String)} instead.
-     * @hide
      */
+    @Hide
     public CarMediaManager(ICarBase car, IBinder service) {
         super(car);
         mService = ICarMedia.Stub.asInterface(service);
@@ -179,7 +180,7 @@ public final class CarMediaManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mLock) {

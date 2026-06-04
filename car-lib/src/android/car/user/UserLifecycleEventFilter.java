@@ -18,6 +18,7 @@ package android.car.user;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DEBUGGING_CODE;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -56,13 +57,14 @@ public final class UserLifecycleEventFilter implements Parcelable {
 
     // TODO(b/216850516): Manually implemented these getters, as codegen does not auto-generate
     //         the @VisibleForTesting annotation.
-    /** @hide */
+
+    @Hide
     @VisibleForTesting
     public @Nullable int[] getEventTypes() {
         return mEventTypes;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public @Nullable int[] getUserIds() {
         return mUserIds;
@@ -266,7 +268,7 @@ public final class UserLifecycleEventFilter implements Parcelable {
     @DataClass.Generated.Member
     public int describeContents() { return 0; }
 
-    /** @hide */
+    @Hide
     @SuppressWarnings({"unchecked", "RedundantCast"})
     @DataClass.Generated.Member
     /* package-private */ UserLifecycleEventFilter(@NonNull Parcel in) {

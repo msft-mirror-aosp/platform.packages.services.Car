@@ -18,6 +18,7 @@ package android.car.drivingstate;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
@@ -54,7 +55,7 @@ public final class CarDrivingStateEvent implements Parcelable {
      */
     public static final int DRIVING_STATE_MOVING = 2;
 
-    /** @hide */
+    @Hide
     @IntDef({DRIVING_STATE_UNKNOWN,
             DRIVING_STATE_PARKED,
             DRIVING_STATE_IDLING,

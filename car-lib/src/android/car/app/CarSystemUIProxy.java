@@ -16,6 +16,7 @@
 
 package android.car.app;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 
@@ -39,9 +40,8 @@ public interface CarSystemUIProxy {
      * Creates the host side of the task view and links the provided {@code
      * carTaskViewClient} to the same.
      * @return a handle to the host side of task view.
-     *
-     * @hide
      */
+    @Hide
     @NonNull
     CarTaskViewHost createCarTaskView(@NonNull CarTaskViewClient carTaskViewClient);
 }

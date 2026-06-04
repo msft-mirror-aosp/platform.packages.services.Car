@@ -16,6 +16,7 @@
 
 package android.car.admin;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -52,7 +53,7 @@ public final class CreateUserResult {
      */
     public static final int STATUS_FAILURE_GENERIC = 100;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = "STATUS_", value = {
             STATUS_SUCCESS,
             STATUS_FAILURE_INVALID_ARGUMENTS,
@@ -68,9 +69,8 @@ public final class CreateUserResult {
     /**
      * Must mark as public even though unit test is on the same package, as actual classes are
      * provided by different jar files.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public CreateUserResult(@Nullable UserCreationResult result) {
         if (result == null) {
@@ -102,9 +102,8 @@ public final class CreateUserResult {
 
     /**
      * Return {@code CreateUserResult} with generic error.
-     *
-     * @hide
      */
+    @Hide
     public static CreateUserResult forGenericError() {
         return new CreateUserResult(null);
     }

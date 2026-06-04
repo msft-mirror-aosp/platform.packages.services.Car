@@ -18,6 +18,7 @@ package android.car.user;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.os.Parcelable;
@@ -147,7 +148,7 @@ public final class UserStartResponse implements Parcelable, OperationResult {
     //@formatter:off
 
 
-    /** @hide */
+    @Hide
     @android.annotation.IntDef(prefix = "STATUS_", value = {
         STATUS_SUCCESSFUL,
         STATUS_ANDROID_FAILURE,
@@ -209,8 +210,8 @@ public final class UserStartResponse implements Parcelable, OperationResult {
      *           {@link UserStartResponse#STATUS_DISPLAY_UNAVAILABLE},
      *           {@link UserStartResponse#STATUS_USER_INVALID}, or
      *           {@link UserStartResponse#STATUS_USER_ASSIGNED_TO_ANOTHER_DISPLAY}.
-     * @hide
      */
+    @Hide
     @DataClass.Generated.Member
     public UserStartResponse(
             @Status int status) {
@@ -289,7 +290,7 @@ public final class UserStartResponse implements Parcelable, OperationResult {
     @ExcludeFromCodeCoverageGeneratedReport(reason = BOILERPLATE_CODE)
     public int describeContents() { return 0; }
 
-    /** @hide */
+    @Hide
     @SuppressWarnings({"unchecked", "RedundantCast"})
     @DataClass.Generated.Member
     /* package-private */ UserStartResponse(@NonNull android.os.Parcel in) {

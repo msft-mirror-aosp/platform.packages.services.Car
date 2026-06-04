@@ -22,6 +22,7 @@ import static java.util.Objects.requireNonNull;
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -90,15 +91,14 @@ public final class CarPropertySimulationManager extends CarManagerBase {
      * Get an instance of the CarPropertySimulationManager.
      *
      * <p>Should not be obtained directly by clients, use {@link Car#getCarManager(String)} instead.
-     *
-     * @hide
      */
+    @Hide
     public CarPropertySimulationManager(ICarBase car, @NonNull IBinder service) {
         super(car);
         mCarPropertyService =  ICarProperty.Stub.asInterface(service);
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public Executor getCallbackExecutor() {
         synchronized (mLock) {
@@ -106,7 +106,7 @@ public final class CarPropertySimulationManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public CarRecorderListener getCarRecorderListener() {
         synchronized (mLock) {
@@ -421,7 +421,7 @@ public final class CarPropertySimulationManager extends CarManagerBase {
                 .build();
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mLock) {

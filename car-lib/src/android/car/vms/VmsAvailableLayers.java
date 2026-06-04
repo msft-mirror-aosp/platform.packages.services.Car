@@ -18,6 +18,7 @@ package android.car.vms;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.car.builtin.os.ParcelHelper;
@@ -177,7 +178,7 @@ public final class VmsAvailableLayers implements Parcelable {
     @ExcludeFromCodeCoverageGeneratedReport(reason = BOILERPLATE_CODE)
     public int describeContents() { return 0; }
 
-    /** @hide */
+    @Hide
     @SuppressWarnings({"unchecked", "RedundantCast"})
     /* package-private */ VmsAvailableLayers(@NonNull Parcel in) {
         // You can override field unparcelling by defining methods like:

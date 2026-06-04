@@ -17,6 +17,7 @@
 package android.car.oem;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
@@ -41,9 +42,8 @@ public final class CarAudioFeaturesInfo implements Parcelable {
      * Used to indicate that no feature is supported by the audio system
      *
      * <p><b>Note</b> Only use internally to create a feature object with no features available.
-     *
-     * @hide
      */
+    @Hide
     public static final int AUDIO_FEATURE_NO_FEATURE = 0x0;
 
     /**
@@ -64,7 +64,7 @@ public final class CarAudioFeaturesInfo implements Parcelable {
      */
     public static final int AUDIO_FEATURE_FADE_MANAGER_CONFIGS = 0x1 << 1;
 
-    /** @hide */
+    @Hide
     @IntDef(flag = true, prefix = "AUDIO_FEATURE", value = {
             AUDIO_FEATURE_NO_FEATURE,
             AUDIO_FEATURE_ISOLATED_DEVICE_FOCUS,
@@ -105,7 +105,7 @@ public final class CarAudioFeaturesInfo implements Parcelable {
         return 0;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public CarAudioFeaturesInfo(@NonNull android.os.Parcel in) {
         mCarAudioFeatures = in.readInt();
@@ -191,9 +191,8 @@ public final class CarAudioFeaturesInfo implements Parcelable {
 
     /**
      * A builder for {@link CarAudioFeaturesInfo}
-     *
-     * @hide
      */
+    @Hide
     public static final class Builder {
 
         private boolean mBuilderUsed = false;

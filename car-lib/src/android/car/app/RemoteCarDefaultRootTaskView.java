@@ -16,6 +16,7 @@
 
 package android.car.app;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityManager;
@@ -37,9 +38,8 @@ import java.util.concurrent.Executor;
  * Please use this with caution. If this task view is used inside an activity, that activity might
  * always remain running as all the other activities will start appearing inside this launch root
  * instead of appearing in the full screen.
- *
- * @hide
  */
+@Hide
 public final class RemoteCarDefaultRootTaskView extends RemoteCarTaskView {
     private static final String TAG = RemoteCarDefaultRootTaskView.class.getSimpleName();
 

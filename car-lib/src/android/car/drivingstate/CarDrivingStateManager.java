@@ -18,6 +18,7 @@ package android.car.drivingstate;
 
 import static android.car.Car.PERMISSION_CONTROL_APP_BLOCKING;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -57,14 +58,14 @@ public final class CarDrivingStateManager extends CarManagerBase {
     @GuardedBy("mLock")
     private CarDrivingStateChangeListenerToService mListenerToService;
 
-    /** @hide */
+    @Hide
     public CarDrivingStateManager(Car car, IBinder service) {
         super(car);
         mDrivingService = ICarDrivingState.Stub.asInterface(service);
         mEventCallbackHandler = new EventCallbackHandler(this, getEventHandler().getLooper());
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mLock) {

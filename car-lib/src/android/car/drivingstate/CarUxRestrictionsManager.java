@@ -16,6 +16,7 @@
 
 package android.car.drivingstate;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -67,7 +68,7 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
     @GuardedBy("mLock")
     private CarUxRestrictionsChangeListenerToService mListenerToService;
 
-    /** @hide */
+    @Hide
     public CarUxRestrictionsManager(@NonNull Car car, @NonNull IBinder service) {
         super(car);
         mUxRService = ICarUxRestrictionsManager.Stub.asInterface(service);
@@ -111,9 +112,7 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         registerListener(listener, getDisplayId());
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Deprecated
     public void registerListener(@NonNull OnUxRestrictionsChangedListener listener, int displayId) {
         setListener(displayId, listener);

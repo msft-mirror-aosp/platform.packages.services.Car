@@ -26,6 +26,7 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BO
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 
 import android.annotation.FloatRange;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SuppressLint;
@@ -125,8 +126,8 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
 
     /**
      * Gets all supported Restriction Modes.
-     * @hide
      */
+    @Hide
     public Set<String> getSupportedRestrictionModes() {
         return mRestrictionModes.keySet();
     }
@@ -342,8 +343,8 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
 
     /**
      * Writes current configuration as Json.
-     * @hide
      */
+    @Hide
     public void writeJson(@NonNull JsonWriter writer) throws IOException {
         Objects.requireNonNull(writer, "writer must not be null");
         // We need to be lenient to accept infinity number (as max speed).
@@ -438,8 +439,8 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
      *
      * <p>Supports reading files persisted in multiple JSON schemas, including the pre-R version 1
      * format, and the R format version 2.
-     * @hide
      */
+    @Hide
     @NonNull
     public static CarUxRestrictionsConfiguration readJson(@NonNull JsonReader reader,
             int schemaVersion) throws IOException {
@@ -680,8 +681,8 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
 
     /**
      * Compares {@code this} configuration object with {@code other} on restriction parameters.
-     * @hide
      */
+    @Hide
     public boolean hasSameParameters(@NonNull CarUxRestrictionsConfiguration other) {
         Objects.requireNonNull(other, "other must not be null");
         return mMaxContentDepth == other.mMaxContentDepth
@@ -691,8 +692,8 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
 
     /**
      * Dump the driving state to UX restrictions mapping.
-     * @hide
      */
+    @Hide
     @ExcludeFromCodeCoverageGeneratedReport(reason = DUMP_INFO)
     public void dump(@NonNull PrintWriter writer) {
         Objects.requireNonNull(writer, "writer must not be null");
@@ -823,9 +824,7 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
         dest.writeInt(mMaxStringLength);
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     public static final class Builder {
 
         /**
@@ -1315,10 +1314,9 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
      * Builder#setUxRestrictions(int, CarUxRestrictionsConfiguration.DrivingStateRestrictions)}.
      * These UX restrictions can also specified to be only applicable to certain speed range and
      * restriction mode.
-     *
-     * @hide
      * @see Builder.SpeedRange
      */
+    @Hide
     public static final class DrivingStateRestrictions {
         private String mMode = UX_RESTRICTION_MODE_BASELINE;
         private boolean mReqOpt = true;

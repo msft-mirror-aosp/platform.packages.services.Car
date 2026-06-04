@@ -21,6 +21,7 @@ import static android.car.feature.Flags.FLAG_CLUSTER_HEALTH_MONITORING;
 import static com.android.car.internal.common.CommonConstants.EMPTY_INT_ARRAY;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
@@ -98,13 +99,14 @@ public final class CarAppFocusManager extends CarManagerBase {
      */
     @Deprecated
     public static final int APP_FOCUS_TYPE_VOICE_COMMAND = 2;
+
     /**
      * Update this after adding a new app type.
-     * @hide
      */
+    @Hide
     public static final int APP_FOCUS_MAX = 2;
 
-    /** @hide */
+    @Hide
     @IntDef({
         APP_FOCUS_TYPE_NAVIGATION,
     })
@@ -120,7 +122,7 @@ public final class CarAppFocusManager extends CarManagerBase {
      */
     public static final int APP_FOCUS_REQUEST_SUCCEEDED = 1;
 
-    /** @hide */
+    @Hide
     @IntDef({
         APP_FOCUS_REQUEST_FAILED,
         APP_FOCUS_REQUEST_SUCCEEDED
@@ -134,9 +136,7 @@ public final class CarAppFocusManager extends CarManagerBase {
     private final Map<OnAppFocusOwnershipCallback, IAppFocusOwnershipCallbackImpl>
             mOwnershipBinders = new HashMap<>();
 
-    /**
-     * @hide
-     */
+    @Hide
     @VisibleForTesting
     public CarAppFocusManager(Car car, IBinder service) {
         super(car);
@@ -359,7 +359,7 @@ public final class CarAppFocusManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         // nothing to do

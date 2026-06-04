@@ -16,6 +16,7 @@
 
 package android.car.vms;
 
+import android.annotation.Hide;
 import android.annotation.SystemApi;
 import android.util.Log;
 import android.util.Slog;
@@ -48,7 +49,7 @@ public final class VmsOperationRecorder {
     private static final VmsOperationRecorder INSTANCE = new VmsOperationRecorder(new Writer());
     private final Writer mWriter;
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public VmsOperationRecorder(Writer writer) {
         mWriter = writer;
@@ -289,7 +290,7 @@ public final class VmsOperationRecorder {
         mWriter.write(object.toString());
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public static class Writer {
         private static final String TAG = "VMS.RECORD.EVENT";

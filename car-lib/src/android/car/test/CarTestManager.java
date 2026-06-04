@@ -15,6 +15,7 @@
  */
 package android.car.test;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
 import android.annotation.TestApi;
@@ -42,9 +43,7 @@ public final class CarTestManager extends CarManagerBase {
         mService = ICarTest.Stub.asInterface(carServiceBinder);
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Override
     public void onCarDisconnected() {
         // test will fail. nothing to do.

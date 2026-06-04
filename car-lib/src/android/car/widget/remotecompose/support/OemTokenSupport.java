@@ -16,6 +16,7 @@
 
 package android.car.widget.remotecompose.support;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.car.builtin.os.BuildHelper;
 import android.car.builtin.remotecompose.CarRemoteComposeDocumentBridge;
@@ -34,9 +35,8 @@ import java.util.Set;
  * Extension to bridge OEM Design Tokens to RemoteCompose from the current theme.
  * This class maps standard system variables to car-specific OEM attributes using
  * an explicit hardcoded mapping for colors and programmatic naming for shapes.
- *
- * @hide
  */
+@Hide
 public final class OemTokenSupport implements CarRemoteComposeDocumentLifecycleListener {
     private static final String TAG = "OEMTokenSupport";
     private static final boolean DEBUG = BuildHelper.isDebuggableBuild()

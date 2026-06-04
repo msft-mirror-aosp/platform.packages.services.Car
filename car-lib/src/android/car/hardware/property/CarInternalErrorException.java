@@ -19,6 +19,7 @@ package android.car.hardware.property;
 
 import static com.android.car.internal.util.DebugUtils.toAreaIdString;
 
+import android.annotation.Hide;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
 import android.car.Car;
@@ -33,13 +34,13 @@ public class CarInternalErrorException extends RuntimeException {
     private final int mVendorErrorCode;
     private final boolean mCanReadVendorErrorCode;
 
-    /** @hide */
+    @Hide
     public CarInternalErrorException(
             int propertyId, int areaId, boolean canReadVendorErrorCode) {
         this(propertyId, areaId, VENDOR_ERROR_CODE_SUCCESS, canReadVendorErrorCode);
     }
 
-    /** @hide */
+    @Hide
     public CarInternalErrorException(
             int propertyId,
             int areaId,

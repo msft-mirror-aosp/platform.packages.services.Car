@@ -16,6 +16,7 @@
 
 package android.car.builtin.remotecompose;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.content.Context;
@@ -38,9 +39,8 @@ import java.util.List;
  * It also implements {@link CarRemoteComposeDocumentBridge} to expose functionality
  * needed by listeners to interact with the remote compose document, such as setting
  * local variables and invalidating the view.
- *
- * @hide
  */
+@Hide
 @RemoteView
 public class CarRemoteComposePlayer extends RemoteComposePlayer
         implements CarRemoteComposeDocumentBridge {
@@ -62,14 +62,14 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
 
     /**
      * Adds a document lifecycle listener to this player.
-     * @hide
      */
+    @Hide
     public void addDocumentLifecycleListener(
             @NonNull CarRemoteComposeDocumentLifecycleListener listener) {
         mDocumentLifecycleListeners.add(listener);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void setDocument(@Nullable RemoteDocument value) {
         super.setDocument(value);
@@ -80,8 +80,8 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
 
     /**
      * Returns the names of the named colors defined in the document.
-     * @hide
      */
+    @Hide
     @Override
     @NonNull
     public String[] getNamedColors() {
@@ -90,8 +90,8 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
 
     /**
      * Returns the names of the named floats defined in the document.
-     * @hide
      */
+    @Hide
     @Override
     @NonNull
     public String[] getNamedFloats() {
@@ -100,8 +100,8 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
 
     /**
      * Sets a local color variable.
-     * @hide
      */
+    @Hide
     @Override
     public void setLocalColor(@NonNull String name, int color) {
         mInner.setLocalColor(name, color);
@@ -109,8 +109,8 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
 
     /**
      * Sets a local float variable.
-     * @hide
      */
+    @Hide
     @Override
     public void setLocalFloat(@NonNull String name, float value) {
         mInner.setLocalFloat(name, value);
@@ -118,8 +118,8 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
 
     /**
      * Invalidate the whole view.
-     * @hide
      */
+    @Hide
     @Override
     public void invalidate() {
         super.invalidate();

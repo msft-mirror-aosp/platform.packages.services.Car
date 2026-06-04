@@ -18,6 +18,7 @@ package android.car.occupantconnection;
 
 
 import android.annotation.CallbackExecutor;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
@@ -225,9 +226,8 @@ public final class CarOccupantConnectionManager extends CarManagerBase {
 
     /**
      * Flags for the error type of connection request.
-     *
-     * @hide
      */
+    @Hide
     @IntDef(flag = false, prefix = {"CONNECTION_ERROR_"}, value = {
             CONNECTION_ERROR_NONE,
             CONNECTION_ERROR_UNKNOWN,
@@ -415,14 +415,14 @@ public final class CarOccupantConnectionManager extends CarManagerBase {
         }
     };
 
-    /** @hide */
+    @Hide
     public CarOccupantConnectionManager(Car car, IBinder service) {
         super(car);
         mService = ICarOccupantConnection.Stub.asInterface(service);
         mPackageName = mCar.getContext().getPackageName();
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mLock) {

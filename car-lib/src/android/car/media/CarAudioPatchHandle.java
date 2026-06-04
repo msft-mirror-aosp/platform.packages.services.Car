@@ -18,6 +18,7 @@ package android.car.media;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.os.Parcel;
@@ -43,9 +44,8 @@ public final class CarAudioPatchHandle implements Parcelable {
      * Construct a audio patch handle container given the system level handle
      * NOTE: Assumes (as it true today), that there is exactly one device port in the source
      * and sink arrays.
-     *
-     * @hide
      */
+    @Hide
     public CarAudioPatchHandle(int patchId,
             @NonNull String sourceAddress,
             @NonNull String sinkAddress) {
@@ -100,27 +100,24 @@ public final class CarAudioPatchHandle implements Parcelable {
 
     /**
      * returns the source address
-     *
-     * @hide
      */
+    @Hide
     public String getSourceAddress() {
         return mSourceAddress;
     }
 
     /**
      * returns the sink address
-     *
-     * @hide
      */
+    @Hide
     public String getSinkAddress() {
         return mSinkAddress;
     }
 
     /**
      * returns the patch handle
-     *
-     * @hide
      */
+    @Hide
     public int getHandleId() {
         return mHandleId;
     }

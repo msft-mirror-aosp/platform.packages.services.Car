@@ -19,6 +19,7 @@ package android.car.settings;
 import static android.car.feature.Flags.FLAG_CAR_NIGHT_GLOBAL_SETTING;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.SystemApi;
 
 /**
@@ -49,43 +50,38 @@ public class CarSettings {
 
         /**
          * Whether default restrictions for users have been set.
-         *
-         * @hide
          */
+        @Hide
         public static final String DEFAULT_USER_RESTRICTIONS_SET =
                 "android.car.DEFAULT_USER_RESTRICTIONS_SET";
 
         /**
          * Developer settings String used to explicitly disable the instrumentation service (when
          * set to {@code "true"}.
-         *
-         * @hide
          */
+        @Hide
         public static final String DISABLE_INSTRUMENTATION_SERVICE =
                 "android.car.DISABLE_INSTRUMENTATION_SERVICE";
 
         /**
          * Developer settings String used to explicitly enable the user switch message when
          * set to {@code "true"}.
-         *
-         * @hide
          */
+        @Hide
         public static final String ENABLE_USER_SWITCH_DEVELOPER_MESSAGE =
                 "android.car.ENABLE_USER_SWITCH_DEVELOPER_MESSAGE";
 
         /**
          * User id of the last foreground user
-         *
-         * @hide
          */
+        @Hide
         public static final String LAST_ACTIVE_USER_ID =
                         "android.car.LAST_ACTIVE_USER_ID";
 
         /**
          * User id of the last persistent (i.e, not counting ephemeral guests) foreground user
-         *
-         * @hide
          */
+        @Hide
         public static final String LAST_ACTIVE_PERSISTENT_USER_ID =
                         "android.car.LAST_ACTIVE_PERSISTENT_USER_ID";
 
@@ -93,9 +89,8 @@ public class CarSettings {
          * Defines global runtime overrides to system bar policy.
          *
          * See {@link com.android.systemui.wm.BarControlPolicy} for value format.
-         *
-         * @hide
          */
+        @Hide
         public static final String SYSTEM_BAR_VISIBILITY_OVERRIDE =
                 "android.car.SYSTEM_BAR_VISIBILITY_OVERRIDE";
 
@@ -186,16 +181,14 @@ public class CarSettings {
 
     /**
      * Default garage mode wake up time 00:00
-     *
-     * @hide
      */
+    @Hide
     public static final int[] DEFAULT_GARAGE_MODE_WAKE_UP_TIME = {0, 0};
 
     /**
      * Default garage mode maintenance window 10 mins.
-     *
-     * @hide
      */
+    @Hide
     public static final int DEFAULT_GARAGE_MODE_MAINTENANCE_WINDOW = 10 * 60 * 1000;
 
     @SystemApi
@@ -238,16 +231,16 @@ public class CarSettings {
         /**
          * Key for a list of devices to automatically connect on Bluetooth.
          * Written to and read by {@link com.android.car.BluetoothDeviceManager}
-         * @hide
          */
+        @Hide
         public static final String KEY_BLUETOOTH_DEVICES =
                 "android.car.KEY_BLUETOOTH_DEVICES";
 
         /**
          * Key for storing temporarily-disconnected devices and profiles.
          * Read and written by {@link com.android.car.BluetoothProfileInhibitManager}.
-         * @hide
          */
+        @Hide
         public static final String KEY_BLUETOOTH_PROFILES_INHIBITED =
                 "android.car.BLUETOOTH_PROFILES_INHIBITED";
 

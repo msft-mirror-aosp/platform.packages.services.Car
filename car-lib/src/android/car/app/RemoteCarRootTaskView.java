@@ -16,6 +16,7 @@
 
 package android.car.app;
 
+import android.annotation.Hide;
 import android.annotation.MainThread;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -52,9 +53,8 @@ import java.util.concurrent.Executor;
  *     in the system. i.e. when the host app has no control over their launching.</li>
  *     <li>Suitable for apps like Assistant or Setup-Wizard.</li>
  * </ul>
- *
- * @hide
  */
+@Hide
 public final class RemoteCarRootTaskView extends RemoteCarTaskView {
     private static final String TAG = RemoteCarRootTaskView.class.getSimpleName();
 

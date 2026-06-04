@@ -18,6 +18,7 @@ package android.car.diagnostic;
 
 import static com.android.car.internal.common.CommonConstants.EMPTY_LONG_ARRAY;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -55,7 +56,7 @@ public final class CarDiagnosticManager extends CarManagerBase {
     @IntDef({FRAME_TYPE_LIVE, FRAME_TYPE_FREEZE})
     public @interface FrameType {}
 
-    /** @hide */
+    @Hide
     public static final @FrameType int[] FRAME_TYPES = {
         FRAME_TYPE_LIVE,
         FRAME_TYPE_FREEZE
@@ -73,7 +74,7 @@ public final class CarDiagnosticManager extends CarManagerBase {
 
     private final CarPermission mVendorExtensionPermission;
 
-    /** @hide */
+    @Hide
     public CarDiagnosticManager(Car car, IBinder service) {
         super(car);
         mService = ICarDiagnostic.Stub.asInterface(service);

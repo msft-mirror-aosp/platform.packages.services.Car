@@ -16,6 +16,7 @@
 package android.car.app;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -42,13 +43,13 @@ public final class CarDisplayCompatManager extends CarManagerBase {
         return builder.build();
     }
 
-    /** @hide */
+    @Hide
     public CarDisplayCompatManager(Car car, @NonNull IBinder service) {
         super(car);
         mCarActivityManager = (CarActivityManager) car.getCarManager(Car.CAR_ACTIVITY_SERVICE);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
     }

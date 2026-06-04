@@ -18,6 +18,7 @@ package android.car.cluster;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DEPRECATED_CODE;
 
+import android.annotation.Hide;
 import android.annotation.SystemApi;
 import android.car.Car;
 import android.car.CarManagerBase;
@@ -99,7 +100,7 @@ public class CarInstrumentClusterManager extends CarManagerBase {
         // No-op
     }
 
-    /** @hide */
+    @Hide
     public CarInstrumentClusterManager(Car car, IBinder unusedService) {
         super(car);
         // No-op
@@ -121,7 +122,7 @@ public class CarInstrumentClusterManager extends CarManagerBase {
         void onClusterActivityStateChanged(String category, Bundle clusterActivityState);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
     }

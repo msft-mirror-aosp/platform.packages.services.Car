@@ -23,6 +23,7 @@ import static android.car.feature.Flags.FLAG_VARIABLE_UPDATE_RATE;
 import static com.android.car.internal.util.DebugUtils.toAreaIdString;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -324,7 +325,7 @@ public final class AreaIdConfig<T> implements Parcelable {
         return toString(null);
     }
 
-    /** @hide */
+    @Hide
     public String toString(@Nullable Integer propertyId) {
         StringBuilder sb = new StringBuilder();
         sb.append("AreaIdConfig{").append("mAreaId=").append(
@@ -406,9 +407,8 @@ public final class AreaIdConfig<T> implements Parcelable {
          * Sets whether variable update rate is supported.
          *
          * This is supposed to be called by CarService only.
-         *
-         * @hide
          */
+        @Hide
         @NonNull
         public Builder<T> setSupportVariableUpdateRate(boolean supportVariableUpdateRate) {
             mSupportVariableUpdateRate = supportVariableUpdateRate;
@@ -417,9 +417,8 @@ public final class AreaIdConfig<T> implements Parcelable {
 
         /**
          * Sets whether this area has a specified min supported value.
-         *
-         * @hide
          */
+        @Hide
         @NonNull
         public Builder<T> setHasMinSupportedValue(boolean hasMinSupportedValue) {
             mHasMinSupportedValue = hasMinSupportedValue;
@@ -428,9 +427,8 @@ public final class AreaIdConfig<T> implements Parcelable {
 
         /**
          * Sets whether this area has a specified max supported value.
-         *
-         * @hide
          */
+        @Hide
         @NonNull
         public Builder<T> setHasMaxSupportedValue(boolean hasMaxSupportedValue) {
             mHasMaxSupportedValue = hasMaxSupportedValue;
@@ -439,9 +437,8 @@ public final class AreaIdConfig<T> implements Parcelable {
 
         /**
          * Sets whether this area has a specified supported value list.
-         *
-         * @hide
          */
+        @Hide
         @NonNull
         public Builder<T> setHasSupportedValuesList(boolean hasSupportedValuesList) {
             mHasSupportedValuesList = hasSupportedValuesList;

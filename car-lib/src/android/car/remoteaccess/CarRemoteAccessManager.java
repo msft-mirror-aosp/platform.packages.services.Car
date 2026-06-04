@@ -22,6 +22,7 @@ import static com.android.car.internal.common.CommonConstants.EMPTY_INT_ARRAY;
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -125,7 +126,7 @@ public final class CarRemoteAccessManager extends CarManagerBase {
     @SystemApi
     public static final int NEXT_POWER_STATE_SUSPEND_TO_DISK = 4;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "NEXT_POWER_STATE_", value = {
             NEXT_POWER_STATE_ON,
@@ -152,7 +153,7 @@ public final class CarRemoteAccessManager extends CarManagerBase {
     @FlaggedApi(FLAG_SERVERLESS_REMOTE_ACCESS)
     public static final int TASK_TYPE_ENTER_GARAGE_MODE = 1;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"TASK_TYPE_"}, value = {
             TASK_TYPE_CUSTOM,
             TASK_TYPE_ENTER_GARAGE_MODE,
@@ -166,9 +167,8 @@ public final class CarRemoteAccessManager extends CarManagerBase {
 
     /**
      * Sets fake feature flag for unit testing.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public void setFeatureFlags(FeatureFlags fakeFeatureFlags) {
         mFeatureFlags = fakeFeatureFlags;
@@ -374,13 +374,13 @@ public final class CarRemoteAccessManager extends CarManagerBase {
         void onShutdownStarting(@NonNull CompletableRemoteTaskFuture future);
     }
 
-    /** @hide */
+    @Hide
     public CarRemoteAccessManager(ICarBase car, IBinder service) {
         super(car);
         mService = ICarRemoteAccessService.Stub.asInterface(service);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         // Nothing to do.

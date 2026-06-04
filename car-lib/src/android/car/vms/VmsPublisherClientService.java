@@ -17,6 +17,7 @@
 package android.car.vms;
 
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -95,9 +96,7 @@ public abstract class VmsPublisherClientService extends Service {
         return new Binder();
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @VisibleForTesting
     protected void onCarLifecycleChanged(Car car, boolean ready) {
         if (DBG) Slog.d(TAG, "Car service ready: " + ready);

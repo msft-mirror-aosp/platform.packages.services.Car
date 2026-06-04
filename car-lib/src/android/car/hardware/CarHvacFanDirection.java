@@ -16,6 +16,7 @@
 
 package android.car.hardware;
 
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.SystemApi;
 
@@ -57,7 +58,7 @@ public final class CarHvacFanDirection {
      */
     public static final int FACE_DEFROST_AND_FLOOR = 0x07;
 
-    /**@hide*/
+    @Hide
     @IntDef(value = {
             UNKNOWN,
             FACE,

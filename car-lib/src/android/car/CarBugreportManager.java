@@ -17,6 +17,7 @@
 package android.car;
 
 import android.annotation.FloatRange;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.RequiresPermission;
@@ -47,9 +48,8 @@ public final class CarBugreportManager extends CarManagerBase {
      * Callback from carbugreport manager. Callback methods are always called on the main thread.
      */
     public abstract static class CarBugreportManagerCallback {
-        /**
-         * @hide
-         */
+
+        @Hide
         @Retention(RetentionPolicy.SOURCE)
         @IntDef(prefix = {"CAR_BUGREPORT_ERROR_"}, value = {
                 CAR_BUGREPORT_DUMPSTATE_FAILED,
@@ -105,8 +105,8 @@ public final class CarBugreportManager extends CarManagerBase {
 
     /**
      * Internal wrapper class to service.
-     * @hide
      */
+    @Hide
     private static final class CarBugreportManagerCallbackWrapper extends
             ICarBugreportCallback.Stub {
 
@@ -157,8 +157,8 @@ public final class CarBugreportManager extends CarManagerBase {
      * Get an instance of the CarBugreportManager
      *
      * Should not be obtained directly by clients, use {@link Car#getCarManager(String)} instead.
-     * @hide
      */
+    @Hide
     public CarBugreportManager(Car car, IBinder service) {
         super(car);
         mService = ICarBugreportService.Stub.asInterface(service);
@@ -190,9 +190,8 @@ public final class CarBugreportManager extends CarManagerBase {
 
     /**
      * Similar to {@link requestBugreport()} above, but runs with {@code dumpstateDryRun=true}.
-     *
-     * @hide
      */
+    @Hide
     @RequiresPermission(android.Manifest.permission.DUMP)
     @VisibleForTesting
     public void requestBugreportForTesting(
@@ -244,9 +243,7 @@ public final class CarBugreportManager extends CarManagerBase {
         }
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Override
     public void onCarDisconnected() {
     }

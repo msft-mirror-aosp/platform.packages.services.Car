@@ -16,13 +16,13 @@
 
 package android.car.app;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 
 /**
  * A callback interface for {@link RemoteCarDefaultRootTaskView}.
- *
- * @hide
  */
+@Hide
 public interface RemoteCarDefaultRootTaskViewCallback
         extends RemoteCarTaskViewCallback<RemoteCarDefaultRootTaskView> {
     /**
