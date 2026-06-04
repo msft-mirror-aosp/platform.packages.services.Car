@@ -2678,7 +2678,6 @@
             android:name="com.android.settings.Settings$ChangeWifiStateActivity"
             android:enabled="false"
             android:exported="false"
-            android:featureFlag="com.android.settings.flags.deeplink_apps_25q4"
             tools:node="merge"
             tools:replace="android:exported">
             <intent-filter tools:node="removeAll"/>
@@ -3535,7 +3534,6 @@
             android:name="com.android.settings.Settings$SpecialAccessSettingsActivity"
             android:enabled="false"
             android:exported="false"
-            android:featureFlag="com.android.settings.flags.deeplink_apps_25q4"
             tools:node="merge"
             tools:replace="android:exported, android:enabled">
             <intent-filter tools:node="removeAll"/>
