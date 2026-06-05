@@ -54,6 +54,7 @@ import com.android.window.flags.Flags;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.automotive.utility.TestRunningTaskInfoBuilder;
+import com.android.wm.shell.common.ShellExecutor;
 
 import org.junit.After;
 import org.junit.Before;
@@ -90,6 +91,8 @@ public class AutoCaptionControllerTest {
     private AutoDecorManager mAutoDecorManager;
     @Mock
     private AutoTaskRepository mAutoTaskRepository;
+    @Mock
+    private ShellExecutor mShellMainExecutor;
     @Mock
     private CarPackageManager mCarPackageManager;
     @Mock
@@ -131,8 +134,14 @@ public class AutoCaptionControllerTest {
             return mCar;
         }).when(() -> Car.createCar(any(), any(), anyLong(), any()));
 
+        ExtendedMockito.doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(mShellMainExecutor).execute(any(Runnable.class));
+
         mController = new AutoCaptionController(mContext, mShellTaskOrganizer, mAutoTaskRepository,
-                mRootTaskDisplayAreaOrganizer, mAutoDecorManager, mAutoSurfaceTransactionFactory);
+                mRootTaskDisplayAreaOrganizer, mAutoDecorManager, mAutoSurfaceTransactionFactory,
+                mShellMainExecutor);
 
         ArgumentCaptor<AutoTaskRepository.AutoAppTaskListener> autoAppTaskListenerCaptor =
                 ArgumentCaptor.forClass(AutoTaskRepository.AutoAppTaskListener.class);

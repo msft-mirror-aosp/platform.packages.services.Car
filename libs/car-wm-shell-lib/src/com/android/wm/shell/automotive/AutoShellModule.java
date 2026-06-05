@@ -172,17 +172,20 @@ public abstract class AutoShellModule {
             RootTaskDisplayAreaOrganizer rootTaskDisplayAreaOrganizer,
             AutoDecorManager autoDecorManager,
             AutoSurfaceTransactionFactory autoSurfaceTransactionFactory,
-            Optional<CarWmShellProxyInjector> proxyInjectorOptional) {
+            Optional<CarWmShellProxyInjector> proxyInjectorOptional,
+            @ShellMainThread ShellExecutor shellMainExecutor) {
         if (isSecondaryMUMDScalableUIEnabled()
                 && proxyInjectorOptional.isPresent()) {
             return new RemoteAutoCaptionController(context,
                     proxyInjectorOptional.get().getShellTaskOrganizerProxy(),
                     autoTaskRepository,
                     proxyInjectorOptional.get().getRootTaskDisplayAreaOrganizerProxy(),
-                    autoDecorManager, autoSurfaceTransactionFactory);
+                    autoDecorManager, autoSurfaceTransactionFactory,
+                    shellMainExecutor);
         } else {
             return new AutoCaptionController(context, shellTaskOrganizer, autoTaskRepository,
-                    rootTaskDisplayAreaOrganizer, autoDecorManager, autoSurfaceTransactionFactory);
+                    rootTaskDisplayAreaOrganizer, autoDecorManager, autoSurfaceTransactionFactory,
+                    shellMainExecutor);
         }
     }
 
@@ -225,13 +228,15 @@ public abstract class AutoShellModule {
     @Provides
     static AutoTaskRepository provideAutoTaskRepository(Context context,
             ShellTaskOrganizer shellTaskOrganizer,
-            Optional<CarWmShellProxyInjector> proxyInjector) {
+            Optional<CarWmShellProxyInjector> proxyInjector,
+            @ShellMainThread ShellExecutor shellMainExecutor) {
         if (isSecondaryMUMDScalableUIEnabled()) {
             return new RemoteAutoTaskRepository(context,
                     proxyInjector.map(CarWmShellProxyInjector::getShellTaskOrganizerProxy)
-                                .orElse(null));
+                                .orElse(null),
+                    shellMainExecutor);
         } else {
-            return new AutoTaskRepository(context, shellTaskOrganizer);
+            return new AutoTaskRepository(context, shellTaskOrganizer, shellMainExecutor);
         }
     }
 }
