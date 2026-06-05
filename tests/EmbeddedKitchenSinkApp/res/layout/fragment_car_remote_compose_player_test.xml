@@ -23,4 +23,13 @@
 
     <include layout="@layout/color_select_and_preview" />
 
+    <Button
+        android:id="@+id/btn_pin_widget"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:backgroundTint="?oemColorPrimary"
+        android:textColor="?oemColorOnPrimary"
+        android:text="@string/pin_widget_button_text" />
+
 </LinearLayout>

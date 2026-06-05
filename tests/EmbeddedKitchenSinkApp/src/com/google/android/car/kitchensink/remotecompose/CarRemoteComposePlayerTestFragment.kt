@@ -27,9 +27,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.Spinner
+import android.widget.Toast
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -120,6 +122,25 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
 
         updatePreview()
         registerWidgetPreview()
+
+        view.findViewById<Button>(R.id.btn_pin_widget).setOnClickListener {
+            pinWidget()
+        }
+    }
+
+    private fun pinWidget() {
+        val context = context ?: return
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        val provider = ComponentName(context, WidgetProvider::class.java)
+
+        if (appWidgetManager.isRequestPinAppWidgetSupported) {
+            val success = appWidgetManager.requestPinAppWidget(provider, null, null)
+            Toast.makeText(context, "Pin request sent: $success", Toast.LENGTH_SHORT).show()
+            Log.d("CarRemoteComposePlayerTestFragment", "requestPinAppWidget sent: $success")
+        } else {
+            Toast.makeText(context, "Pin not supported", Toast.LENGTH_SHORT).show()
+            Log.e("CarRemoteComposePlayerTestFragment", "isRequestPinAppWidgetSupported is false!")
+        }
     }
 
     private fun updatePreview() {
