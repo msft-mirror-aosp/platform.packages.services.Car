@@ -4466,7 +4466,7 @@
     "GENERAL_SAFETY_REGULATION_COMPLIANCE": {
       "propertyName": "GENERAL_SAFETY_REGULATION_COMPLIANCE",
       "propertyId": 289410887,
-      "description": "EU's General security regulation compliance requirement.",
+      "description": "EU's General safety regulation compliance requirement.",
       "propertyType": "Integer",
       "areaType": "GLOBAL",
       "changeMode": "STATIC",

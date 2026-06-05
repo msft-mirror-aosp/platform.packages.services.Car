@@ -6790,9 +6790,9 @@ public final class VehiclePropertyIds {
     public static final int TRAILER_PRESENT = 289410885;
 
     /**
-     * EU's General security regulation compliance requirement.
+     * EU's General safety regulation compliance requirement.
      *
-     * <p>Returns whether general security regulation compliance is required, if
+     * <p>Returns whether general safety regulation compliance is required, if
      * so, what type of requirement. See {@link GsrComplianceType} for possible enums.
      *
      * <p>Property Config:
