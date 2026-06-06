@@ -30,13 +30,13 @@
     <color name="color_shadow">#000000</color>
     <color name="color_outline_variant">@color/color_neutral_variant_palette_30</color>
     <color name="color_surface_tint">@color/color_primary_palette_80</color>
-    <color name="color_surface_dim">#0f1417</color>
-    <color name="color_surface_bright">#353a3d</color>
-    <color name="color_surface_container">#1c2024</color>
+    <color name="color_surface_dim">@color/color_neutral_palette_10</color>
+    <color name="color_surface_bright">@color/color_neutral_palette_20</color>
+    <color name="color_surface_container">@color/color_neutral_palette_10</color>
     <color name="color_surface_container_low">@color/color_neutral_palette_10</color>
-    <color name="color_surface_container_lowest">#0a0f12</color>
-    <color name="color_surface_container_high">#262b2e</color>
-    <color name="color_surface_container_highest">#313539</color>
+    <color name="color_surface_container_lowest">@color/color_neutral_palette_0</color>
+    <color name="color_surface_container_high">@color/color_neutral_palette_20</color>
+    <color name="color_surface_container_highest">@color/color_neutral_palette_20</color>
 
     <color name="color_blue">#0057CC</color>
     <color name="color_on_blue">#FFFFFF</color>
