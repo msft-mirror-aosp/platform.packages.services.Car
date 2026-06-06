@@ -115,6 +115,36 @@ public final class InputSanitizationUtilsUnitTest {
     }
 
     @Test
+    public void sanitizeUpdateRateHz_returnsMinUpdateRateHzIfNaN() {
+        assertThat(
+                        InputSanitizationUtils.sanitizeUpdateRateHz(
+                                CAR_PROPERTY_CONFIG_BUILDER
+                                        .setChangeMode(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS)
+                                        .setMinSampleRate(MIN_UPDATE_RATE_HZ)
+                                        .setMaxSampleRate(MAX_UPDATE_RATE_HZ)
+                                        .build(),
+                                Float.NaN))
+                .isEqualTo(MIN_UPDATE_RATE_HZ);
+    }
+
+    @Test
+    public void sanitizeUpdateRateHz_returnsMinUpdateRateHzIfInfinity() {
+        assertThat(
+                        InputSanitizationUtils.sanitizeUpdateRateHz(
+                                CAR_PROPERTY_CONFIG_BUILDER
+                                        .setChangeMode(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS)
+                                        .setMinSampleRate(MIN_UPDATE_RATE_HZ)
+                                        .setMaxSampleRate(MAX_UPDATE_RATE_HZ)
+                                        .build(),
+                                Float.POSITIVE_INFINITY))
+                .isEqualTo(MIN_UPDATE_RATE_HZ);
+    }
+
+    @Test
     public void testIsVurAllowed() {
         CarPropertyConfig config = mock(CarPropertyConfig.class);
         when(config.getChangeMode()).thenReturn(

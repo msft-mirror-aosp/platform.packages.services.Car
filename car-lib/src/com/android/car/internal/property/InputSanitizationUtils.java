@@ -57,6 +57,8 @@ public final class InputSanitizationUtils {
         if (carPropertyConfig.getChangeMode()
                 != CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS) {
             sanitizedUpdateRateHz = CarPropertyManager.SENSOR_RATE_ONCHANGE;
+        } else if (!Float.isFinite(sanitizedUpdateRateHz)) {
+            sanitizedUpdateRateHz = carPropertyConfig.getMinSampleRate();
         } else if (sanitizedUpdateRateHz > carPropertyConfig.getMaxSampleRate()) {
             sanitizedUpdateRateHz = carPropertyConfig.getMaxSampleRate();
         } else if (sanitizedUpdateRateHz < carPropertyConfig.getMinSampleRate()) {
