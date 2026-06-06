@@ -82,6 +82,7 @@ java_defaults {
         "framework-bluetooth.stubs.module_lib",
         "framework-location.stubs.module_lib",
         "modules-utils-preconditions",
+        "android.appwidget.flags-aconfig-java",
     ],
     installable: true,
     // TODO(b/288271411): enable it when car mainline module is supported
@@ -141,6 +142,7 @@ droidstubs {
         "--stub-packages android.car*",
         "--error UnflaggedApi",
     ],
+    api_surface: "public",
     installable: false,
     check_api: {
         last_released: {
@@ -168,9 +170,9 @@ droidstubs {
         "--hide UnavailableSymbol",
         "--hide HiddenSuperclass",
         "--stub-packages android.car*",
-        "--show-annotation android.annotation.SystemApi",
         "--error UnflaggedApi",
     ],
+    api_surface: "system",
     installable: false,
     check_api: {
         last_released: {
@@ -196,9 +198,8 @@ droidstubs {
         "--hide HiddenSuperclass",
         "--hide UnavailableSymbol",
         "--stub-packages android.car*",
-        "--show-annotation android.annotation.TestApi",
-        "--show-annotation android.annotation.SystemApi",
     ],
+    api_surface: "test",
     installable: false,
     check_api: {
         current: {
@@ -230,6 +231,7 @@ droidstubs {
         "--hide UnavailableSymbol",
         "--stub-packages android.car*",
     ],
+    api_surface: "public",
     installable: false,
 
     // Use the compatibility check properties to supply the previously released API to which
@@ -249,6 +251,7 @@ droidstubs {
     srcs: [
         "src/**/*.java",
     ],
+    api_surface: "public",
     create_doc_stubs: true,
     annotations_enabled: true,
     previous_api: ":android.car.api.combined.public.latest",
@@ -317,7 +320,6 @@ droiddoc {
     proofread_file: "ds-sdk-docs-proofrerad.txt",
     // See doclava docs in https://github.com/tinks/doclava.
     // See error numbers in external/doclava/src/com/google/doclava/Errors.java.
-    // TODO(b/163831343): Add -werror -lerror to catch bad javadocs
     flags: [
         "-android -manifest $(location AndroidManifest.xml) -toroot / -devsite -yamlV2 " +
             "-metalavaApiSince -hide 111 -hide 113 -hide 125 -hide 126 -hide 127 -hide 128 " +
@@ -432,7 +434,7 @@ filegroup {
 genrule_defaults {
     name: "car_signature_to_jdiff_defaults",
     tools: ["metalava"],
-    cmd: "$(location metalava) signature-to-jdiff --strip $(in) $(out)",
+    cmd: "$(location metalava) signature-to-jdiff $(in) $(out)",
     dist: {
         targets: ["dist_files"],
     },

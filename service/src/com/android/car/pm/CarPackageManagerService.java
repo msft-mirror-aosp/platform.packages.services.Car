@@ -23,16 +23,19 @@ import static android.car.content.pm.CarPackageManager.BLOCKING_INTENT_EXTRA_BLO
 import static android.car.content.pm.CarPackageManager.BLOCKING_INTENT_EXTRA_DISPLAY_ID;
 import static android.car.content.pm.CarPackageManager.BLOCKING_INTENT_EXTRA_IS_ROOT_ACTIVITY_DO;
 import static android.car.content.pm.CarPackageManager.BLOCKING_INTENT_EXTRA_ROOT_ACTIVITY_NAME;
+import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STARTING;
+import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPED;
+import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPING;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_SWITCHING;
 
 import static com.android.car.CarServiceUtils.checkCalledByPackage;
-import static com.android.car.CarServiceUtils.getHandlerThread;
-import static com.android.car.CarServiceUtils.isEventOfType;
+import static com.android.car.CarServiceUtils.acquireHandlerThread;
 import static com.android.car.CarServiceUtils.releaseHandlerThread;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.SuppressLint;
 import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.PendingIntent;
@@ -46,6 +49,7 @@ import android.car.builtin.app.TaskInfoHelper;
 import android.car.builtin.content.pm.PackageManagerHelper;
 import android.car.builtin.os.BuildHelper;
 import android.car.builtin.os.ServiceManagerHelper;
+import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
 import android.car.content.pm.AppBlockingPackageInfo;
 import android.car.content.pm.CarAppBlockingPolicy;
@@ -75,6 +79,7 @@ import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.content.pm.Signature;
 import android.content.res.Resources;
+import android.hardware.display.DisplayManager;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -88,6 +93,7 @@ import android.os.ServiceSpecificException;
 import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.UserHandle;
+import android.os.UserManager;
 import android.text.TextUtils;
 import android.util.ArraySet;
 import android.util.Log;
@@ -123,8 +129,10 @@ import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -153,17 +161,26 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     private static final String PROPERTY_RO_DRIVING_SAFETY_REGION =
             "ro.android.car.drivingsafetyregion";
-    private static final int ABA_LAUNCH_TIMEOUT_MS = 1_000;
+    private static final int ABA_LAUNCH_TIMEOUT_MS = 500;
+    private static final int ABA_DELAYED_LAUNCH_TIMEOUT_MS = 1_000;
 
     private final Context mContext;
     private final CarActivityService mActivityService;
     private final PackageManager mPackageManager;
     private final ActivityManager mActivityManager;
+    private final UserManager mUserManager;
+    private final DisplayManager mDisplayManager;
+    private final CarServiceHelperWrapper mCarServiceHelperWrapper;
     private final IBinder mWindowManagerBinder;
 
-    private final HandlerThread mHandlerThread = getHandlerThread(HANDLER_THREAD_NAME);
+    private final HandlerThread mHandlerThread = acquireHandlerThread(HANDLER_THREAD_NAME);
     private final PackageHandler mHandler = new PackageHandler(mHandlerThread.getLooper(), this);
     private final Object mLock = new Object();
+
+    @VisibleForTesting
+    Handler getHandler() {
+        return mHandler;
+    }
 
     // For dumpsys logging.
     private final LocalLog mBlockedActivityLogs = new LocalLog(LOG_SIZE);
@@ -181,7 +198,10 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     private final List<String> mAllowedAppInstallSources;
 
     @GuardedBy("mLock")
-    private final SparseArray<ComponentName> mTopActivityWithDialogPerDisplay = new SparseArray<>();
+    private final SparseArray<TaskInfo> mTopTaskWithDialogPerDisplay = new SparseArray<>();
+
+    @GuardedBy("mLock")
+    private final SparseArray<TaskInfo> mTaskWithDialogPerRootTask = new SparseArray<>();
 
     /**
      * Hold policy set from policy service or client.
@@ -209,9 +229,11 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     private final CarUxRestrictionsManagerService mCarUxRestrictionsService;
     private final CarOccupantZoneService mCarOccupantZoneService;
     private final boolean mEnableActivityBlocking;
+    private final boolean mIsUsingAutoTaskStackWindowing;
 
     private final ComponentName mActivityBlockingActivity;
     // Memorize the target of ABA to defend bypassing it with launching two Activities continuously.
+    // TODO (b/474657949): Make parts of CPMS like mBlockingActivityTargets root task aware.
     private final SparseArray<TaskInfo> mBlockingActivityTargets = new SparseArray<>();
     private final SparseLongArray mBlockingActivityLaunchTimes = new SparseLongArray();
     private final boolean mPreventTemplatedAppsFromShowingDialog;
@@ -228,7 +250,20 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     // For multi-display, monitor blocking ui task information for each display.
     @GuardedBy("mLock")
     private final SparseArray<TaskInfo> mBlockingUiTaskInfoPerDisplay = new SparseArray<>();
+    // K: task id, V: Task info of a task.
+    // For multi-display, monitor all tasks for each display to maintain correct Z-order.
+    @VisibleForTesting
+    @GuardedBy("mLock")
+    final LinkedHashMap<Integer, TaskInfo> mTasks = new LinkedHashMap<>();
+    // List of active users in the system.
+    @VisibleForTesting
+    @GuardedBy("mLock")
+    final ArraySet<Integer> mActiveUsers = new ArraySet<>();
     private final VendorServiceController mVendorServiceController;
+
+    @VisibleForTesting
+    final Runnable mActivityBlockingControlRunnable =
+            this::blockTopActivitiesOnAllDisplaysIfNecessary;
 
     // Information related to when the installed packages should be parsed for building a allow and
     // block list
@@ -247,12 +282,20 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     private final SparseIntArray mLastKnownDisplayIdForTask = new SparseIntArray();
 
     private final UserLifecycleListener mUserLifecycleListener = event -> {
-        if (!isEventOfType(TAG, event, USER_LIFECYCLE_EVENT_TYPE_SWITCHING)) {
-            return;
-        }
-
-        synchronized (mLock) {
-            resetTempAllowedActivitiesLocked();
+        int eventType = event.getEventType();
+        if (eventType == USER_LIFECYCLE_EVENT_TYPE_SWITCHING) {
+            synchronized (mLock) {
+                resetTempAllowedActivitiesLocked();
+            }
+        } else if (eventType == USER_LIFECYCLE_EVENT_TYPE_STARTING) {
+            synchronized (mLock) {
+                mActiveUsers.add(event.getUserId());
+            }
+        } else if (eventType == USER_LIFECYCLE_EVENT_TYPE_STOPPING
+                || eventType == USER_LIFECYCLE_EVENT_TYPE_STOPPED) {
+            synchronized (mLock) {
+                mActiveUsers.remove(event.getUserId());
+            }
         }
     };
 
@@ -272,28 +315,49 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     public CarPackageManagerService(Context context,
             CarUxRestrictionsManagerService uxRestrictionsService,
             CarActivityService activityService, CarOccupantZoneService carOccupantZoneService) {
+        this(context, uxRestrictionsService, activityService, carOccupantZoneService,
+                CarServiceHelperWrapper.getInstance(),
+                context.getPackageManager(),
+                context.getSystemService(ActivityManager.class),
+                context.getSystemService(UserManager.class),
+                context.getSystemService(DisplayManager.class));
+    }
+
+    @VisibleForTesting
+    CarPackageManagerService(Context context,
+            CarUxRestrictionsManagerService uxRestrictionsService,
+            CarActivityService activityService, CarOccupantZoneService carOccupantZoneService,
+            CarServiceHelperWrapper carServiceHelperWrapper, PackageManager packageManager,
+            ActivityManager activityManager, UserManager userManager,
+            DisplayManager displayManager) {
         mContext = context;
         mCarUxRestrictionsService = uxRestrictionsService;
         mActivityService = activityService;
         mCarOccupantZoneService = carOccupantZoneService;
-        mPackageManager = mContext.getPackageManager();
-        mActivityManager = mContext.getSystemService(ActivityManager.class);
+        mPackageManager = packageManager;
+        mActivityManager = activityManager;
+        mUserManager = userManager;
+        mDisplayManager = displayManager;
+        mCarServiceHelperWrapper = carServiceHelperWrapper;
         mWindowManagerBinder = ServiceManagerHelper.getService(Context.WINDOW_SERVICE);
-        Resources res = context.getResources();
-        mEnableActivityBlocking = res.getBoolean(R.bool.enableActivityBlockingForSafety);
-        String blockingActivity = res.getString(R.string.activityBlockingActivity);
+        Resources resources = context.getResources();
+        mEnableActivityBlocking = resources.getBoolean(R.bool.enableActivityBlockingForSafety);
+        String blockingActivity = resources.getString(R.string.activityBlockingActivity);
         mActivityBlockingActivity = ComponentName.unflattenFromString(blockingActivity);
         if (mEnableActivityBlocking && mActivityBlockingActivity == null) {
             Slogf.wtf(TAG, "mActivityBlockingActivity can't be null when enabled");
         }
         mAllowedAppInstallSources = Arrays.asList(
-                res.getStringArray(R.array.allowedAppInstallSources));
+                resources.getStringArray(R.array.allowedAppInstallSources));
         mVendorServiceController = new VendorServiceController(
                 mContext, mHandler.getLooper());
         mPreventTemplatedAppsFromShowingDialog =
-                res.getBoolean(R.bool.config_preventTemplatedAppsFromShowingDialog);
-        mTemplateActivityClassName = res.getString(R.string.config_template_activity_class_name);
+                resources.getBoolean(R.bool.config_preventTemplatedAppsFromShowingDialog);
+        mTemplateActivityClassName = resources.getString(
+                R.string.config_template_activity_class_name);
         mBlockingUiCommandListenerMediator = new BlockingUiCommandListenerMediator();
+        mIsUsingAutoTaskStackWindowing = resources.getBoolean(
+                R.bool.config_isUsingAutoTaskStackWindowing);
     }
 
     @Override
@@ -363,7 +427,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             }
         }
         if (!bypass) { // block top activities if bypassing is disabled.
-            mHandler.post(this::blockTopActivitiesOnAllDisplaysIfNecessary);
+            mHandler.post(this::scheduleActivityBlockingCheck);
         }
     }
 
@@ -451,20 +515,33 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 Slogf.d(TAG, "isActivityDistractionOptimized" + dumpPoliciesLocked(false));
             }
 
-            if (mTempAllowedActivities.contains(getComponentNameString(packageName,
-                    className))) {
+            if (mTempAllowedActivities.contains(getComponentNameString(packageName, className))) {
                 return true;
             }
 
-            for (int i = mTopActivityWithDialogPerDisplay.size() - 1; i >= 0; i--) {
-                ComponentName activityWithDialog = mTopActivityWithDialogPerDisplay.get(
-                        mTopActivityWithDialogPerDisplay.keyAt(i));
-                if (activityWithDialog.getClassName().equals(className)
-                        && activityWithDialog.getPackageName().equals(packageName)) {
-                    return false;
+            if (mIsUsingAutoTaskStackWindowing) {
+                for (int i = mTaskWithDialogPerRootTask.size() - 1; i >= 0; i--) {
+                    TaskInfo taskWithDialog = mTaskWithDialogPerRootTask.valueAt(i);
+                    if (taskWithDialog.topActivity.getClassName().equals(className)
+                            && taskWithDialog.topActivity.getPackageName().equals(packageName)) {
+                        if (DBG) {
+                            Slogf.d(TAG, "Found dialog in root task, blocking: %s", taskWithDialog);
+                        }
+                        return false;
+                    }
+                }
+            } else {
+                for (int i = mTopTaskWithDialogPerDisplay.size() - 1; i >= 0; i--) {
+                    TaskInfo taskWithDialog = mTopTaskWithDialogPerDisplay.valueAt(i);
+                    if (taskWithDialog.topActivity.getClassName().equals(className)
+                            && taskWithDialog.topActivity.getPackageName().equals(packageName)) {
+                        if (DBG) {
+                            Slogf.d(TAG, "Found dialog on display, blocking: %s", taskWithDialog);
+                        }
+                        return false;
+                    }
                 }
             }
-
             if (searchFromClientPolicyBlocklistsLocked(packageName)) {
                 return false;
             }
@@ -655,10 +732,14 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             setDrivingSafetyRegionWithCheckLocked(safetyRegion);
             mHandler.requestInit();
         }
-        UserLifecycleEventFilter userSwitchingEventFilter = new UserLifecycleEventFilter.Builder()
-                .addEventType(USER_LIFECYCLE_EVENT_TYPE_SWITCHING).build();
+        UserLifecycleEventFilter userEventFilter = new UserLifecycleEventFilter.Builder()
+                .addEventType(USER_LIFECYCLE_EVENT_TYPE_SWITCHING)
+                .addEventType(USER_LIFECYCLE_EVENT_TYPE_STARTING)
+                .addEventType(USER_LIFECYCLE_EVENT_TYPE_STOPPING)
+                .addEventType(USER_LIFECYCLE_EVENT_TYPE_STOPPED)
+                .build();
         CarLocalServices.getService(CarUserService.class).addUserLifecycleListener(
-                userSwitchingEventFilter, mUserLifecycleListener);
+                userEventFilter, mUserLifecycleListener);
         CarLocalServices.getService(CarPowerManagementService.class).addPowerPolicyListener(
                 new CarPowerPolicyFilter.Builder().setComponents(PowerComponent.DISPLAY).build(),
                 mDisplayPowerPolicyListener);
@@ -683,6 +764,8 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             mActivityDenylistPackages.clear();
             mClientPolicies.clear();
             mBlockingUiTaskInfoPerDisplay.clear();
+            mTasks.clear();
+            mActiveUsers.clear();
             if (mProxies != null) {
                 for (AppBlockingPolicyProxy proxy : mProxies) {
                     proxy.disconnect();
@@ -712,6 +795,11 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         }
     }
 
+    private void scheduleActivityBlockingCheck() {
+        mHandler.removeCallbacks(mActivityBlockingControlRunnable);
+        mHandler.postDelayed(mActivityBlockingControlRunnable, ABA_DELAYED_LAUNCH_TIMEOUT_MS);
+    }
+
     /**
      * Reset driving stat and all dynamically added allow list so that region information for
      * all packages are reset. This also resets one time allow list.
@@ -728,6 +816,23 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     // run from HandlerThread
     private void doHandleInit() {
         startAppBlockingPolicies();
+
+        List<ActivityManager.RunningTaskInfo> tasks =
+                mActivityService.getAllTasksInternal(Display.INVALID_DISPLAY);
+        List<UserHandle> userHandles = UserManagerHelper.getUserHandles(mUserManager,
+                /* excludeDying= */ true);
+        synchronized (mLock) {
+            for (int i = tasks.size() - 1; i >= 0; i--) {
+                ActivityManager.RunningTaskInfo taskInfo = tasks.get(i);
+                mTasks.put(taskInfo.taskId, taskInfo);
+            }
+            for (UserHandle userHandle : userHandles) {
+                if (mUserManager.isUserRunning(userHandle)) {
+                    mActiveUsers.add(userHandle.getIdentifier());
+                }
+            }
+        }
+
         IntentFilter pkgParseIntent = new IntentFilter();
         for (String action : mPackageManagerActions) {
             pkgParseIntent.addAction(action);
@@ -829,7 +934,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
         // Generate allowlist and denylist mapping for the package
         updateActivityAllowlistAndDenylistMap(packageName);
-        mHandler.post(this::blockTopActivitiesOnAllDisplaysIfNecessary);
+        mHandler.post(this::scheduleActivityBlockingCheck);
     }
 
     private void doHandleRelease() {
@@ -870,7 +975,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 Slogf.d(TAG, "policy set:" + dumpPoliciesLocked(false));
             }
         }
-        mHandler.post(this::blockTopActivitiesOnAllDisplaysIfNecessary);
+        mHandler.post(this::scheduleActivityBlockingCheck);
     }
 
     @Nullable
@@ -1309,6 +1414,8 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             writer.println(mCurrentDrivingSafetyRegion);
             writer.print("mTempAllowedActivities:");
             writer.println(mTempAllowedActivities);
+            writer.print("mActiveUsers:");
+            writer.println(mActiveUsers);
             writer.println("Car service overlay packages property name: "
                     + PackageManagerHelper.PROPERTY_CAR_SERVICE_OVERLAY_PACKAGES);
             writer.println("Car service overlay packages: "
@@ -1369,6 +1476,35 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         return sb.toString();
     }
 
+    private List<TaskInfo> getVisibleTasksForActiveUsers() {
+        return getVisibleTasksForActiveUsers(Display.INVALID_DISPLAY);
+    }
+
+    /**
+     * Only monitor tasks for the active users. Since the task list is maintained by the task
+     * listener events, an onTaskVanished is required for tasks to be removed from the task list.
+     * But when a user switch happens, the old user tasks are removed after some time which delays
+     * the onTaskVanished callback, thus the task remains in the task list. See b/477073324 for the
+     * investigation.
+     */
+    @VisibleForTesting
+    List<TaskInfo> getVisibleTasksForActiveUsers(int displayId) {
+        ArrayList<TaskInfo> tasksToReturn = new ArrayList<>();
+        synchronized (mLock) {
+            for (TaskInfo taskInfo : mTasks.values()) {
+                int userId = TaskInfoHelper.getUserId(taskInfo);
+                if (TaskInfoHelper.isVisible(taskInfo) && mActiveUsers.contains(userId)
+                        && (displayId == Display.INVALID_DISPLAY
+                                || displayId == TaskInfoHelper.getDisplayId(taskInfo))) {
+                    tasksToReturn.add(taskInfo);
+                }
+            }
+        }
+        // Reverse the order so that the resultant order is top to bottom.
+        Collections.reverse(tasksToReturn);
+        return tasksToReturn;
+    }
+
     /**
      * Returns whether UX restrictions is required for the given display.
      *
@@ -1399,7 +1535,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
      * Blocks top activities on all displays if necessary.
      */
     private void blockTopActivitiesOnAllDisplaysIfNecessary() {
-        List<? extends TaskInfo> visibleTasks = mActivityService.getVisibleTasksInternal();
+        List<TaskInfo> visibleTasks = getVisibleTasksForActiveUsers();
         ArrayList<Integer> restrictedDisplayIds = new ArrayList<>();
         synchronized (mLock) {
             for (int i = 0; i < mUxRestrictionsListeners.size(); i++) {
@@ -1433,7 +1569,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     /**
      * Blocks top activities on the given display if necessary.
      */
-    private void blockTopActivitiesOnDisplayIfNecessary(List<? extends TaskInfo> visibleTasks,
+    private void blockTopActivitiesOnDisplayIfNecessary(List<TaskInfo> visibleTasks,
             int displayId) {
         Set<Integer> rootTasksBlocked = new ArraySet<>();
         for (TaskInfo topTask : visibleTasks) {
@@ -1473,28 +1609,6 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     }
 
     /**
-     * Blocks the top activity if it's on a Ux restricted display.
-     *
-     * @return {@code true} if the {@code topTask} was blocked, {@code false} otherwise.
-     */
-    private boolean blockTopActivityIfNecessary(TaskInfo topTask) {
-        int displayId = TaskInfoHelper.getDisplayId(topTask);
-        synchronized (mLock) {
-            if (!Objects.equals(mActivityBlockingActivity, topTask.topActivity)
-                    && mTopActivityWithDialogPerDisplay.contains(displayId)
-                    && !topTask.topActivity.equals(
-                            mTopActivityWithDialogPerDisplay.get(displayId))) {
-                // Clear top activity-with-dialog if the activity has changed on this display.
-                mTopActivityWithDialogPerDisplay.remove(displayId);
-            }
-        }
-        if (isUxRestrictedOnDisplay(displayId)) {
-            return doBlockTopActivityIfNotAllowed(displayId, topTask);
-        }
-        return false;
-    }
-
-    /**
      * Blocks the top activity if not allowed.
      *
      * @return {@code true} if the {@code topTask} was blocked, {@code false} otherwise.
@@ -1502,23 +1616,45 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     private boolean blockTopActivity(TaskInfo topTask) {
         int displayId = TaskInfoHelper.getDisplayId(topTask);
         synchronized (mLock) {
-            if (!Objects.equals(mActivityBlockingActivity, topTask.topActivity)
-                    && mTopActivityWithDialogPerDisplay.contains(displayId)
-                    && !topTask.topActivity.equals(
-                            mTopActivityWithDialogPerDisplay.get(displayId))) {
-                // Clear top activity-with-dialog if the activity has changed on this display.
-                mTopActivityWithDialogPerDisplay.remove(displayId);
-            }
+            clearDialogStateIfTopTaskChangedLocked(topTask);
+        }
+        return doBlockTopActivityIfNotAllowed(displayId, topTask);
+    }
+
+    @GuardedBy("mLock")
+    private void clearDialogStateIfTopTaskChangedLocked(TaskInfo topTask) {
+        if (Objects.equals(mActivityBlockingActivity, topTask.topActivity)) {
+            return;
         }
 
-        return doBlockTopActivityIfNotAllowed(displayId, topTask);
+        if (mIsUsingAutoTaskStackWindowing) {
+            int rootTaskId = TaskInfoHelper.geParentTaskId(topTask);
+            TaskInfo taskWithDialog = mTaskWithDialogPerRootTask.get(rootTaskId);
+            if (taskWithDialog != null && taskWithDialog.taskId != topTask.taskId) {
+                if (DBG) {
+                    Slogf.d(TAG, "Top task changed, removing dialog state for root task %d",
+                            rootTaskId);
+                }
+                mTaskWithDialogPerRootTask.remove(rootTaskId);
+            }
+        } else {
+            int displayId = TaskInfoHelper.getDisplayId(topTask);
+            TaskInfo taskWithDialog = mTopTaskWithDialogPerDisplay.get(displayId);
+            if (taskWithDialog != null && taskWithDialog.taskId != topTask.taskId) {
+                if (DBG) {
+                    Slogf.d(TAG, "Top task changed, removing dialog state for display %d",
+                            displayId);
+                }
+                mTopTaskWithDialogPerDisplay.remove(displayId);
+            }
+        }
     }
 
     /**
      * @return {@code true} if the {@code topTask} was blocked, {@code false} otherwise.
      */
     private boolean doBlockTopActivityIfNotAllowed(int displayId, TaskInfo topTask) {
-        if (isBlockingUiTask(topTask)) {
+        if (isBlockingUiByBaseIntent(topTask)) {
             // If topTask is already ActivityBlockingActivity, treat it as already blocked.
             return true;
         }
@@ -1550,7 +1686,11 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 return false;
             }
         }
+        launchActivityBlockingActivity(displayId, topTask);
+        return true;
+    }
 
+    private void launchActivityBlockingActivity(int displayId, TaskInfo topTask) {
         // Figure out the root task of blocked task.
         ComponentName rootTaskActivityName = topTask.baseActivity;
 
@@ -1574,7 +1714,6 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         mBlockingActivityLaunchTimes.put(displayId, SystemClock.uptimeMillis());
         mBlockingActivityTargets.put(displayId, topTask);
         mActivityService.blockActivity(topTask, newActivityIntent);
-        return true;
     }
 
     private boolean isActivityAllowed(TaskInfo topTaskInfoContainer) {
@@ -1587,7 +1726,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         }
         return !(mPreventTemplatedAppsFromShowingDialog
                 && isTemplateActivity(activityName)
-                && isActivityShowingADialogOnDisplay(activityName,
+                && isActivityShowingADialogOnDisplay(topTaskInfoContainer,
                         TaskInfoHelper.getDisplayId(topTaskInfoContainer)));
     }
 
@@ -1596,10 +1735,10 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         return activityName.getClassName().equals(mTemplateActivityClassName);
     }
 
-    private boolean isActivityShowingADialogOnDisplay(ComponentName activityName, int displayId) {
+    private boolean isActivityShowingADialogOnDisplay(TaskInfo topTask, int displayId) {
         String output = dumpWindows();
         List<WindowDumpParser.Window> appWindows =
-                WindowDumpParser.getParsedAppWindows(output, activityName.getPackageName());
+                WindowDumpParser.getParsedAppWindows(output, topTask.topActivity.getPackageName());
         // TODO(b/192354699): Handle case where an activity can have multiple instances on the same
         //  display.
         int totalAppWindows = appWindows.size();
@@ -1620,14 +1759,20 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 numTopActivityAppWindowsOnDisplay++;
             }
         }
-        Slogf.d(TAG, "Top activity =  " + activityName);
+        Slogf.d(TAG, "Top activity =  " + topTask.topActivity);
         Slogf.d(TAG, "Number of app widows of top activity = " + numTopActivityAppWindowsOnDisplay);
         boolean isShowingADialog = numTopActivityAppWindowsOnDisplay > 1;
         synchronized (mLock) {
             if (isShowingADialog) {
-                mTopActivityWithDialogPerDisplay.put(displayId, activityName);
+                mTopTaskWithDialogPerDisplay.put(displayId, topTask);
+                if (mIsUsingAutoTaskStackWindowing) {
+                    mTaskWithDialogPerRootTask.put(TaskInfoHelper.geParentTaskId(topTask), topTask);
+                }
             } else {
-                mTopActivityWithDialogPerDisplay.remove(displayId);
+                mTopTaskWithDialogPerDisplay.remove(displayId);
+                if (mIsUsingAutoTaskStackWindowing) {
+                    mTaskWithDialogPerRootTask.remove(TaskInfoHelper.geParentTaskId(topTask));
+                }
             }
         }
         return isShowingADialog;
@@ -1771,20 +1916,45 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     @Override
     public boolean requiresDisplayCompat(String packageName) {
-        if (!callerCanQueryPackage(packageName)) {
-            throw new SecurityException("requires permission " + QUERY_ALL_PACKAGES);
-        }
-        int callingUid = Binder.getCallingUid();
-        if (!hasPermissionGranted(PERMISSION_MANAGE_DISPLAY_COMPATIBILITY, callingUid)) {
-            throw new SecurityException("requires permission "
-                    + PERMISSION_MANAGE_DISPLAY_COMPATIBILITY);
-        }
-        return CarServiceHelperWrapper.getInstance().requiresDisplayCompat(
-                Objects.requireNonNull(packageName, "packageName cannot be Null"));
+        return requiresDisplayCompatForUser(packageName,
+                Binder.getCallingUserHandle().getIdentifier());
     }
 
     @Override
     public boolean requiresDisplayCompatForUser(String packageName, int userId) {
+        checkDisplayCompatPermissions(packageName);
+        return CarServiceHelperWrapper.getInstance().requiresDisplayCompatForUser(
+                Objects.requireNonNull(packageName, "packageName cannot be Null"), userId);
+    }
+
+    @SuppressLint("MissingPermission")
+    @Override
+    public float getDensityScaleFactor(String packageName, @UserIdInt int userId, int displayId) {
+        checkDisplayCompatPermissions(packageName);
+        validateParamUserId(userId);
+        validateParamDisplayId(displayId);
+        validateParamPackageNameForUser(packageName, userId);
+        return mCarServiceHelperWrapper.getDensityScaleFactor(
+                Objects.requireNonNull(packageName, "packageName cannot be Null"), userId,
+                displayId);
+    }
+
+    @SuppressLint("MissingPermission")
+    @Override
+    public void setDensityScaleFactor(String packageName, @UserIdInt int userId, int displayId,
+            float densityScaleFactor) {
+        checkDisplayCompatPermissions(packageName);
+        validateParamUserId(userId);
+        validateParamDisplayId(displayId);
+        validateParamPackageNameForUser(packageName, userId);
+        validateParamDensityScaleFactor(densityScaleFactor);
+        mCarServiceHelperWrapper.setDensityScaleFactor(
+                Objects.requireNonNull(packageName, "packageName cannot be Null"), userId,
+                displayId,
+                densityScaleFactor);
+    }
+
+    private void checkDisplayCompatPermissions(String packageName) {
         if (!callerCanQueryPackage(packageName)) {
             throw new SecurityException("requires permission " + QUERY_ALL_PACKAGES);
         }
@@ -1793,8 +1963,47 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             throw new SecurityException("requires permission "
                     + PERMISSION_MANAGE_DISPLAY_COMPATIBILITY);
         }
-        return CarServiceHelperWrapper.getInstance().requiresDisplayCompatForUser(
-                Objects.requireNonNull(packageName, "packageName cannot be Null"), userId);
+
+    }
+
+    private void validateParamUserId(@UserIdInt int userId) {
+        boolean isValidUser = false;
+        List<UserHandle> userHandles = UserManagerHelper.getUserHandles(mUserManager,
+                /* excludeDying= */ false);
+        for (UserHandle userHandle : userHandles) {
+            if (userHandle.getIdentifier() == userId) {
+                isValidUser = true;
+                break;
+            }
+        }
+
+        if (!isValidUser) {
+            throw new IllegalArgumentException("User with id " + userId + " is not enabled");
+        }
+    }
+
+    private void validateParamDisplayId(int displayId) {
+        if (mDisplayManager.getDisplay(displayId) == null) {
+            throw new IllegalArgumentException("Display with id " + displayId + " does not exist");
+        }
+    }
+
+    private void validateParamPackageNameForUser(String packageName, @UserIdInt int userId) {
+        try {
+            PackageManagerHelper.getPackageInfoAsUser(mPackageManager, packageName,
+                    /* packageInfoFlags= */ 0, userId);
+        } catch (NameNotFoundException e) {
+            throw new IllegalArgumentException(
+                    "Package with name " + packageName + " does not exist");
+        }
+    }
+
+    private void validateParamDensityScaleFactor(float densityScaleFactor) {
+        if (densityScaleFactor <= 0) {
+            throw new IllegalArgumentException(
+                    "Denisty scale factor cannot be 0 or less than 0. Value received: "
+                            + densityScaleFactor);
+        }
     }
 
     private String[] findDistractionOptimizedActivitiesAsUser(String pkgName, int userId)
@@ -1963,62 +2172,165 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     private class ActivityListener implements CarActivityService.ActivityListener {
         @Override
-        public void onActivityCameOnTop(TaskInfo topTask) {
-            if (topTask == null) {
-                Slogf.e(TAG, "Received callback with null top task.");
-                return;
-            }
-            boolean isBlockingActivity = Objects.equals(mActivityBlockingActivity,
-                    topTask.topActivity);
-            synchronized (mLock) {
-                if (isBlockingActivity) {
-                    // This is to keep track of the blocking ui taskInfo.
-                    mBlockingUiTaskInfoPerDisplay.put(TaskInfoHelper.getDisplayId(topTask),
-                            topTask);
-                }
-                mLastKnownDisplayIdForTask.put(topTask.taskId,
-                        TaskInfoHelper.getDisplayId(topTask));
-            }
-            blockTopActivityIfNecessary(topTask);
+        public void onTaskAppeared(TaskInfo taskInfo) {
+            mHandler.post(() -> handleTaskAppeared(taskInfo));
         }
 
-        // TODO(b/358905871): Verify if onTaskInfoChanged required to trigger finishing of
-        //  blocking ui.
         @Override
         public void onTaskVanished(TaskInfo taskInfo) {
-            if (taskInfo == null) {
-                Slogf.e(TAG, "Received callback with null task info.");
+            mHandler.post(() -> handleTaskVanished(taskInfo));
+        }
+
+        @Override
+        public void onTaskInfoChanged(TaskInfo taskInfo) {
+            mHandler.post(() -> handleTaskInfoChanged(taskInfo));
+        }
+    }
+
+    @VisibleForTesting
+    void handleTaskAppeared(TaskInfo taskInfo) {
+        if (taskInfo == null) {
+            return;
+        }
+        synchronized (mLock) {
+            // Re-insertion moves the key to the end of the LinkedHashMap, preserving Z-order.
+            mTasks.remove(taskInfo.taskId);
+            mTasks.put(taskInfo.taskId, taskInfo);
+        }
+        handleActivityCameOnTop(taskInfo);
+    }
+
+    private void handleActivityCameOnTop(TaskInfo taskInfo) {
+        if (taskInfo == null) {
+            return;
+        }
+        int displayId = TaskInfoHelper.getDisplayId(taskInfo);
+        boolean isBlockingActivity = Objects.equals(mActivityBlockingActivity,
+                taskInfo.topActivity);
+        synchronized (mLock) {
+            if (isBlockingActivity) {
+                // This is to keep track of the blocking ui taskInfo.
+                mBlockingUiTaskInfoPerDisplay.put(displayId, taskInfo);
+            }
+            mLastKnownDisplayIdForTask.put(taskInfo.taskId, displayId);
+
+            if (!mActiveUsers.contains(TaskInfoHelper.getUserId(taskInfo))) {
+                Slogf.v(TAG, "User %d is not active, skipping block check for %s. mActiveUsers: %s",
+                        TaskInfoHelper.getUserId(taskInfo), taskInfo.topActivity, mActiveUsers);
                 return;
             }
-            int lastKnownDisplayId;
-            synchronized (mLock) {
-                // Only update the array if display Id for the task is valid since display Id can
-                // often be invalid when the task has vanished.
-                if (TaskInfoHelper.getDisplayId(taskInfo) != Display.INVALID_DISPLAY) {
-                    mLastKnownDisplayIdForTask.put(taskInfo.taskId,
-                            TaskInfoHelper.getDisplayId(taskInfo));
-                }
-                lastKnownDisplayId = mLastKnownDisplayIdForTask.get(taskInfo.taskId);
+            clearDialogStateIfTopTaskChangedLocked(taskInfo);
+        }
+
+        if (isUxRestrictedOnDisplay(displayId)) {
+            scheduleActivityBlockingCheck();
+        }
+    }
+
+    @VisibleForTesting
+    void handleTaskVanished(TaskInfo taskInfo) {
+        if (taskInfo == null) {
+            Slogf.e(TAG, "Received callback with null task info.");
+            return;
+        }
+        int lastKnownDisplayId;
+        synchronized (mLock) {
+            mTasks.remove(taskInfo.taskId);
+            // Only update the array if display Id for the task is valid since display Id can
+            // often be invalid when the task has vanished.
+            if (TaskInfoHelper.getDisplayId(taskInfo) != Display.INVALID_DISPLAY) {
+                mLastKnownDisplayIdForTask.put(taskInfo.taskId,
+                        TaskInfoHelper.getDisplayId(taskInfo));
             }
-            // Only finish the blocking ui if it is visible and the activity that is being
-            // blocked has vanished which could have crashed due to which there is a need for
-            // blocking ui to finish.
-            if (isBlockingUiVisible(lastKnownDisplayId) && isBlockedActivityTarget(
-                    lastKnownDisplayId, taskInfo)) {
-                if (DBG) {
-                    Slogf.d(TAG,
-                            "Finish blocking ui callback due to task %s which was blocked on "
-                                    + "display id %d.", taskInfo.taskId, lastKnownDisplayId);
+            lastKnownDisplayId = mLastKnownDisplayIdForTask.get(taskInfo.taskId);
+        }
+        // Only finish the blocking ui if it is visible and the activity that is being
+        // blocked has vanished which could have crashed due to which there is a need for
+        // blocking ui to finish.
+        if (isBlockingUiVisible(lastKnownDisplayId) && isBlockedActivityTarget(
+                lastKnownDisplayId, taskInfo)) {
+            finishBlockingUi(taskInfo);
+            cleanUpBlockingUiInformation(lastKnownDisplayId);
+        } else if (isBlockingUiByBaseIntent(taskInfo)) {
+            cleanUpBlockingUiInformation(lastKnownDisplayId);
+        }
+    }
+
+    @VisibleForTesting
+    void handleTaskInfoChanged(TaskInfo taskInfo) {
+        if (taskInfo == null) {
+            return;
+        }
+        boolean isActivityCameOnTop = false;
+        synchronized (mLock) {
+            // Re-insertion moves the key to the end of the LinkedHashMap, preserving Z-order.
+            TaskInfo oldTaskInfo = mTasks.remove(taskInfo.taskId);
+            mTasks.put(taskInfo.taskId, taskInfo);
+
+            if (TaskInfoHelper.isVisible(taskInfo)) {
+                if (oldTaskInfo == null || !TaskInfoHelper.isVisible(oldTaskInfo)
+                        || !Objects.equals(oldTaskInfo.topActivity, taskInfo.topActivity)) {
+                    isActivityCameOnTop = true;
+                } else if (oldTaskInfo != null && TaskInfoHelper.isVisible(oldTaskInfo)
+                        && !TaskInfoHelper.isVisible(taskInfo)) {
+                    handleActivityStopped(taskInfo);
                 }
-                mHandler.post(() -> finishBlockingUi(taskInfo));
-                cleanUpBlockingUiInformation(lastKnownDisplayId);
-            } else if (isBlockingUiTask(taskInfo)) {
-                if (DBG) {
-                    Slogf.d(TAG, "Blocking ui has vanished on display id %d.", lastKnownDisplayId);
-                }
-                cleanUpBlockingUiInformation(lastKnownDisplayId);
             }
         }
+
+        if (isActivityCameOnTop) {
+            handleActivityCameOnTop(taskInfo);
+        }
+    }
+
+    /**
+     * Clear the blocking ui launch timer when the activity is stopped since onDestroy could take
+     * some time blocking subsequent launches.
+     */
+    private void handleActivityStopped(TaskInfo stoppedTask) {
+        if (stoppedTask == null) {
+            return;
+        }
+        int displayId = TaskInfoHelper.getDisplayId(stoppedTask);
+        if (isBlockingUiByBaseIntent(stoppedTask)) {
+            cleanUpBlockingUiInformation(displayId);
+        }
+        if (isBlockedActivityTarget(displayId, stoppedTask)) {
+            if (DBG) {
+                Slogf.d(TAG,
+                        "Reset BlockingActivityLaunchTimes for stopped blocked activity"
+                                + " task %s on display id %d.", stoppedTask.taskId, displayId);
+            }
+            mBlockingActivityLaunchTimes.put(displayId, 0);
+        }
+    }
+
+    /**
+     * Checks if the {@link TaskInfo} is the blocking UI by examining its baseIntent.
+     * When an Activity is stopped, the topActivity field in TaskInfo may be null,
+     * so the baseIntent is more reliable.
+     *
+     * @return {@code true} if the task's baseIntent matches the blocking activity,
+     *         {@code false} otherwise.
+     */
+    private boolean isBlockingUiByBaseIntent(TaskInfo taskInfo) {
+        Intent baseIntent = taskInfo.baseIntent;
+        if (baseIntent == null) {
+            return false;
+        }
+        ComponentName cn = baseIntent.getComponent();
+        if (cn == null) {
+            return false;
+        }
+        String packageName = cn.getPackageName();
+        String className = cn.getClassName();
+        if (packageName == null || className == null || mActivityBlockingActivity == null) {
+            return false;
+        }
+
+        return packageName.equals(
+                mActivityBlockingActivity.getPackageName()) && className.equals(
+                mActivityBlockingActivity.getClassName());
     }
 
     /**
@@ -2035,16 +2347,6 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         synchronized (mLock) {
             mBlockingUiTaskInfoPerDisplay.delete(lastKnownDisplayId);
         }
-    }
-
-    /**
-     * Checks if the {@link TaskInfo} is the blocking ui.
-     *
-     * @return {@code true} if blocking ui is the {@link TaskInfo}, {@code false} otherwise.
-     */
-    private boolean isBlockingUiTask(TaskInfo taskInfo) {
-        return taskInfo.topActivity != null && taskInfo.topActivity.equals(
-                mActivityBlockingActivity);
     }
 
     /**
@@ -2194,8 +2496,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             if (shouldCheck) {
                 // Each UxRestrictionsListener is only responsible for blocking activities on their
                 // own display.
-                mHandler.post(() -> blockTopActivitiesOnDisplayIfNecessary(
-                        mActivityService.getVisibleTasksInternal(), mDisplayId));
+                mHandler.post(CarPackageManagerService.this::scheduleActivityBlockingCheck);
             }
         }
 
@@ -2238,9 +2539,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 }
                 // Schedule activity blocking with mHandler to ensure there is no concurrent
                 // activity blocking.
-                mHandler.post(() ->
-                        blockTopActivitiesOnDisplayIfNecessary(
-                            mActivityService.getVisibleTasksInternal(), displayId));
+                mHandler.post(this::scheduleActivityBlockingCheck);
             }
         } else {
             Slogf.d(TAG, "Discarded onWindowChangeEvent received from "

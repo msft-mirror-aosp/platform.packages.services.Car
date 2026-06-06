@@ -48,6 +48,8 @@ import androidx.fragment.app.FragmentActivity;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.car.kitchensink.ace.AceFragment;
+import com.google.android.car.kitchensink.activitylaunch.ActivityLaunchFragment;
 import com.google.android.car.kitchensink.activityresolver.ActivityResolverFragment;
 import com.google.android.car.kitchensink.admin.DevicePolicyFragment;
 import com.google.android.car.kitchensink.alertdialog.AlertDialogTestFragment;
@@ -71,12 +73,10 @@ import com.google.android.car.kitchensink.cluster.InstrumentClusterFragment;
 import com.google.android.car.kitchensink.connectivity.ConnectivityFragment;
 import com.google.android.car.kitchensink.connectivity.datasubscription.DataSubscriptionTestFragment;
 import com.google.android.car.kitchensink.cube.CubesTestFragment;
-import com.google.android.car.kitchensink.customizationtool.CustomizationToolFragment;
 import com.google.android.car.kitchensink.diagnostic.DiagnosticTestFragment;
 import com.google.android.car.kitchensink.display.DisplayInfoFragment;
 import com.google.android.car.kitchensink.display.DisplayMirroringFragment;
 import com.google.android.car.kitchensink.display.VirtualDisplayFragment;
-import com.google.android.car.kitchensink.drivemode.DriveModeSwitchFragment;
 import com.google.android.car.kitchensink.experimental.ExperimentalFeatureTestFragment;
 import com.google.android.car.kitchensink.fullscreen.RequestFullScreenFragment;
 import com.google.android.car.kitchensink.hotword.CarMultiConcurrentHotwordTestFragment;
@@ -89,7 +89,9 @@ import com.google.android.car.kitchensink.media.MultidisplayMediaFragment;
 import com.google.android.car.kitchensink.notification.NotificationFragment;
 import com.google.android.car.kitchensink.orientation.OrientationTestFragment;
 import com.google.android.car.kitchensink.os.CarPerformanceTestFragment;
+import com.google.android.car.kitchensink.overlay.MutableOverlayListFragment;
 import com.google.android.car.kitchensink.packageinfo.PackageInfoFragment;
+import com.google.android.car.kitchensink.perfetto.PerfettoFragment;
 import com.google.android.car.kitchensink.power.PowerTestFragment;
 import com.google.android.car.kitchensink.privacy.PrivacyIndicatorFragment;
 import com.google.android.car.kitchensink.projection.ProjectionFragment;
@@ -97,6 +99,7 @@ import com.google.android.car.kitchensink.property.PropertyTestFragment;
 import com.google.android.car.kitchensink.qc.QCViewerFragment;
 import com.google.android.car.kitchensink.radio.RadioTestFragment;
 import com.google.android.car.kitchensink.remoteaccess.RemoteAccessTestFragment;
+import com.google.android.car.kitchensink.remotecompose.CarRemoteComposePlayerTestFragment;
 import com.google.android.car.kitchensink.rotary.RotaryFragment;
 import com.google.android.car.kitchensink.sensor.SensorsTestFragment;
 import com.google.android.car.kitchensink.storagelifetime.StorageLifetimeFragment;
@@ -106,6 +109,7 @@ import com.google.android.car.kitchensink.systemfeatures.SystemFeaturesFragment;
 import com.google.android.car.kitchensink.telemetry.CarTelemetryTestFragment;
 import com.google.android.car.kitchensink.touch.InjectMotionTestFragment;
 import com.google.android.car.kitchensink.touch.TouchTestFragment;
+import com.google.android.car.kitchensink.trampoline.TrampolineFragment;
 import com.google.android.car.kitchensink.users.ProfileUserFragment;
 import com.google.android.car.kitchensink.users.UserFragment;
 import com.google.android.car.kitchensink.users.UserRestrictionsFragment;
@@ -114,6 +118,7 @@ import com.google.android.car.kitchensink.volume.VolumeTestFragment;
 import com.google.android.car.kitchensink.watchdog.CarWatchdogTestFragment;
 import com.google.android.car.kitchensink.weblinks.WebLinksTestFragment;
 import com.google.android.car.kitchensink.widgets.AppWidgetPickerFragment;
+import com.google.android.car.kitchensink.widgets.widgetcatalog.WidgetCatalogFragment;
 
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
@@ -300,6 +305,7 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
 
     public static final List<Pair<String, Class>> MENU_ENTRIES = Arrays.asList(
             new Pair<>("activity resolver", ActivityResolverFragment.class),
+            new Pair<>("activity launch", ActivityLaunchFragment.class),
             new Pair<>("alert window", AlertDialogTestFragment.class),
             new Pair<>("app sharing", AppSharingFragment.class),
             new Pair<>("assistant", CarAssistantFragment.class),
@@ -325,23 +331,23 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("carboard", KeyboardTestFragment.class),
             new Pair<>("connectivity", ConnectivityFragment.class),
             new Pair<>("cubes test", CubesTestFragment.class),
-            new Pair<>("customization tool", CustomizationToolFragment.class),
             new Pair<>("data subscription", DataSubscriptionTestFragment.class),
             new Pair<>("device policy", DevicePolicyFragment.class),
             new Pair<>("diagnostic", DiagnosticTestFragment.class),
             new Pair<>("display info", DisplayInfoFragment.class),
             new Pair<>("display input lock", DisplayInputLockTestFragment.class),
             new Pair<>("display mirroring", DisplayMirroringFragment.class),
-            new Pair<>("drive mode switch", DriveModeSwitchFragment.class),
             new Pair<>("experimental feature", ExperimentalFeatureTestFragment.class),
             new Pair<>("hvac", HvacTestFragment.class),
             new Pair<>("inst cluster", InstrumentClusterFragment.class),
             new Pair<>("mainline", CarMainlineFragment.class),
             new Pair<>("MD media", MultidisplayMediaFragment.class),
+            new Pair<>("mutable overlay toggles", MutableOverlayListFragment.class),
             new Pair<>("notification", NotificationFragment.class),
             new Pair<>("orientation test", OrientationTestFragment.class),
             new Pair<>("package info", PackageInfoFragment.class),
             new Pair<>("performance", CarPerformanceTestFragment.class),
+            new Pair<>("perfetto", PerfettoFragment.class),
             new Pair<>("power test", PowerTestFragment.class),
             new Pair<>(PrivacyIndicatorFragment.FRAGMENT_NAME,
                     PrivacyIndicatorFragment.class),
@@ -350,6 +356,7 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("property test", PropertyTestFragment.class),
             new Pair<>("qc viewer", QCViewerFragment.class),
             new Pair<>("remote access", RemoteAccessTestFragment.class),
+            new Pair<>("remote compose player test", CarRemoteComposePlayerTestFragment.class),
             new Pair<>("rotary", RotaryFragment.class),
             new Pair<>("sensors", SensorsTestFragment.class),
             new Pair<>("storage lifetime", StorageLifetimeFragment.class),
@@ -358,6 +365,7 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("system features", SystemFeaturesFragment.class),
             new Pair<>("telemetry", CarTelemetryTestFragment.class),
             new Pair<>("touch test", TouchTestFragment.class),
+            new Pair<>("Trampoline", TrampolineFragment.class),
             new Pair<>("users", UserFragment.class),
             new Pair<>("user restrictions", UserRestrictionsFragment.class),
             new Pair<>("vehicle ctrl", VehicleCtrlFragment.class),
@@ -374,7 +382,9 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("oem car service", OemCarServiceTestFragment.class),
             new Pair<>("Camera2", Camera2TestFragment.class),
             new Pair<>(RadioTestFragment.FRAGMENT_NAME, RadioTestFragment.class),
-            new Pair<>("App Widgets", AppWidgetPickerFragment.class));
+            new Pair<>("App Widgets", AppWidgetPickerFragment.class),
+            new Pair<>("Widget Catalog", WidgetCatalogFragment.class),
+            new Pair<>("ACE", AceFragment.class));
 
     public KitchenSinkActivity() {
         for (Pair<String, Class> entry : MENU_ENTRIES) {

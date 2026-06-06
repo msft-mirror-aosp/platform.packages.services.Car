@@ -22,7 +22,6 @@ import android.view.DisplayAddress;
 
 /**
  * Provide access to {@code android.view.Display} calls.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class DisplayHelper {
@@ -48,13 +47,11 @@ public final class DisplayHelper {
      */
     public static int getPhysicalPort(Display display) {
         DisplayAddress address = display.getAddress();
-        if (address instanceof DisplayAddress.Physical) {
-            DisplayAddress.Physical physicalAddress = (DisplayAddress.Physical) address;
-            if (physicalAddress != null) {
-                return physicalAddress.getPort();
-            }
+        if (address != null) {
+            return address.getPort();
+        } else {
+            return INVALID_PORT;
         }
-        return INVALID_PORT;
     }
 
     /**
@@ -66,7 +63,7 @@ public final class DisplayHelper {
 
     /**
      * Gets the display type.
-     * @see Display.getType()
+     * @see Display#getType()
      */
     public static int getType(Display display) {
         return display.getType();

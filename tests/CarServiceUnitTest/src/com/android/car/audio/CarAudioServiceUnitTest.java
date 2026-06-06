@@ -25,7 +25,9 @@ import static android.car.media.CarAudioManager.AUDIO_FEATURE_MIN_MAX_ACTIVATION
 import static android.car.media.CarAudioManager.AUDIO_FEATURE_OEM_AUDIO_SERVICE;
 import static android.car.media.CarAudioManager.AUDIO_FEATURE_PERSIST_FADE_BALANCE_VALUES;
 import static android.car.media.CarAudioManager.AUDIO_FEATURE_VOLUME_GROUP_EVENTS;
+import static android.car.media.CarVolumeGroupEvent.EXTRA_INFO_TRANSIENT_ATTENUATION_THERMAL;
 import static android.car.media.CarAudioManager.AUDIO_FEATURE_VOLUME_GROUP_MUTING;
+import static android.car.media.CarVolumeGroupEvent.EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM;
 import static android.car.media.CarAudioManager.AUDIO_MIRROR_CAN_ENABLE;
 import static android.car.media.CarAudioManager.AUDIO_MIRROR_OUT_OF_OUTPUT_DEVICES;
 import static android.car.media.CarAudioManager.CONFIG_STATUS_AUTO_SWITCHED;
@@ -86,7 +88,9 @@ import static android.view.KeyEvent.KEYCODE_VOLUME_DOWN;
 import static android.view.KeyEvent.KEYCODE_VOLUME_MUTE;
 import static android.view.KeyEvent.KEYCODE_VOLUME_UP;
 
+import static com.android.car.R.bool.audioEnableAudioFocusEnforcement;
 import static com.android.car.R.bool.audioEnableVolumeKeyEventsToDynamicDevices;
+import static com.android.car.R.bool.audioFocusEnforcementRelaxedWhileParked;
 import static com.android.car.R.bool.audioPersistFadeBalanceLevels;
 import static com.android.car.R.bool.audioPersistMasterMuteState;
 import static com.android.car.R.bool.audioUseCarVolumeGroupEvent;
@@ -119,6 +123,7 @@ import static com.android.car.audio.CarAudioTestUtils.SECONDARY_ZONE_VOLUME_GROU
 import static com.android.car.audio.CarAudioTestUtils.SECONDARY_ZONE_VOLUME_GROUP_ID;
 import static com.android.car.audio.CarAudioTestUtils.TERTIARY_OCCUPANT_ID;
 import static com.android.car.audio.CarAudioTestUtils.TERTIARY_ZONE_ID;
+import static com.android.car.audio.CarAudioTestUtils.TEST_MEDIA_ATTRIBUTE;
 import static com.android.car.audio.CarAudioTestUtils.TEST_SECONDARY_ZONE_GROUP_0;
 import static com.android.car.audio.CarAudioTestUtils.TEST_SECONDARY_ZONE_GROUP_1;
 import static com.android.car.audio.CarAudioTestUtils.createAudioServiceAudioZones;
@@ -152,17 +157,25 @@ import android.car.Car;
 import android.car.CarOccupantZoneManager;
 import android.car.ICarOccupantZoneCallback;
 import android.car.VehicleAreaSeat;
+import android.car.VehicleGear;
+import android.car.VehiclePropertyIds;
 import android.car.builtin.media.AudioManagerHelper;
 import android.car.builtin.media.AudioManagerHelper.AudioPatchInfo;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.feature.Flags;
+import android.car.hardware.CarPropertyValue;
+import android.car.hardware.property.CarPropertyEvent;
+import android.car.hardware.property.CarPropertyManager;
+import android.car.hardware.property.ICarPropertyEventListener;
 import android.car.media.CarAudioManager;
 import android.car.media.CarAudioPatchHandle;
 import android.car.media.CarAudioZoneConfigInfo;
 import android.car.media.CarVolumeGroupEvent;
 import android.car.media.CarVolumeGroupInfo;
+import android.car.media.EnforcedAudioFocusInfo;
 import android.car.media.IAudioZoneConfigurationsChangeCallback;
 import android.car.media.IAudioZonesMirrorStatusCallback;
+import android.car.media.IEnforceableAudioFocusCallback;
 import android.car.media.IMediaAudioRequestStatusCallback;
 import android.car.media.IPrimaryZoneMediaAudioRequestCallback;
 import android.car.media.ISwitchAudioZoneConfigCallback;
@@ -182,6 +195,7 @@ import android.hardware.automotive.audiocontrol.AudioDeviceConfiguration;
 import android.hardware.automotive.audiocontrol.AudioGainConfigInfo;
 import android.hardware.automotive.audiocontrol.Reasons;
 import android.hardware.automotive.audiocontrol.RoutingDeviceConfiguration;
+import android.hardware.automotive.vehicle.VehicleProperty;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceAttributes;
 import android.media.AudioDeviceCallback;
@@ -192,6 +206,7 @@ import android.media.AudioManager.AudioPlaybackCallback;
 import android.media.AudioManager.AudioServerStateCallback;
 import android.media.AudioPlaybackConfiguration;
 import android.media.IAudioService;
+import android.media.PlayerProxy;
 import android.media.audio.common.AudioDevice;
 import android.media.audio.common.AudioDeviceAddress;
 import android.media.audio.common.AudioDeviceDescription;
@@ -228,6 +243,7 @@ import com.android.car.CarInputService;
 import com.android.car.CarInputService.KeyEventListener;
 import com.android.car.CarLocalServices;
 import com.android.car.CarOccupantZoneService;
+import com.android.car.CarPropertyService;
 import com.android.car.CarServiceUtils;
 import com.android.car.R;
 import com.android.car.audio.AudioControlWrapper.AudioControlDeathRecipient;
@@ -486,6 +502,8 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     @Mock
     private CarInputService mMockCarInputService;
     @Mock
+    private CarPropertyService mMockPropertyService;
+    @Mock
     private CarPowerManagementService mMockPowerService;
 
     List<CarAudioService> mCarAudioServices;
@@ -556,7 +574,8 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     @Before
     public void setUp() throws Exception {
         mCarAudioServices = new ArrayList<>();
-        mHandlerThread = CarServiceUtils.getHandlerThread(CarAudioService.class.getSimpleName());
+        mHandlerThread =
+                CarServiceUtils.acquireHandlerThread(CarAudioService.class.getSimpleName());
         mHandler = new Handler(mHandlerThread.getLooper());
         mContext = ApplicationProvider.getApplicationContext();
 
@@ -587,6 +606,7 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
 
     @After
     public void tearDown() throws Exception {
+        CoreAudioRoutingUtils.resetAudioFrameworkStatics();
         if (mTempCarAudioConfigFile != null) {
             mTempCarAudioConfigFile.close();
         }
@@ -595,6 +615,7 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         }
         CarLocalServices.removeServiceForTest(CarOemProxyService.class);
         CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
+        CarLocalServices.removeServiceForTest(CarPropertyService.class);
         for (int i = 0; i < mCarAudioServices.size(); i++) {
             mCarAudioServices.get(i).destroy();
         }
@@ -682,6 +703,8 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         CarLocalServices.addService(CarInputService.class, mMockCarInputService);
         CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
         CarLocalServices.addService(CarPowerManagementService.class, mMockPowerService);
+        CarLocalServices.removeServiceForTest(CarPropertyService.class);
+        CarLocalServices.addService(CarPropertyService.class, mMockPropertyService);
 
         CarLocalServices.removeServiceForTest(CarOemProxyService.class);
         CarLocalServices.addService(CarOemProxyService.class, mMockCarOemProxyService);
@@ -809,6 +832,12 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         when(mMockResources.getInteger(audioVolumeAdjustmentContextsVersion))
                 .thenReturn(AUDIO_CONTEXT_PRIORITY_LIST_VERSION_ONE);
         when(mMockResources.getBoolean(audioPersistMasterMuteState)).thenReturn(mPersistMasterMute);
+        when(mMockResources.getBoolean(audioEnableAudioFocusEnforcement)).thenReturn(true);
+        when(mMockResources.getBoolean(audioFocusEnforcementRelaxedWhileParked)).thenReturn(true);
+        when(mMockResources.getStringArray(R.array.audioFocusEnforcementUsages))
+                .thenReturn(new String[]{"USAGE_MEDIA", "USAGE_GAME", "USAGE_ANNOUNCEMENT"});
+        when(mMockResources.getStringArray(R.array.audioFocusEnforcementDoNotSilenceAttributes))
+                .thenReturn(new String[]{"usage=USAGE_MEDIA,tags=oem_orange_play"});
         enableVolumeKeyEventsToDynamicDevices(mEnableVolumeKeyEventsToDynamicDevices);
         when(mMockResources.getBoolean(audioPersistFadeBalanceLevels))
                 .thenReturn(mPersistFadeBalanceValues);
@@ -898,6 +927,46 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
 
         expectWithMessage("Car audio service construction").that(thrown).hasMessageThat()
                 .containsMatch("Fade manager configuration feature can not");
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void init_withNullFocusEnforceableUsages() throws Exception {
+        when(mMockResources.getStringArray(R.array.audioFocusEnforcementUsages))
+                .thenReturn(null);
+        CarAudioService service = setUpAudioServiceWithoutInit();
+
+        service.init();
+
+        expectWithMessage("Audio focus enforceable usages with null info")
+                .that(service.getEnforceableAudioAttributeUsages()).isEmpty();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void init_withEmptyFocusEnforceableUsages() throws Exception {
+        when(mMockResources.getStringArray(R.array.audioFocusEnforcementUsages))
+                .thenReturn(new String[0]);
+        CarAudioService service = setUpAudioServiceWithoutInit();
+
+        service.init();
+
+        expectWithMessage("Audio focus enforceable usages with empty info")
+                .that(service.getEnforceableAudioAttributeUsages()).isEmpty();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void init_withMediaAndGameFocusEnforceableUsages() throws Exception {
+        when(mMockResources.getStringArray(R.array.audioFocusEnforcementUsages))
+                .thenReturn(new String[]{"USAGE_MEDIA", "USAGE_GAME"});
+        CarAudioService service = setUpAudioServiceWithoutInit();
+
+        service.init();
+
+        expectWithMessage("Audio focus enforceable usages with media and game")
+                .that(service.getEnforceableAudioAttributeUsages()).asList()
+                .containsExactly(USAGE_MEDIA, USAGE_GAME);
     }
 
     @Test
@@ -1211,7 +1280,7 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
 
         verify(mAudioManager).unregisterAudioDeviceCallback(any());
         verify(mAudioManager).clearAudioServerStateCallback();
-        verify(mAudioControlWrapperAidl).clearModuleChangeCallback();
+        verify(mAudioControlWrapperAidl).releaseModuleChangeCallback();
     }
 
     @Test
@@ -1222,7 +1291,7 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
 
         service.release();
 
-        verify(mAudioControlWrapperAidl, never()).clearModuleChangeCallback();
+        verify(mAudioControlWrapperAidl, never()).releaseModuleChangeCallback();
     }
 
     @Test
@@ -2478,6 +2547,40 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     }
 
     @Test
+    public void onOccupantZoneConfigChanged_userMovedFromRearLeftToRearRightOccupantZone_succeeds()
+            throws Exception {
+        // Assign TEST_REAR_RIGHT_USER_ID to TEST_REAR_RIGHT_ZONE_ID.
+        CarAudioService service = setUpAudioService();
+        when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_RIGHT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
+
+        ICarOccupantZoneCallback callback = getOccupantZoneCallback();
+
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        expectWithMessage("User ID after config changed")
+                .that(service.getUserIdForZone(TEST_REAR_RIGHT_ZONE_ID))
+                .isEqualTo(TEST_REAR_RIGHT_USER_ID);
+
+        // Move TEST_REAR_RIGHT_USER_ID from TEST_REAR_RIGHT_OCCUPANT_ZONE_ID to
+        // TEST_REAR_LEFT_OCCUPANT_ZONE_ID.
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_RIGHT_OCCUPANT_ZONE_ID))
+                .thenReturn(UserManagerHelper.USER_NULL);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
+
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        expectWithMessage("Rear right user should be moved to rear left zone")
+                .that(service.getUserIdForZone(TEST_REAR_LEFT_ZONE_ID))
+                .isEqualTo(TEST_REAR_RIGHT_USER_ID);
+        expectWithMessage("Rear right zone should be empty")
+                .that(service.getUserIdForZone(TEST_REAR_RIGHT_ZONE_ID))
+                .isEqualTo(UserManagerHelper.USER_NULL);
+    }
+
+    @Test
     public void onOccupantZoneConfigChanged_noOccupantZoneMapping() throws Exception {
         setUpCarAudioServiceWithoutZoneMapping();
         ICarOccupantZoneCallback callback = getOccupantZoneCallback();
@@ -2506,8 +2609,10 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     public void onOccupantZoneConfigChanged_multipleZones() throws Exception {
         CarAudioService service = setUpAudioService();
         when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
-        when(mMockOccupantZoneService.getUserForOccupant(anyInt()))
-                .thenReturn(TEST_REAR_LEFT_USER_ID, TEST_REAR_RIGHT_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_DRIVER_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_LEFT_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
         ICarOccupantZoneCallback callback = getOccupantZoneCallback();
 
         callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
@@ -2815,16 +2920,15 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         callback.onAudioServerDown();
 
         verify(mAudioControlWrapperAidl, never()).onDevicesToMuteChange(any());
-        // Routing policy is not unregistered on audio server going down
-        verify(mAudioManager, times(AUDIO_SERVICE_POLICY_REGISTRATIONS - 1))
-                .unregisterAudioPolicy(any());
+        // Audio policy is not unregistered on audio server going down
+        verify(mAudioManager, never()).unregisterAudioPolicy(any());
         verify(mAudioManager).unregisterAudioPlaybackCallback(playbackCallback);
         verify(mAudioControlWrapperAidl).unregisterFocusListener();
         verify(mAudioManager, never()).unregisterVolumeGroupCallback(any());
         verify(mMockPowerService).removePowerPolicyListener(any());
         verify(mMockTelephonyManager).unregisterTelephonyCallback(any());
         verify(mAudioManager).unregisterAudioDeviceCallback(deviceCallback);
-        verify(mAudioControlWrapperAidl).clearModuleChangeCallback();
+        verify(mAudioControlWrapperAidl).releaseModuleChangeCallback();
         verify(mMockOccupantZoneService).unregisterCallback(occupantZoneCallback);
         verify(mMockCarInputService).unregisterKeyEventListener(keyInputListener);
         verify(mAudioControlWrapperAidl, never()).unlinkToDeath();
@@ -2843,16 +2947,15 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         callback.onAudioServerDown();
 
         verify(mAudioControlWrapperAidl, never()).onDevicesToMuteChange(any());
-        // Routing policy is not unregistered on audio server going down
-        verify(mAudioManager, times(AUDIO_SERVICE_POLICY_REGISTRATIONS_WITH_FADE_MANAGER - 1))
-                .unregisterAudioPolicy(any());
+        // Audio policy is not unregistered on audio server going down
+        verify(mAudioManager, never()).unregisterAudioPolicy(any());
         verify(mAudioManager).unregisterAudioPlaybackCallback(playbackCallback);
         verify(mAudioControlWrapperAidl).unregisterFocusListener();
         verify(mAudioManager, never()).unregisterVolumeGroupCallback(any());
         verify(mMockPowerService).removePowerPolicyListener(any());
         verify(mMockTelephonyManager).unregisterTelephonyCallback(any());
         verify(mAudioManager).unregisterAudioDeviceCallback(deviceCallback);
-        verify(mAudioControlWrapperAidl).clearModuleChangeCallback();
+        verify(mAudioControlWrapperAidl).releaseModuleChangeCallback();
         verify(mMockOccupantZoneService).unregisterCallback(occupantZoneCallback);
         verify(mMockCarInputService).unregisterKeyEventListener(keyInputListener);
         verify(mAudioControlWrapperAidl, never()).unlinkToDeath();
@@ -2871,16 +2974,15 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         callback.onAudioServerDown();
 
         verify(mAudioControlWrapperAidl, never()).onDevicesToMuteChange(any());
-        // Routing policy is not unregistered on audio server going down
-        verify(mAudioManager, times(AUDIO_SERVICE_POLICY_REGISTRATIONS - 1))
-                .unregisterAudioPolicy(any());
+        // Audio policy is not unregistered on audio server going down
+        verify(mAudioManager, never()).unregisterAudioPolicy(any());
         verify(mAudioManager).unregisterAudioPlaybackCallback(playbackCallback);
         verify(mAudioControlWrapperAidl).unregisterFocusListener();
         verify(mAudioManager).unregisterVolumeGroupCallback(any());
         verify(mMockPowerService).removePowerPolicyListener(any());
         verify(mMockTelephonyManager).unregisterTelephonyCallback(any());
         verify(mAudioManager).unregisterAudioDeviceCallback(deviceCallback);
-        verify(mAudioControlWrapperAidl).clearModuleChangeCallback();
+        verify(mAudioControlWrapperAidl).releaseModuleChangeCallback();
         verify(mMockOccupantZoneService).unregisterCallback(occupantZoneCallback);
         verify(mMockCarInputService).unregisterKeyEventListener(keyInputListener);
         verify(mAudioControlWrapperAidl, never()).unlinkToDeath();
@@ -3254,6 +3356,115 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         expectWithMessage("Volume group info in legacy mode")
                 .that(testVolumeGroupInfo)
                 .isEqualTo(expectedVolumeGroupInfo);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_mutesGroup() throws Exception {
+        CarAudioService service = setUpAudioService();
+        service.setVolumeGroupMute(PRIMARY_AUDIO_ZONE, TEST_PRIMARY_ZONE_GROUP_0,
+                /* mute= */ false, TEST_FLAGS);
+
+        service.setVolumeGroupRestrictions(PRIMARY_AUDIO_ZONE, TEST_PRIMARY_ZONE_GROUP_0,
+                new int[]{EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM}, TEST_STREAM_VOLUME);
+
+        expectWithMessage("Volume group muted by restriction")
+                .that(service.isVolumeGroupMuted(PRIMARY_AUDIO_ZONE,
+                        TEST_PRIMARY_ZONE_GROUP_0)).isTrue();
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_withoutPermission_fails() throws Exception {
+        CarAudioService service = setUpAudioService();
+        mockDenyCarControlAudioVolumePermission();
+
+        SecurityException thrown = assertThrows(SecurityException.class,
+                () -> service.setVolumeGroupRestrictions(PRIMARY_AUDIO_ZONE,
+                        TEST_PRIMARY_ZONE_GROUP_0,
+                        new int[]{EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM}, TEST_STREAM_VOLUME));
+
+        expectWithMessage("Volume group restrictions permission exception")
+                .that(thrown).hasMessageThat()
+                .contains(Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_forInvalidGroup_fails() throws Exception {
+        CarAudioService service = setUpAudioService();
+        int invalidGroupId = service.getVolumeGroupCount(PRIMARY_AUDIO_ZONE);
+
+       IllegalArgumentException thrown =
+                assertThrows(IllegalArgumentException.class,
+                () -> service.setVolumeGroupRestrictions(PRIMARY_AUDIO_ZONE,
+                        invalidGroupId,
+                        new int[]{EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM}, TEST_STREAM_VOLUME));
+        expectWithMessage("Volume group restrictions for invalid group id exception")
+                .that(thrown).hasMessageThat().contains("is out of range");
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_forInvalidZone_fails() throws Exception {
+        CarAudioService service = setUpAudioService();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.setVolumeGroupRestrictions(INVALID_AUDIO_ZONE,
+                        TEST_PRIMARY_ZONE_GROUP_0,
+                        new int[]{EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM},
+                        TEST_STREAM_VOLUME));
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> service.setVolumeGroupRestrictions(INVALID_AUDIO_ZONE,
+                        TEST_PRIMARY_ZONE_GROUP_0,
+                        new int[]{EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM}, TEST_STREAM_VOLUME));
+        expectWithMessage("Volume group restrictions for invalid zone exception")
+                .that(thrown).hasMessageThat().contains("audio zone id");
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_attenuatesGroup() throws Exception {
+        CarAudioService service = setUpAudioService();
+        service.setVolumeGroupMute(PRIMARY_AUDIO_ZONE, TEST_PRIMARY_ZONE_GROUP_0,
+                /* mute= */ false, TEST_FLAGS);
+        int initialVolume = service.getGroupVolume(PRIMARY_AUDIO_ZONE, TEST_PRIMARY_ZONE_GROUP_0);
+        int restrictionIndex = initialVolume - 2;
+
+        service.setVolumeGroupRestrictions(PRIMARY_AUDIO_ZONE, TEST_PRIMARY_ZONE_GROUP_0,
+                new int[]{EXTRA_INFO_TRANSIENT_ATTENUATION_THERMAL}, restrictionIndex);
+
+        CarVolumeGroupInfo restrictedInfo = service.getVolumeGroupInfo(PRIMARY_AUDIO_ZONE,
+                TEST_PRIMARY_ZONE_GROUP_0);
+        expectWithMessage("Volume group limited by restriction")
+                .that(restrictedInfo.isLimited()).isTrue();
+        expectWithMessage("Volume group limited gain index by restriction")
+                .that(restrictedInfo.getLimitedGainIndex()).isEqualTo(restrictionIndex);
+
+        // Clear restrictions
+        service.setVolumeGroupRestrictions(PRIMARY_AUDIO_ZONE, TEST_PRIMARY_ZONE_GROUP_0,
+                new int[]{}, initialVolume);
+
+        CarVolumeGroupInfo unrestrictedInfo = service.getVolumeGroupInfo(PRIMARY_AUDIO_ZONE,
+                TEST_PRIMARY_ZONE_GROUP_0);
+        expectWithMessage("Volume group not limited after clearing restriction")
+                .that(unrestrictedInfo.isLimited()).isFalse();
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_withVolumeGroupEventsDisabled_fails() throws Exception {
+        CarAudioService service =
+                setUpAudioServiceWithDisabledResource(audioUseCarVolumeGroupEvent);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> service.setVolumeGroupRestrictions(PRIMARY_AUDIO_ZONE,
+                        TEST_PRIMARY_ZONE_GROUP_0,
+                        new int[]{EXTRA_INFO_TRANSIENT_ATTENUATION_THERMAL}, TEST_STREAM_VOLUME));
+
+        expectWithMessage("Volume group restrictions with volume group events disabled exception")
+                .that(thrown).hasMessageThat()
+                .contains("Car Volume Group Event is required");
     }
 
     @Test
@@ -4505,8 +4716,10 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
                 .thenReturn(TelephonyManager.CALL_STATE_OFFHOOK);
         CarAudioService service = setUpAudioService();
         when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
-        when(mMockOccupantZoneService.getUserForOccupant(anyInt()))
-                .thenReturn(TEST_DRIVER_USER_ID, TEST_REAR_RIGHT_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_DRIVER_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_DRIVER_USER_ID);
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(TEST_REAR_RIGHT_USER_ID);
         assignOccupantToAudioZones();
 
         expectWithMessage("Primary zone call state").that(
@@ -5402,6 +5615,56 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         expectWithMessage("Disabled bluetooth configuration with audio server down")
                 .that(btConfig.isActive()).isFalse();
     }
+
+    @Test
+    public void onAudioDevicesAdded_withCoreAudioRoutingAndDynamicDevice_cantUseDynamicPolicyMix()
+            throws Exception {
+        CarAudioService service = setUpAudioServiceWithDynamicDevices(/* useCoreRouting= */ true);
+        initServiceAndWaitForComplete(service);
+
+        // Driver logs in
+        ICarOccupantZoneCallback callback = getOccupantZoneCallback();
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        // Driver connects a BT device
+        TestAudioZoneConfigurationsChangeCallback configCallback =
+                getRegisteredZoneConfigCallback(service);
+        AudioDeviceCallback deviceCallback = captureAudioDeviceCallback();
+        deviceCallback.onAudioDevicesAdded(
+                new AudioDeviceInfo[]{mCarAudioDeviceUtils.mBTAudioDeviceInfo});
+        configCallback.waitForCallback();
+
+        // Driver selects a BT device as the output device
+        List<CarAudioZoneConfigInfo> configInfos = service.getAudioZoneConfigInfos(
+                PRIMARY_AUDIO_ZONE);
+        CarAudioZoneConfigInfo btConfigInfo = configInfos.stream()
+                .filter(info -> info.getName().contains("BT"))
+                .findFirst()
+                .get();
+        SwitchAudioZoneConfigCallbackImpl switchCallback = new SwitchAudioZoneConfigCallbackImpl();
+        service.switchZoneToConfig(btConfigInfo, switchCallback);
+        switchCallback.waitForCallback();
+
+        // Verify that the BT device is not capable of being routed with dynamic policy mix
+        CarAudioZone zone = service.getCarAudioZone(PRIMARY_AUDIO_ZONE);
+        CarAudioZoneConfig config = zone.getCurrentCarAudioZoneConfig();
+        CarAudioDeviceInfo btDeviceInfo = null;
+        for (CarVolumeGroup group : config.getVolumeGroups()) {
+            btDeviceInfo = group.getCarAudioDeviceInfoForAddress(
+                    mCarAudioDeviceUtils.mBTAudioDeviceInfo.getAddress());
+            if (btDeviceInfo != null) {
+                break;
+            }
+        }
+        expectWithMessage("BT device present in the primary audio zone config")
+                .that(btDeviceInfo)
+                .isNotNull();
+        expectWithMessage("Added and selected BT device capability to be routed with dynamic " +
+                "policy mix")
+                .that(btDeviceInfo.canBeRoutedWithDynamicPolicyMix())
+                .isFalse();
+    }
+
 
     @Test
     public void onAudioDevicesRemoved_forDynamicDevicesEnabled_triggersCallback()
@@ -6784,6 +7047,334 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         verify(mAudioControlWrapperAidl, never()).onDevicesToDuckChange(any());
     }
 
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onPlaybackConfigChanged_whileParkedWithOutFocus_doesNotSilencesAudio()
+            throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(0);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        setUpCurrentDriveMode(getParkedEvent());
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+
+        callback.onPlaybackConfigChanged(List.of(getPlaybackConfig(playerProxy)));
+
+        verify(playerProxy, never()).setVolume(anyInt());
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced info in park mode")
+                .that(enforcedCallback.getEnforcedInfos()).isEmpty();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onPlaybackConfigChanged_whileNotParkedWithOutFocus_silencesAudio()
+            throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(1);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        setUpCurrentDriveMode(getDrivingEvent());
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+
+        verify(playerProxy).setVolume(0.0f);
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced info").that(enforcedCallback.getEnforcedInfos())
+                        .hasSize(1);
+        var info = enforcedCallback.getEnforcedInfos().get(0);
+        assertWithMessage("Silenced UID").that(info.getUid()).isEqualTo(MEDIA_APP_UID);
+        assertWithMessage("Silenced status").that(info.isSilenced()).isEqualTo(true);
+        assertWithMessage("Silenced attributes").that(info.getAudioAttributes())
+                .isEqualTo(TEST_MEDIA_ATTRIBUTE);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onAudioPlaybackChange_withFocusEnforcementDisable_doesNotSilences()
+            throws Exception {
+        when(mMockResources.getBoolean(audioEnableAudioFocusEnforcement)).thenReturn(false);
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(0);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+
+        verify(mMockPropertyService, never())
+                .registerListener(eq(VehiclePropertyIds.GEAR_SELECTION),
+                        eq(CarPropertyManager.SENSOR_RATE_ONCHANGE), any());
+        verify(playerProxy, never()).setVolume(anyFloat());
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced info with disable enforcement")
+                .that(enforcedCallback.getEnforcedInfos()).isEmpty();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onEvent_afterSwitchToParkWithOutFocus_unSilencesAudio() throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(2);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        ICarPropertyEventListener carPropertyEventListener =
+                setUpCurrentDriveMode(getDrivingEvent());
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+
+        carPropertyEventListener.onEvent(List.of(getParkedEvent()));
+
+        ArgumentCaptor<Float> volumeCaptor = ArgumentCaptor.forClass(Float.class);
+        verify(playerProxy, times(2)).setVolume(volumeCaptor.capture());
+        expectWithMessage("Audio player volumes while switching from drive to park")
+                .that(volumeCaptor.getAllValues()).containsExactly(0.0f, 1.0f).inOrder();
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced and unsilenced info")
+                .that(enforcedCallback.getEnforcedInfos()).hasSize(2);
+        var info = enforcedCallback.getEnforcedInfos().get(1);
+        assertWithMessage("Unsilenced UID").that(info.getUid()).isEqualTo(MEDIA_APP_UID);
+        assertWithMessage("Unsilenced status").that(info.isSilenced()).isEqualTo(false);
+        assertWithMessage("Unsilenced attributes").that(info.getAudioAttributes())
+                .isEqualTo(TEST_MEDIA_ATTRIBUTE);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onAudioPlaybackChange_withRelaxedModeDisableAndParked_silences()
+            throws Exception {
+        when(mMockResources.getBoolean(audioFocusEnforcementRelaxedWhileParked)).thenReturn(false);
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(1);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        setUpCurrentDriveMode(getParkedEvent());
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+
+        verify(playerProxy).setVolume(0.0f);
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced info without relaxed parked mode")
+                .that(enforcedCallback.getEnforcedInfos()).hasSize(1);
+        var info = enforcedCallback.getEnforcedInfos().get(0);
+        assertWithMessage("Silenced UID without relaxed parked mode")
+                .that(info.getUid()).isEqualTo(MEDIA_APP_UID);
+        assertWithMessage("Silenced status without relaxed parked mode")
+                .that(info.isSilenced()).isEqualTo(true);
+        assertWithMessage("Silenced attributes without relaxed parked mode")
+                .that(info.getAudioAttributes())
+                .isEqualTo(TEST_MEDIA_ATTRIBUTE);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onPlaybackConfigChanged_withFocusAndInDriveMode_doesNotSilenceAudio()
+            throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(0);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        setUpCurrentDriveMode(getDrivingEvent());
+        AudioFocusInfo audioFocusInfo = createAudioFocusInfoForMedia();
+        service.requestAudioFocusForTest(audioFocusInfo, AUDIOFOCUS_REQUEST_GRANTED);
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+
+        verify(playerProxy, never()).setVolume(anyFloat());
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced info with focus")
+                .that(enforcedCallback.getEnforcedInfos()).hasSize(0);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void abandonAudioFocusForTest_whileUnsilencedAndInDriveMode_silencesAudio()
+            throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(1);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        setUpCurrentDriveMode(getDrivingEvent());
+        AudioFocusInfo audioFocusInfo = createAudioFocusInfoForMedia();
+        service.requestAudioFocusForTest(audioFocusInfo, AUDIOFOCUS_REQUEST_GRANTED);
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+
+        service.abandonAudioFocusForTest(audioFocusInfo);
+
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced info without focus and in drive mode")
+                .that(enforcedCallback.getEnforcedInfos()).hasSize(1);
+        var info = enforcedCallback.getEnforcedInfos().get(0);
+        assertWithMessage("Silenced UID without focus and in drive mode")
+                .that(info.getUid()).isEqualTo(MEDIA_APP_UID);
+        assertWithMessage("Silenced status without focus and in drive mode")
+                .that(info.isSilenced()).isEqualTo(true);
+        assertWithMessage("Silenced attributes without focus and in drive mode")
+                .that(info.getAudioAttributes())
+                .isEqualTo(TEST_MEDIA_ATTRIBUTE);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onAudioPlaybackChange_withCriticalAudioInRelaxedMode_doesNotSilence()
+            throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(0);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        PlayerProxy emergencyProxy = mock(PlayerProxy.class);
+        var emergencyConfig = getPlaybackConfig(emergencyProxy, ATTRIBUTES_EMERGENCY,
+                TEST_PLAYBACK_UID);
+        setUpCurrentDriveMode(getDrivingEvent());
+        var playbackCallback = getCarAudioPlaybackCallback();
+
+        playbackCallback.onPlaybackConfigChanged(List.of(emergencyConfig));
+
+        verify(emergencyProxy, never()).setVolume(anyFloat());
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced info with critical audio in relaxed mode")
+                .that(enforcedCallback.getEnforcedInfos()).hasSize(0);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onAudioPlaybackChange_withCriticalAudioAndOtherCriticalFocus_silencesRespectively()
+            throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(1);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        PlayerProxy emergencyProxy = mock(PlayerProxy.class);
+        PlayerProxy mediaProxy = mock(PlayerProxy.class);
+        var emergencyConfig = getPlaybackConfig(emergencyProxy, ATTRIBUTES_EMERGENCY, 10000);
+        var mediaConfig = getPlaybackConfig(mediaProxy);
+        setUpCurrentDriveMode(getDrivingEvent());
+        var playbackCallback = getCarAudioPlaybackCallback();
+
+        playbackCallback.onPlaybackConfigChanged(List.of(emergencyConfig, mediaConfig));
+
+        verify(mediaProxy).setVolume(eq(0.0f));
+        verify(emergencyProxy, never()).setVolume(anyFloat());
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced info with critical audio and media without focus")
+                .that(enforcedCallback.getEnforcedInfos()).hasSize(1);
+        var info = enforcedCallback.getEnforcedInfos().get(0);
+        assertWithMessage("Silenced UID with critical audio and media without focus")
+                .that(info.getUid()).isEqualTo(MEDIA_APP_UID);
+        assertWithMessage("Silenced status with critical audio and media without focus")
+                .that(info.isSilenced()).isEqualTo(true);
+        assertWithMessage("Silenced attributes with critical audio and media without focus")
+                .that(info.getAudioAttributes())
+                .isEqualTo(TEST_MEDIA_ATTRIBUTE);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onAudioPlaybackChange_withCriticalAudioPlaybacks_doesNotSilence()
+            throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(0);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        PlayerProxy emergencyProxy = mock(PlayerProxy.class);
+        PlayerProxy safetyProxy = mock(PlayerProxy.class);
+        var emergencyConfig = getPlaybackConfig(emergencyProxy, ATTRIBUTES_EMERGENCY, 10000);
+        var safetyConfig = getPlaybackConfig(safetyProxy, ATTRIBUTES_SAFETY, 100001);
+        setUpCurrentDriveMode(getDrivingEvent());
+        var playbackCallback = getCarAudioPlaybackCallback();
+
+        playbackCallback.onPlaybackConfigChanged(List.of(emergencyConfig, safetyConfig));
+
+        verify(emergencyProxy, never()).setVolume(anyFloat());
+        verify(safetyProxy, never()).setVolume(anyFloat());
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced info with multiple critical audio playbacks")
+                .that(enforcedCallback.getEnforcedInfos()).hasSize(0);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onAudioPlaybackChange_withSilencedAppStopping_unSilences() throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(1);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        setUpCurrentDriveMode(getDrivingEvent());
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+        enforcedCallback.waitForCallback();
+        enforcedCallback.reset(1);
+        var inactivePlaybackConfig = getPlaybackConfig(playerProxy, TEST_MEDIA_ATTRIBUTE,
+                MEDIA_APP_UID);
+        when(inactivePlaybackConfig.isActive()).thenReturn(false);
+
+        callback.onPlaybackConfigChanged(List.of(inactivePlaybackConfig));
+
+
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced silenced and unsilenced info")
+                .that(enforcedCallback.getEnforcedInfos()).isEmpty();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void unregisterEnforceableAudioFocusCallback_doesNotReceiveUpdates() throws Exception {
+        var enforcedCallback = new TestEnforceableAudioFocusCallback(0);
+        var service = setUpAudioService();
+        service.registerEnforceableAudioFocusCallback(enforcedCallback);
+        service.unregisterEnforceableAudioFocusCallback(enforcedCallback);
+        setUpCurrentDriveMode(getDrivingEvent());
+        AudioPlaybackCallback callback = getCarAudioPlaybackCallback();
+        PlayerProxy playerProxy = mock(PlayerProxy.class);
+        var playbackConfig = getPlaybackConfig(playerProxy);
+
+        callback.onPlaybackConfigChanged(List.of(playbackConfig));
+
+        verify(playerProxy).setVolume(0.0f);
+        enforcedCallback.waitForCallback();
+        expectWithMessage("Enforced info after unregistering")
+                .that(enforcedCallback.getEnforcedInfos()).isEmpty();
+    }
+
+    private ICarPropertyEventListener setUpCurrentDriveMode(CarPropertyEvent currentDriveModeEvent)
+            throws RemoteException {
+        ICarPropertyEventListener carPropertyEventListener = captureCarPropertyListener();
+        carPropertyEventListener.onEvent(List.of(currentDriveModeEvent));
+        return carPropertyEventListener;
+    }
+
+    private CarPropertyEvent getDrivingEvent() {
+        CarPropertyValue<Integer> gearSelectionParked =
+                new CarPropertyValue<>(VehicleProperty.GEAR_SELECTION, /* areaId= */ 0,
+                        VehicleGear.GEAR_DRIVE);
+        return new CarPropertyEvent(CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE,
+                gearSelectionParked);
+    }
+
+    private CarPropertyEvent getParkedEvent() {
+        CarPropertyValue<Integer> gearSelectionParked =
+                new CarPropertyValue<>(VehicleProperty.GEAR_SELECTION, /* areaId= */ 0,
+                        VehicleGear.GEAR_PARK);
+        return new CarPropertyEvent(CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE,
+                        gearSelectionParked);
+    }
+
+    private ICarPropertyEventListener captureCarPropertyListener() {
+        ArgumentCaptor<ICarPropertyEventListener> captor =
+                ArgumentCaptor.forClass(ICarPropertyEventListener.class);
+        verify(mMockPropertyService).registerListener(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(CarPropertyManager.SENSOR_RATE_ONCHANGE), captor.capture());
+        return captor.getValue();
+    }
+
     private void waitForInternalCallback() throws Exception {
         CountDownLatch latch = new CountDownLatch(1);
         mHandler.post(latch::countDown);
@@ -6882,16 +7473,27 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     }
 
     private CarAudioService setUpAudioServiceWithDynamicDevices() throws Exception {
+        return setUpAudioServiceWithDynamicDevices(/* useCoreRouting= */ false);
+    }
+
+    private CarAudioService setUpAudioServiceWithDynamicDevices(boolean useCoreRouting)
+            throws Exception {
         setUpTempFileForAudioConfiguration(R.raw.car_audio_configuration_using_dynamic_routing);
         setUpTempFileForAudioFadeConfiguration(R.raw.car_audio_fade_configuration);
         return setUpAudioServiceWithDynamicDevices(mTempCarAudioConfigFile,
-                mTempCarAudioFadeConfigFile);
+                mTempCarAudioFadeConfigFile, useCoreRouting);
     }
 
     private CarAudioService setUpAudioServiceWithDynamicDevices(TemporaryFile fileAudio,
             TemporaryFile fileFade) {
+        return setUpAudioServiceWithDynamicDevices(fileAudio, fileFade,
+                /* useCoreRouting= */ false);
+    }
+
+    private CarAudioService setUpAudioServiceWithDynamicDevices(TemporaryFile fileAudio,
+            TemporaryFile fileFade, boolean useCoreRouting) {
         when(mMockResources.getBoolean(audioUseCoreVolume)).thenReturn(true);
-        when(mMockResources.getBoolean(audioUseCoreRouting)).thenReturn(false);
+        when(mMockResources.getBoolean(audioUseCoreRouting)).thenReturn(useCoreRouting);
         CarAudioService audioServiceWithDynamicDevices = createCarAudioService(mMockContext,
                 mAudioManager, fileAudio.getFile().getAbsolutePath(), mCarVolumeCallbackHandler,
                 fileFade.getFile().getAbsolutePath());
@@ -7066,12 +7668,36 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         callback.onPlaybackConfigChanged(List.of(getPlaybackConfig()));
     }
 
+    private AudioPlaybackConfiguration getPlaybackConfig(PlayerProxy playerProxy,
+            AudioAttributes audioAttributes, int uid) {
+        AudioPlaybackConfiguration config = mock(AudioPlaybackConfiguration.class);
+        when(config.getAudioAttributes()).thenReturn(audioAttributes);
+        when(config.getAudioDeviceInfo())
+                .thenReturn(mCarAudioDeviceUtils.mMediaOutputDevice);
+        when(config.getAudioDeviceInfos())
+                .thenReturn(List.of(mCarAudioDeviceUtils.mMediaOutputDevice));
+        when(config.getClientUid()).thenReturn(uid);
+        when(config.isActive()).thenReturn(true);
+        when(config.getPlayerProxy()).thenReturn(playerProxy);
+        when(config.getPlayerInterfaceId()).thenReturn(uid);
+        return config;
+    }
+
+    private AudioPlaybackConfiguration getPlaybackConfig(PlayerProxy playerProxy) {
+        AudioAttributes audioAttributes = new AudioAttributes.Builder()
+                .setUsage(USAGE_MEDIA).build();
+        return getPlaybackConfig(playerProxy, audioAttributes, MEDIA_APP_UID);
+    }
+
     private AudioPlaybackConfiguration getPlaybackConfig() {
         AudioAttributes audioAttributes = new AudioAttributes.Builder()
                 .setUsage(USAGE_MEDIA).build();
         AudioPlaybackConfiguration config = mock(AudioPlaybackConfiguration.class);
         when(config.getAudioAttributes()).thenReturn(audioAttributes);
-        when(config.getAudioDeviceInfo()).thenReturn(mCarAudioDeviceUtils.mMediaOutputDevice);
+        when(config.getAudioDeviceInfo())
+                .thenReturn(mCarAudioDeviceUtils.mMediaOutputDevice);
+        when(config.getAudioDeviceInfos())
+                .thenReturn(List.of(mCarAudioDeviceUtils.mMediaOutputDevice));
         when(config.isActive()).thenReturn(true);
 
         return config;
@@ -7491,6 +8117,35 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
             mZoneConfig = null;
             mIsSuccessful = false;
             mStatusLatch = new CountDownLatch(1);
+        }
+    }
+
+    private static final class TestEnforceableAudioFocusCallback
+            extends IEnforceableAudioFocusCallback.Stub {
+        private final List<EnforcedAudioFocusInfo> mEnforcedAudioFocusInfos = new ArrayList<>();
+        private CountDownLatch mLatch;
+
+        TestEnforceableAudioFocusCallback(int count) {
+            mLatch = new CountDownLatch(count);
+        }
+
+        @Override
+        public void onEnforcedAudioFocusChanged(List<EnforcedAudioFocusInfo> infos) {
+            mEnforcedAudioFocusInfos.addAll(infos);
+            mLatch.countDown();
+        }
+
+        List<EnforcedAudioFocusInfo> getEnforcedInfos() {
+            return new ArrayList<>(mEnforcedAudioFocusInfos);
+        }
+
+        void waitForCallback() throws InterruptedException {
+            mLatch.await(TEST_ZONE_CONFIG_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        }
+
+        void reset(int count) {
+            mEnforcedAudioFocusInfos.clear();
+            mLatch = new CountDownLatch(count);
         }
     }
 }

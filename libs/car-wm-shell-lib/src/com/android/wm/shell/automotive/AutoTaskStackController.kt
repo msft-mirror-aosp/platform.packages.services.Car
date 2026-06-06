@@ -21,10 +21,11 @@ import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.IBinder
-import android.util.Slog
 import android.view.SurfaceControl
 import android.window.TransitionInfo
 import android.window.TransitionRequestInfo
+import com.android.internal.protolog.ProtoLog
+import com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SHELL_TASK_STACK_CONTROLLER
 import com.android.wm.shell.shared.annotations.ShellMainThread
 import com.android.wm.shell.transition.Transitions
 import com.android.wm.shell.transition.Transitions.TransitionFinishCallback
@@ -56,7 +57,7 @@ interface AutoTaskStackTransitionHandlerDelegate {
      */
     fun startAnimation(
         transition: IBinder,
-        changedTaskStacks: Map<Int, AutoTaskStackState>,
+        changedTaskStacks: List<TaskStackStateChange>,
         info: TransitionInfo,
         startTransaction: SurfaceControl.Transaction,
         finishTransaction: SurfaceControl.Transaction,
@@ -72,7 +73,7 @@ interface AutoTaskStackTransitionHandlerDelegate {
      */
     fun onTransitionConsumed(
         transition: IBinder,
-        requestedTaskStacks: Map<Int, AutoTaskStackState>,
+        changedTaskStacks: List<TaskStackStateChange>,
         aborted: Boolean,
         finishTransaction: SurfaceControl.Transaction?
     )
@@ -86,12 +87,45 @@ interface AutoTaskStackTransitionHandlerDelegate {
      */
     fun mergeAnimation(
         transition: IBinder,
-        changedTaskStacks: Map<Int, AutoTaskStackState>,
+        changedTaskStacks: List<TaskStackStateChange>,
         info: TransitionInfo,
         surfaceTransaction: SurfaceControl.Transaction,
         mergeTarget: IBinder,
         finishCallback: TransitionFinishCallback
     )
+
+    /**
+     * Checks whether an animation can be started for the given transition.
+     */
+    fun canStartAnimation(
+        transition: IBinder,
+        info: TransitionInfo
+    ): Boolean {
+        return false
+    }
+}
+
+/**
+ * A static bridge used to provide human-readable names for task stacks in logging.
+ *
+ * This registry exists because [TaskStackOperation] and [TaskStackStateChange] are
+ * simple data classes often created in contexts where the Dagger-injected
+ * [AutoTaskRepository] is not available.
+ *
+ * Using this static bridge avoids "polluting" the operation APIs with a direct
+ * repository dependency while ensuring that human-readable names are automatically
+ * resolved when these objects are logged (via their `toString()` methods).
+ */
+internal object AutoTaskStackNameRegistry {
+    private var repository: AutoTaskRepository? = null
+
+    fun setRepository(repo: AutoTaskRepository) {
+        repository = repo
+    }
+
+    fun get(id: Int): String? {
+        return repository?.getRootTaskStack(id)?.name
+    }
 }
 
 /**
@@ -127,12 +161,13 @@ interface AutoTaskStackController {
      * @param displayId The ID of the display to create the root task stack on.
      * @param name The name of the root task stack.
      * @param listener The listener for root task stack events.
+     * @return The newly created [RootTaskStack] instance.
      */
     fun createRootTaskStack(
         displayId: Int,
         name: String,
         listener: RootTaskStackListener
-    )
+    ): RootTaskStack?
 
     /**
      * Destroys the already created task stack. It will be a no-op if no task stack exists with
@@ -165,6 +200,7 @@ internal sealed class TaskStackOperation {
     data class ReparentTask(
         val taskId: Int,
         val parentTaskStackId: Int,
+        internal val taskStackName: String? = AutoTaskStackNameRegistry.get(parentTaskStackId),
         val onTop: Boolean
     ) : TaskStackOperation()
 
@@ -176,15 +212,18 @@ internal sealed class TaskStackOperation {
 
     data class SetTaskStackState(
         val taskStackId: Int,
+        internal val taskStackName: String? = AutoTaskStackNameRegistry.get(taskStackId),
         val state: AutoTaskStackState
     ) : TaskStackOperation()
 
     data class SetFocusedTaskStack(
         val taskStackId: Int,
+        internal val taskStackName: String? = AutoTaskStackNameRegistry.get(taskStackId)
     ) : TaskStackOperation()
 
     data class SetSafeRegionBounds(
         val taskStackId: Int,
+        internal val taskStackName: String? = AutoTaskStackNameRegistry.get(taskStackId),
         val safeRegionBounds: Rect
     ) : TaskStackOperation()
 }
@@ -202,7 +241,13 @@ data class AutoTaskStackTransaction internal constructor(
         parentTaskStackId: Int,
         onTop: Boolean
     ): AutoTaskStackTransaction {
-        operations.add(TaskStackOperation.ReparentTask(taskId, parentTaskStackId, onTop))
+        operations.add(
+            TaskStackOperation.ReparentTask(
+                taskId = taskId,
+                parentTaskStackId = parentTaskStackId,
+                onTop = onTop
+            )
+        )
         return this
     }
 
@@ -231,15 +276,25 @@ data class AutoTaskStackTransaction internal constructor(
         }
         if (existingOperation != null) {
             val index = operations.indexOf(existingOperation)
-            operations[index] = TaskStackOperation.SetTaskStackState(taskStackId, state)
+            operations[index] = TaskStackOperation.SetTaskStackState(
+                taskStackId = taskStackId,
+                state = state
+            )
         } else {
-            operations.add(TaskStackOperation.SetTaskStackState(taskStackId, state))
+            operations.add(
+                TaskStackOperation.SetTaskStackState(
+                    taskStackId = taskStackId,
+                    state = state
+                )
+            )
         }
         if (state.layer < AutoTaskStackController.MIN_Z_LAYER) {
-            Slog.e(
-                TAG,
-                "Transaction layer set to less than Min layer supported. Min layer: " +
-                        AutoTaskStackController.MIN_Z_LAYER + ". state.layer: " + state.layer
+            ProtoLog.e(
+                CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                "Transaction layer set to less than Min layer supported. Min layer: %d, " +
+                        "state.layer: %d",
+                AutoTaskStackController.MIN_Z_LAYER,
+                state.layer
             )
             throw IllegalArgumentException(
                 "Layer can't be less than " + AutoTaskStackController.MIN_Z_LAYER
@@ -263,10 +318,17 @@ data class AutoTaskStackTransaction internal constructor(
         }
         if (existingOperation != null) {
             val index = operations.indexOf(existingOperation)
-            operations[index] =
-                TaskStackOperation.SetSafeRegionBounds(taskStackId, safeRegionBounds)
+            operations[index] = TaskStackOperation.SetSafeRegionBounds(
+                taskStackId = taskStackId,
+                safeRegionBounds = safeRegionBounds
+            )
         } else {
-            operations.add(TaskStackOperation.SetSafeRegionBounds(taskStackId, safeRegionBounds))
+            operations.add(
+                TaskStackOperation.SetSafeRegionBounds(
+                    taskStackId = taskStackId,
+                    safeRegionBounds = safeRegionBounds
+                )
+            )
         }
         return this
     }
@@ -303,7 +365,12 @@ data class AutoTaskStackTransaction internal constructor(
             it is TaskStackOperation.SetTaskStackState && it.taskStackId == taskStackId
         }
         if (existingOperation == null) {
-            operations.add(TaskStackOperation.SetTaskStackState(taskStackId, state))
+            operations.add(
+                TaskStackOperation.SetTaskStackState(
+                    taskStackId = taskStackId,
+                    state = state
+                )
+            )
         }
         return this
     }
@@ -324,10 +391,23 @@ data class AutoTaskStackTransaction internal constructor(
         }
         if (existingOperation != null) {
             val index = operations.indexOf(existingOperation)
-            operations[index] = TaskStackOperation.SetFocusedTaskStack(taskStackId)
+            operations[index] = TaskStackOperation.SetFocusedTaskStack(taskStackId = taskStackId)
         } else {
-            operations.add(TaskStackOperation.SetFocusedTaskStack(taskStackId))
+            operations.add(TaskStackOperation.SetFocusedTaskStack(taskStackId = taskStackId))
         }
         return this
     }
+}
+
+data class TaskStackStateChange(
+    val taskId: Int,
+    internal val taskStackName: String? = AutoTaskStackNameRegistry.get(taskId),
+    val state: AutoTaskStackState
+) {
+    @JvmOverloads
+    constructor(taskId: Int, state: AutoTaskStackState) : this(
+        taskId = taskId,
+        taskStackName = AutoTaskStackNameRegistry.get(taskId),
+        state = state
+    )
 }

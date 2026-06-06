@@ -21,9 +21,11 @@ import static android.view.WindowManager.LayoutParams.FLAG_SPLIT_TOUCH;
 import static android.view.WindowManager.LayoutParams.TYPE_APPLICATION;
 
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.util.Log;
+import android.util.SparseArray;
 import android.view.SurfaceControl;
 import android.view.SurfaceControlViewHost;
 import android.view.WindowManager;
@@ -51,6 +53,8 @@ public class AutoSurfaceTransaction {
     private final String mTransactionName;
 
     private final HashMap<AutoDecor, AutoDecorPendingChanges> mPendingAutoDecors = new HashMap<>();
+    private final SparseArray<TaskStackPendingChanges> mPendingTaskStackChanges =
+            new SparseArray<>();
 
     // Same AutoSurfaceTransaction can be reused after apply. The counter is to update the
     // TransactionName for debugging and tracking.
@@ -93,7 +97,15 @@ public class AutoSurfaceTransaction {
             decorPendingChanges.applyChanges(decor);
         }
 
+        // Apply pending task changes to repository
+        for (int i = 0; i < mPendingTaskStackChanges.size(); i++) {
+            int taskId = mPendingTaskStackChanges.keyAt(i);
+            TaskStackPendingChanges changes = mPendingTaskStackChanges.valueAt(i);
+            changes.applyChanges(taskId, mAutoTaskRepository);
+        }
+
         mPendingAutoDecors.clear();
+        mPendingTaskStackChanges.clear();
         mSurfaceSyncGroup = new SurfaceSyncGroup(getTransactionName());
         mTransaction = new SurfaceControl.Transaction();
     }
@@ -169,6 +181,29 @@ public class AutoSurfaceTransaction {
         //  are using it as feature is not properly supported at this point.
         SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
         mTransaction.setCornerRadius(surfaceControl, cornerRadius);
+        getOrCreatePendingTaskStackChanges(taskId).setPendingCornerRadii(
+                new float[]{cornerRadius, cornerRadius, cornerRadius, cornerRadius});
+        return this;
+    }
+
+    /**
+     * Sets the task surface per-corner radius.
+     *
+     * <p>See {@link #setTaskSurfaceCornerRadius(int, float)} for important usage restrictions.
+     *
+     * @param taskId The taskId whose surface needs to be updated.
+     * @param topLeft The radius for the top-left corner.
+     * @param topRight The radius for the top-right corner.
+     * @param bottomLeft The radius for the bottom-left corner.
+     * @param bottomRight The radius for the bottom-right corner.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setTaskSurfaceCornerRadius(int taskId, float topLeft,
+            float topRight, float bottomLeft, float bottomRight) {
+        SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
+        mTransaction.setCornerRadius(surfaceControl, topLeft, topRight, bottomLeft, bottomRight);
+        getOrCreatePendingTaskStackChanges(taskId).setPendingCornerRadii(
+                new float[]{topLeft, topRight, bottomLeft, bottomRight});
         return this;
     }
 
@@ -187,6 +222,37 @@ public class AutoSurfaceTransaction {
     }
 
     /**
+     * Sets the task surface scale.
+     *
+     * @param taskId The taskId whose surface needs to be updated.
+     * @param scaleX The scale in X direction.
+     * @param scaleY The scale in Y direction.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setTaskSurfaceScale(int taskId, float scaleX, float scaleY) {
+        SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
+        mTransaction.setScale(surfaceControl, scaleX, scaleY);
+        return this;
+    }
+
+    /**
+     * Sets the task surface matrix.
+     *
+     * @param taskId The taskId whose surface needs to be updated.
+     * @param dsdx The X scale.
+     * @param dtdx The X skew.
+     * @param dtdy The Y skew.
+     * @param dsdy The Y scale.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setTaskSurfaceMatrix(int taskId, float dsdx, float dtdx,
+            float dtdy, float dsdy) {
+        SurfaceControl surfaceControl = mAutoTaskRepository.getSurfaceControl(taskId);
+        mTransaction.setMatrix(surfaceControl, dsdx, dtdx, dtdy, dsdy);
+        return this;
+    }
+
+    /**
      * Sets the alpha of an {@link AutoDecor}.
      * @param autoDecor The {@link AutoDecor} to update.
      * @param alpha The decor surface alpha.
@@ -194,11 +260,23 @@ public class AutoSurfaceTransaction {
      */
     public AutoSurfaceTransaction setAlpha(@NonNull AutoDecor autoDecor,
             float alpha) {
-        Objects.requireNonNull(autoDecor);
-        SurfaceControlViewHost viewHost = autoDecor.getViewHost();
-        SurfaceControl surfaceControl = viewHost.getSurfacePackage().getSurfaceControl();
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting alpha.");
+            return this;
+        }
         mTransaction.setAlpha(surfaceControl, alpha);
         return this;
+    }
+
+    @Nullable
+    private SurfaceControl getSurfaceControl(@NonNull AutoDecor autoDecor) {
+        Objects.requireNonNull(autoDecor);
+        SurfaceControlViewHost viewHost = autoDecor.getViewHost();
+        if (viewHost == null) {
+            return null;
+        }
+        return viewHost.getSurfacePackage().getSurfaceControl();
     }
 
     /**
@@ -209,13 +287,40 @@ public class AutoSurfaceTransaction {
      */
     public AutoSurfaceTransaction setCornerRadius(@NonNull AutoDecor autoDecor,
             float cornerRadius) {
-        Objects.requireNonNull(autoDecor);
-        SurfaceControlViewHost viewHost = autoDecor.getViewHost();
-        SurfaceControl surfaceControl = viewHost.getSurfacePackage().getSurfaceControl();
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting cornerRadius.");
+            return this;
+        }
         // Crop is required for setCornerRadius API to work.
         mTransaction.setCrop(surfaceControl,
                 new Rect(0, 0, autoDecor.getBounds().width(), autoDecor.getBounds().height()));
         mTransaction.setCornerRadius(surfaceControl, cornerRadius);
+        return this;
+    }
+
+    /**
+     * Sets per-corner radius of an {@link AutoDecor}
+     *
+     * @param autoDecor The {@link AutoDecor} to update.
+     * @param topLeft The radius for the top-left corner.
+     * @param topRight The radius for the top-right corner.
+     * @param bottomLeft The radius for the bottom-left corner.
+     * @param bottomRight The radius for the bottom-right corner.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setCornerRadius(@NonNull AutoDecor autoDecor, float topLeft,
+            float topRight, float bottomLeft, float bottomRight) {
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting cornerRadius.");
+            return this;
+        }
+        // Crop is required for setCornerRadius API to work.
+        mTransaction.setCrop(surfaceControl,
+                new Rect(0, 0, autoDecor.getBounds().width(), autoDecor.getBounds().height()));
+        mTransaction.setCornerRadius(surfaceControl, topLeft, topRight, bottomLeft,
+                bottomRight);
         return this;
     }
 
@@ -227,11 +332,55 @@ public class AutoSurfaceTransaction {
      * @return This {@link AutoSurfaceTransaction} instance for chaining.
      */
     public AutoSurfaceTransaction setCrop(@NonNull AutoDecor autoDecor, @NonNull Rect cropBounds) {
-        Objects.requireNonNull(autoDecor);
         Objects.requireNonNull(cropBounds);
-        SurfaceControlViewHost viewHost = autoDecor.getViewHost();
-        SurfaceControl surfaceControl = viewHost.getSurfacePackage().getSurfaceControl();
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting crop.");
+            return this;
+        }
         mTransaction.setCrop(surfaceControl, cropBounds);
+        return this;
+    }
+
+    /**
+     * Sets the Auto Decor scale.
+     *
+     * @param autoDecor The {@link AutoDecor} to update.
+     * @param scaleX The scale in X direction.
+     * @param scaleY The scale in Y direction.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setScale(@NonNull AutoDecor autoDecor, float scaleX,
+            float scaleY) {
+        Objects.requireNonNull(autoDecor);
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting scale.");
+            return this;
+        }
+        mTransaction.setScale(surfaceControl, scaleX, scaleY);
+        return this;
+    }
+
+    /**
+     * Sets the Auto Decor matrix.
+     *
+     * @param autoDecor The {@link AutoDecor} to update.
+     * @param dsdx The X scale.
+     * @param dtdx The X skew.
+     * @param dtdy The Y skew.
+     * @param dsdy The Y scale.
+     * @return This {@link AutoSurfaceTransaction} instance for chaining.
+     */
+    public AutoSurfaceTransaction setMatrix(@NonNull AutoDecor autoDecor, float dsdx, float dtdx,
+            float dtdy, float dsdy) {
+        Objects.requireNonNull(autoDecor);
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "surfaceControl is null. Not setting matrix.");
+            return this;
+        }
+        mTransaction.setMatrix(surfaceControl, dsdx, dtdx, dtdy, dsdy);
         return this;
     }
 
@@ -256,6 +405,10 @@ public class AutoSurfaceTransaction {
         lp.setTrustedOverlay();
 
         SurfaceControlViewHost viewHost = autoDecor.getViewHost();
+        if (viewHost == null) {
+            Slogf.e(TAG, "ViewHost is null. Not setting bounds.");
+            return this;
+        }
         SurfaceControlViewHost.SurfacePackage surfacePackage = viewHost.getSurfacePackage();
         SurfaceControl surfaceControl = viewHost.getSurfacePackage().getSurfaceControl();
         mTransaction.setPosition(surfaceControl, bounds.left, bounds.top);
@@ -276,13 +429,14 @@ public class AutoSurfaceTransaction {
      * @return This {@link AutoSurfaceTransaction} instance for chaining.
      */
     public AutoSurfaceTransaction setZOrder(@NonNull AutoDecor autoDecor, int zOrder) {
-        Objects.requireNonNull(autoDecor);
         if (DBG) {
             Slogf.d(TAG, "Updating zOrder for decor %s to the new z order %d", autoDecor, zOrder);
         }
-
-        SurfaceControlViewHost viewHost = autoDecor.getViewHost();
-        SurfaceControl surfaceControl = viewHost.getSurfacePackage().getSurfaceControl();
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "SurfaceControl is null. Not setting zOrder.");
+            return this;
+        }
         mTransaction.setLayer(surfaceControl, zOrder);
         if (!mPendingAutoDecors.containsKey(autoDecor)) {
             mPendingAutoDecors.put(autoDecor, new AutoDecorPendingChanges(autoDecor));
@@ -299,13 +453,14 @@ public class AutoSurfaceTransaction {
      * @return This {@link AutoSurfaceTransaction} instance for chaining.
      */
     public AutoSurfaceTransaction setVisibility(@NonNull AutoDecor autoDecor, boolean isVisible) {
-        Objects.requireNonNull(autoDecor);
         if (DBG) {
             Slogf.d(TAG, "Updating Decor Visibility for decor %s to %s", this, isVisible);
         }
-
-        SurfaceControlViewHost viewHost = autoDecor.getViewHost();
-        SurfaceControl surfaceControl = viewHost.getSurfacePackage().getSurfaceControl();
+        SurfaceControl surfaceControl = getSurfaceControl(autoDecor);
+        if (surfaceControl == null) {
+            Slogf.e(TAG, "SurfaceControl is null. Not setting visibility.");
+            return this;
+        }
         mTransaction.setVisibility(surfaceControl, isVisible);
         if (!mPendingAutoDecors.containsKey(autoDecor)) {
             mPendingAutoDecors.put(autoDecor, new AutoDecorPendingChanges(autoDecor));
@@ -341,6 +496,36 @@ public class AutoSurfaceTransaction {
             decor.updateVisibility(mPendingIsVisible);
             decor.updateBounds(mPendingBounds);
             decor.updateZOrder(mPendingZOrder);
+        }
+    }
+
+    private TaskStackPendingChanges getOrCreatePendingTaskStackChanges(int taskId) {
+        TaskStackPendingChanges changes = mPendingTaskStackChanges.get(taskId);
+        if (changes == null) {
+            changes = new TaskStackPendingChanges();
+            mPendingTaskStackChanges.put(taskId, changes);
+        }
+        return changes;
+    }
+
+    /**
+     * Holds pending visual property changes (like corner radii, and potentially
+     * scale, crop, or position in the future) for a task stack's surface leash.
+     *
+     * This class is named generically to allow future extensibility when other
+     * surface properties need to be deferred and committed atomically on transaction apply.
+     */
+    private static class TaskStackPendingChanges {
+        private float[] mPendingCornerRadii;
+
+        public void setPendingCornerRadii(float[] radii) {
+            mPendingCornerRadii = radii;
+        }
+
+        public void applyChanges(int taskId, AutoTaskRepository repository) {
+            if (mPendingCornerRadii != null) {
+                repository.setTaskCornerRadii(taskId, mPendingCornerRadii);
+            }
         }
     }
 }

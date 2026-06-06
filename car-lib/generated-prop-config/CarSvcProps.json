@@ -794,7 +794,7 @@
     "EV_BATTERY_AVERAGE_TEMPERATURE": {
       "propertyName": "EV_BATTERY_AVERAGE_TEMPERATURE",
       "propertyId": 291504910,
-      "description": "EV battery average temperature",
+      "description": "EV battery average temperature in Celsius.",
       "propertyType": "Float",
       "areaType": "GLOBAL",
       "changeMode": "CONTINUOUS",
@@ -4466,7 +4466,7 @@
     "GENERAL_SAFETY_REGULATION_COMPLIANCE": {
       "propertyName": "GENERAL_SAFETY_REGULATION_COMPLIANCE",
       "propertyId": 289410887,
-      "description": "EU's General security regulation compliance requirement.",
+      "description": "EU's General safety regulation compliance requirement.",
       "propertyType": "Integer",
       "areaType": "GLOBAL",
       "changeMode": "STATIC",

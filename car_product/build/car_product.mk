@@ -33,9 +33,13 @@ PRODUCT_PACKAGES += \
 # Additional settings for AAOS builds
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.com.android.dataroaming?=true \
-    ro.config.ringtone=Girtab.ogg \
-    ro.config.notification_sound=Tethys.ogg \
-    ro.config.alarm_alert=Oxygen.ogg \
+    ro.config.ringtone?=Girtab.ogg \
+    ro.config.notification_sound?=Tethys.ogg \
+    ro.config.alarm_alert?=Oxygen.ogg \
+
+# Enable dual pane activity embedding by default on automotive
+PRODUCT_PRODUCT_PROPERTIES += \
+    persist.settings.large_screen_opt.enabled=true
 
 # More AOSP packages
 PRODUCT_PACKAGES += \
@@ -67,7 +71,7 @@ endif
 
 ifeq ($(DISABLE_CAR_PRODUCT_CONFIG_OVERLAY),)
 PRODUCT_PACKAGES += \
-    CarFrameworkResConfigRRO \
+    OEMDesignTokenFrameworkResRRO \
     CarCertInstallerConfigRRO \
     CarSettingsProviderConfigRRO \
     CarTelecommConfigRRO
@@ -75,13 +79,16 @@ endif
 
 ifeq ($(DISABLE_CAR_PRODUCT_VISUAL_OVERLAY),)
 PRODUCT_PACKAGE_OVERLAYS += packages/services/Car/car_product/overlay-visual
-PRODUCT_PACKAGES += CarFrameworkResVisualRRO
 endif
 
 # CarSystemUIPassengerOverlay is an RRO package required for enabling unique look
 # and feel for Passenger(Secondary) User.
 ifeq ($(ENABLE_PASSENGER_SYSTEMUI_RRO), true)
 PRODUCT_PACKAGES += CarSystemUIPassengerOverlay
+# Disable DEWD on MUMD if flag is not enabled
+ifneq ($(RELEASE_CAR_SYS_EXP_MUMD_SCALABLE_UI_DRIVER),true)
+PRODUCT_PACKAGES += CarDewdDisabledRRO
+endif  # RELEASE_CAR_SYS_EXP_MUMD_SCALABLE_UI_DRIVER
 endif  # ENABLE_PASSENGER_SYSTEMUI_RRO
 
 ifneq (,$(filter true,$(ENABLE_EVS_SAMPLE) $(ENABLE_SAMPLE_EVS_APP)))
@@ -97,4 +104,4 @@ $(call inherit-product-if-exists, packages/services/Car/car_product/rro/ThemeSam
 $(call inherit-product-if-exists, packages/apps/Car/SystemUI/samples/systemui_sample_rros.mk)
 
 # Displaycompat
-$(call inherit-product, packages/services/Car/car_product/displaycompat/product.mk)
+$(call inherit-product, packages/services/Car/car_product/displaycompat/display_compat_product.mk)

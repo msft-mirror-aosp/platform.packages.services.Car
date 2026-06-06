@@ -16,11 +16,14 @@
 
 package com.android.car;
 
+import static android.car.content.pm.CarPackageManager.DENSITY_SCALE_FACTOR_DEFAULT_SCALE;
+
 import static com.android.car.internal.common.CommonConstants.INVALID_PID;
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.UserIdInt;
+import android.app.ActivityManager;
 import android.car.app.CarActivityManager;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
@@ -199,6 +202,29 @@ public final class CarServiceHelperWrapper {
     /**
      * See {@code ICarServiceHelper}.
      */
+    public void setLaunchBehaviorForRootTask(IBinder rootTaskToken, int behavior) {
+        try {
+            waitForCarServiceHelper().setLaunchBehaviorForRootTask(rootTaskToken, behavior);
+        } catch (RemoteException e) {
+            Slogf.e(TAG, REMOTE_EXCEPTION_STR, e);
+        }
+    }
+
+    /**
+     * See {@code ICarServiceHelper}.
+     */
+    public void onRootTaskCreated(String name, ActivityManager.RunningTaskInfo taskInfo,
+            IBinder token) {
+        try {
+            waitForCarServiceHelper().onRootTaskCreated(name, taskInfo, token);
+        } catch (RemoteException e) {
+            Slogf.e(TAG, REMOTE_EXCEPTION_STR, e);
+        }
+    }
+
+    /**
+     * See {@code ICarServiceHelper}.
+     */
     public void onRootTaskAppeared(String name, IBinder rootTaskToken) {
         try {
             waitForCarServiceHelper().onRootTaskAppeared(name, rootTaskToken);
@@ -337,18 +363,6 @@ public final class CarServiceHelperWrapper {
     }
 
     /**
-     * @return true if a package requires launching in automotive compatibility mode.
-     */
-    public boolean requiresDisplayCompat(String packageName) {
-        try {
-            return waitForCarServiceHelper().requiresDisplayCompat(packageName);
-        } catch (RemoteException e) {
-            Slogf.e(TAG, REMOTE_EXCEPTION_STR, e);
-        }
-        return false;
-    }
-
-    /**
      * @return true if a package requires launching in automotive compatibility mode for the given
      * user id.
      */
@@ -359,6 +373,33 @@ public final class CarServiceHelperWrapper {
             Slogf.e(TAG, REMOTE_EXCEPTION_STR, e);
         }
         return false;
+    }
+
+    /**
+     * Gets the density scale factor corresponding to the given {@code packageName}.
+     */
+    public float getDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
+            int displayId) {
+        try {
+            return waitForCarServiceHelper().getDensityScaleFactor(packageName, userId,
+                    displayId);
+        } catch (RemoteException e) {
+            Slogf.e(TAG, REMOTE_EXCEPTION_STR, e);
+        }
+        return DENSITY_SCALE_FACTOR_DEFAULT_SCALE;
+    }
+
+    /**
+     * Sets the density scale factor corresponding to the given {@code packageName}.
+     */
+    public void setDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
+            int displayId, float densityScaleFactor) {
+        try {
+            waitForCarServiceHelper().setDensityScaleFactor(packageName, userId, displayId,
+                    densityScaleFactor);
+        } catch (RemoteException e) {
+            Slogf.e(TAG, REMOTE_EXCEPTION_STR, e);
+        }
     }
 
     private CarServiceHelperWrapper(long carServiceHelperWaitTimeoutMs) {

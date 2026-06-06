@@ -72,6 +72,7 @@ import android.car.user.UserStopResult;
 import android.car.user.UserSwitchResult;
 import android.car.util.concurrent.AndroidFuture;
 import android.content.Context;
+import android.content.om.OverlayManager;
 import android.content.pm.PackageManager;
 import android.content.pm.UserInfo;
 import android.content.res.Resources;
@@ -152,6 +153,8 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
     private static final String FAKE_USER_PICKER_PACKAGE = "fake-user-picker-package";
     private static final String FAKE_SYSTEM_UI_SERVICE_PACKAGE =
             "com.android.systemui/com.android.systemui.SystemUIService";
+    private static final String FAKE_DRIVER_HOME_COMPONENT = "com.android.car/.TestHome1";
+    private static final String FAKE_PASSENGER_HOME_COMPONENT = "com.android.car/.TestHome2";
 
     protected static final int NO_USER_INFO_FLAGS = 0;
     protected static final int NON_EXISTING_USER = 55; // must not be on mExistingUsers
@@ -176,6 +179,7 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
     @Mock protected ActivityManager mMockedActivityManager;
     @Mock protected UserManager mMockedUserManager;
     @Mock protected DevicePolicyManager mMockedDevicePolicyManager;
+    @Mock protected OverlayManager mMockedOverlayManager;
     @Mock protected Resources mMockedResources;
     @Mock protected Drawable mMockedDrawable;
     @Mock protected InitialUserSetter mInitialUserSetter;
@@ -280,7 +284,7 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
 
     @Before
     public void setupHandlerThread() {
-        mHandlerThread = CarServiceUtils.getHandlerThread(mHandlerThreadName);
+        mHandlerThread = CarServiceUtils.acquireHandlerThread(mHandlerThreadName);
         mHandler = new Handler(mHandlerThread.getLooper());
     }
 
@@ -292,6 +296,7 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
         doReturn(mApplicationContext).when(mMockContext).getApplicationContext();
         doReturn(mMockContext).when(mMockContext).createContextAsUser(any(), anyInt());
         doReturn(mLocationManager).when(mMockContext).getSystemService(Context.LOCATION_SERVICE);
+        doReturn(mPackageManager).when(mMockContext).getPackageManager();
         doReturn(InstrumentationRegistry.getTargetContext().getContentResolver())
                 .when(mMockContext).getContentResolver();
         doReturn(false).when(mMockedUserManager).isUserUnlockingOrUnlocked(any());
@@ -630,9 +635,27 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
 
     protected class TestCarUserServiceBuilder {
         private boolean mSwitchGuestUserBeforeGoingSleep = false;
+        private String mDriverHomeComponent = FAKE_DRIVER_HOME_COMPONENT;
+        private String mPassengerHomeComponent = FAKE_PASSENGER_HOME_COMPONENT;
+        private String[] mOccupantRROMap = new String[0];
 
         protected TestCarUserServiceBuilder setSwitchGuestUserBeforeGoingSleep(boolean enabled) {
             mSwitchGuestUserBeforeGoingSleep = enabled;
+            return this;
+        }
+
+        protected TestCarUserServiceBuilder setDriverHomeComponent(@NonNull String component) {
+            mDriverHomeComponent = component;
+            return this;
+        }
+
+        protected TestCarUserServiceBuilder setPassengerHomeComponent(@NonNull String component) {
+            mPassengerHomeComponent = component;
+            return this;
+        }
+
+        protected TestCarUserServiceBuilder setOccupantRROMap(@NonNull String[] mapString) {
+            mOccupantRROMap = mapString;
             return this;
         }
 
@@ -648,6 +671,18 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
             when(mMockedResources
                     .getString(com.android.internal.R.string.config_systemUIServiceComponent))
                     .thenReturn(FAKE_SYSTEM_UI_SERVICE_PACKAGE);
+
+            when(mMockedResources
+                    .getString(com.android.car.R.string.config_driverHomeComponent))
+                    .thenReturn(mDriverHomeComponent);
+
+            when(mMockedResources
+                    .getString(com.android.car.R.string.config_passengerHomeComponent))
+                    .thenReturn(mPassengerHomeComponent);
+
+            when(mMockedResources
+                    .getStringArray(com.android.car.R.array.config_occupantZoneIdToRROMap))
+                    .thenReturn(mOccupantRROMap);
 
             return new CarUserService(
                     mMockContext,
@@ -787,7 +822,6 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
         String className = "className";
         when(mMockedResources.getString(anyInt())).thenReturn(packageName + "/" + className);
         when(mMockContext.createContextAsUser(any(), anyInt())).thenReturn(mMockContext);
-        when(mMockContext.getPackageManager()).thenReturn(mPackageManager);
 
         if (returnCorrectUid) {
             when(mPackageManager.getPackageUid(any(), anyInt())).thenReturn(uid);
@@ -1128,6 +1162,11 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
             @UserLifecycleEventType int eventType) {
         mCarUserService.onUserLifecycleEvent(eventType, fromUserId,
                 toUserId);
+    }
+
+    protected void sendUserCreatedEvent(@UserIdInt int userId) {
+        sendUserLifecycleEvent(/* fromUserId= */ 0, userId,
+                CarUserManager.USER_LIFECYCLE_EVENT_TYPE_CREATED);
     }
 
     protected void sendUserUnlockedEvent(@UserIdInt int userId) {

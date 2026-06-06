@@ -26,7 +26,6 @@ import android.os.IBinder;
 
 /**
  * Provides the access to the hidden fields of {@code android.app.TaskInfo}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public class TaskInfoHelper {

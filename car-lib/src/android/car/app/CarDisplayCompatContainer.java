@@ -18,6 +18,7 @@ package android.car.app;
 import static android.Manifest.permission.INTERACT_ACROSS_USERS;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -44,8 +45,6 @@ import java.util.function.Consumer;
 
 /**
  * A container that's used by the display compat host.
- *
- * @hide
  */
 //TODO: b/329677726 Allow setting width, height and density from CarDisplayCompatContainer
 @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY)
@@ -106,9 +105,7 @@ public final class CarDisplayCompatContainer {
         }
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     CarDisplayCompatContainer(@NonNull Activity activity,
             @Nullable Consumer<SurfaceView> callback,
             @NonNull CarActivityManager carActivityManager) {
@@ -119,8 +116,6 @@ public final class CarDisplayCompatContainer {
 
     /**
      * Set bounds of the display compat container
-     *
-     * @hide
      */
     @UiThread
     @SystemApi
@@ -138,8 +133,6 @@ public final class CarDisplayCompatContainer {
     /**
      * Set the visibility of the display compat container
      * see {@link android.view.View#setVisibility(int)}
-     *
-     * @hide
      */
     @UiThread
     @SystemApi
@@ -152,8 +145,6 @@ public final class CarDisplayCompatContainer {
 
     /**
      * Launch an activity on the display compat container
-     *
-     * @hide
      */
     @UiThread
     @SystemApi
@@ -175,8 +166,6 @@ public final class CarDisplayCompatContainer {
 
     /**
      * Called when the user clicks the back button
-     *
-     * @hide
      */
     @UiThread
     @SystemApi

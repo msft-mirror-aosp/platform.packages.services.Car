@@ -16,10 +16,12 @@
 
 package com.android.systemui;
 
+import com.android.systemui.bundle.phone.PodModulePhone;
 import com.android.systemui.dagger.DependencyProvider;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.SystemUIModule;
 import com.android.systemui.scene.ShadelessSceneContainerFrameworkModule;
+import com.android.systemui.shade.ShadeDisplayAwareWindowWithoutShadeModule;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 
 import dagger.BindsInstance;
@@ -35,10 +37,13 @@ import java.util.Optional;
         CarComponentBinder.class,
         DependencyProvider.class,
         SystemUIModule.class,
+        PodModulePhone.class,
         CarSystemUIModule.class,
         CarSystemUICoreStartableModule.class,
         CarDistantDisplaySystemUIBinder.class,
-        ShadelessSceneContainerFrameworkModule.class})
+        ShadelessSceneContainerFrameworkModule.class,
+        ShadeDisplayAwareWindowWithoutShadeModule.class
+})
 public interface CarDistantDisplaySysUIComponent extends CarSysUIComponent {
     /**
      * Builder for a CarSysUIComponent.

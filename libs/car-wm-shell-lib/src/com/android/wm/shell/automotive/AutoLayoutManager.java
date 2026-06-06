@@ -27,6 +27,7 @@ import android.os.Binder;
 import android.util.ArraySet;
 import android.util.Log;
 import android.util.SparseArray;
+import android.view.InsetsBoundingRect;
 import android.view.InsetsFrameProvider;
 import android.window.WindowContainerTransaction;
 
@@ -34,12 +35,9 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.server.utils.Slogf;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 import com.android.wm.shell.ShellTaskOrganizer;
-import com.android.wm.shell.dagger.WMSingleton;
 
 import java.io.PrintWriter;
 import java.util.Objects;
-
-import javax.inject.Inject;
 
 /**
  * Manages the layout of tasks, insets, and safe area within the automotive display.
@@ -47,7 +45,6 @@ import javax.inject.Inject;
  * <p>This class is responsible for defining safe regions, adding, updating, and removing insets,
  * and managing the overall layout of tasks in the automotive environment.
  */
-@WMSingleton
 public class AutoLayoutManager {
 
     private static final String TAG = "AutoLayoutManager";
@@ -60,8 +57,7 @@ public class AutoLayoutManager {
     private final Binder mInsetToken = new Binder();
     private final RootTaskDisplayAreaOrganizer mRootTaskDisplayAreaOrganizer;
 
-    @Inject
-    AutoLayoutManager(
+    public AutoLayoutManager(
             ShellTaskOrganizer shellTaskOrganizer,
             AutoTaskRepository autoTaskRepository,
             RootTaskDisplayAreaOrganizer rootTaskDisplayAreaOrganizer) {
@@ -142,7 +138,12 @@ public class AutoLayoutManager {
         insetsFrameProviders.add(requestedInset);
 
         WindowContainerTransaction wct = new WindowContainerTransaction();
-        wct.addInsetsSource(taskInfo.token, mInsetToken, index, type, frame, new Rect[0], 0);
+        if (com.android.window.flags.Flags.improveFluidResizingPerformance()) {
+            wct.addInsetsSource(taskInfo.token, mInsetToken, index, type, frame,
+                    new InsetsBoundingRect[0], 0);
+        } else {
+            wct.addInsetsSource(taskInfo.token, mInsetToken, index, type, frame, new Rect[0], 0);
+        }
         mShellTaskOrganizer.applyTransaction(wct);
     }
 

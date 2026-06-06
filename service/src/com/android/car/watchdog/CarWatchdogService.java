@@ -29,7 +29,7 @@ import static android.content.Intent.ACTION_USER_REMOVED;
 import static com.android.car.CarLog.TAG_WATCHDOG;
 import static com.android.car.CarServiceUtils.assertAnyPermission;
 import static com.android.car.CarServiceUtils.assertPermission;
-import static com.android.car.CarServiceUtils.getHandlerThread;
+import static com.android.car.CarServiceUtils.acquireHandlerThread;
 import static com.android.car.CarServiceUtils.isEventAnyOfTypes;
 import static com.android.car.CarServiceUtils.releaseHandlerThread;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
@@ -169,6 +169,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
                     }
                     mWatchdogPerfHandler.onGarageModeChange(garageMode);
                     if (garageMode == GarageMode.GARAGE_MODE_ON) {
+                        mWatchdogPerfHandler.writeToDatabase("GARAGE_MODE_ON");
                         mWatchdogStorage.shrinkDatabase();
                     }
                     notifyGarageModeChange(garageMode);
@@ -288,7 +289,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
             mCreatedServiceHandlerThread = null;
             mServiceHandler = handler;
         } else {
-            mCreatedServiceHandlerThread = getHandlerThread(HANDLER_THREAD_NAME);
+            mCreatedServiceHandlerThread = acquireHandlerThread(HANDLER_THREAD_NAME);
             mServiceHandler = new Handler(mCreatedServiceHandlerThread.getLooper());
         }
         mPackageInfoHandler = new PackageInfoHandler(mContext.getPackageManager());
@@ -663,7 +664,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
             case PowerCycle.POWER_CYCLE_SHUTDOWN_ENTER:
                 // Watchdog service and daemon performs garage mode monitoring so delay writing
                 // to database until after shutdown enter.
-                mWatchdogPerfHandler.writeToDatabase();
+                mWatchdogPerfHandler.writeToDatabase("POWER_CYCLE_SHUTDOWN_ENTER");
                 break;
             case PowerCycle.POWER_CYCLE_SUSPEND_EXIT:
                 break;
@@ -1182,7 +1183,7 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
                     Slogf.w(TAG, "CarWatchdogService is not available");
                     return;
                 }
-                service.mWatchdogPerfHandler.asyncFetchTodayIoUsageStats();
+                service.mWatchdogPerfHandler.asyncSendTodayIoUsageStatsToDaemon();
             } finally {
                 Trace.endSection();
             }

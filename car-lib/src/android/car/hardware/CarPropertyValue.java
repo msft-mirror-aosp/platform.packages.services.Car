@@ -26,23 +26,29 @@ import static com.android.car.internal.util.DebugUtils.toAreaIdString;
 import static java.lang.Integer.toHexString;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
+import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
 import android.annotation.TestApi;
+import android.car.Car;
 import android.car.VehiclePropertyIds;
 import android.car.builtin.os.BuildHelper;
 import android.car.feature.Flags;
+import android.os.Build;
 import android.os.Parcel;
 import android.os.Parcelable;
 
 import com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport;
 import com.android.car.internal.property.RawPropertyValue;
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.Preconditions;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -66,36 +72,12 @@ public final class CarPropertyValue<T> implements Parcelable {
     private final int mVendorStatus;
 
     /**
-     * @removed accidentally exposed previously
+     * Whether the client has permission to read property vendor status.
      *
-     * This is now deprecated and not used any more. Internally we use CarPropertyStatus instead.
+     * This variable is only set at CarPropertyEventCallbackController (car-lib). It is not passed
+     * through binder.
      */
-    @IntDef({
-        STATUS_AVAILABLE,
-        STATUS_UNAVAILABLE,
-        STATUS_ERROR
-    })
-    @Retention(RetentionPolicy.SOURCE)
-    public @interface PropertyStatus {}
-
-    /**
-     * All possible status for a car property value.
-     *
-     * @hide
-     */
-    @IntDef({
-        STATUS_AVAILABLE,
-        STATUS_ERROR,
-        STATUS_NOT_AVAILABLE_GENERAL,
-        STATUS_NOT_AVAILABLE_DISABLED,
-        STATUS_NOT_AVAILABLE_SPEED_LOW,
-        STATUS_NOT_AVAILABLE_SPEED_HIGH,
-        STATUS_NOT_AVAILABLE_POOR_VISIBILITY,
-        STATUS_NOT_AVAILABLE_SAFETY,
-        STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED
-    })
-    @Retention(RetentionPolicy.SOURCE)
-    public @interface CarPropertyStatus {}
+    private final boolean mHasPermissionToReadPropertyVendorStatus;
 
     /**
      * {@code CarPropertyValue} is available.
@@ -164,6 +146,62 @@ public final class CarPropertyValue<T> implements Parcelable {
     public static final int STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED = 8;
 
     /**
+     * @removed accidentally exposed previously
+     *
+     * This is now deprecated and not used any more. Internally we use CarPropertyStatus instead.
+     */
+    @IntDef({
+        STATUS_AVAILABLE,
+        STATUS_UNAVAILABLE,
+        STATUS_ERROR
+    })
+    @Retention(RetentionPolicy.SOURCE)
+    public @interface PropertyStatus {}
+
+    /**
+     * All possible status for a car property value.
+     *
+     * Note: If this is updated, {@link com.android.car.internal.property.PropertyStatusUtils}
+     * must be updated.
+     */
+    @Hide
+    @IntDef({
+        STATUS_AVAILABLE,
+        STATUS_ERROR,
+        STATUS_NOT_AVAILABLE_GENERAL,
+        STATUS_NOT_AVAILABLE_DISABLED,
+        STATUS_NOT_AVAILABLE_SPEED_LOW,
+        STATUS_NOT_AVAILABLE_SPEED_HIGH,
+        STATUS_NOT_AVAILABLE_POOR_VISIBILITY,
+        STATUS_NOT_AVAILABLE_SAFETY,
+        STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED
+    })
+    @Retention(RetentionPolicy.SOURCE)
+    public @interface CarPropertyStatus {}
+
+    /**
+     * All possible status for a car property value.
+     *
+     * This exists because CarPropertyStatus is for compile time check and this is for runtime
+     * check.
+     */
+    @Hide
+    @VisibleForTesting
+    public static final List<Integer> ALL_CAR_PROPERTY_STATUS = List.of(
+            STATUS_AVAILABLE,
+            STATUS_ERROR,
+            STATUS_NOT_AVAILABLE_GENERAL,
+            STATUS_NOT_AVAILABLE_DISABLED,
+            STATUS_NOT_AVAILABLE_SPEED_LOW,
+            STATUS_NOT_AVAILABLE_SPEED_HIGH,
+            STATUS_NOT_AVAILABLE_POOR_VISIBILITY,
+            STATUS_NOT_AVAILABLE_SAFETY,
+            STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED
+    );
+
+    private static final int UNSET_VENDOR_PROPERTY_STATUS = 0;
+
+    /**
      * Builder for CarPropertyValue.
      *
      * This is preferred over directly using CarPropertyValue constructor.
@@ -171,8 +209,6 @@ public final class CarPropertyValue<T> implements Parcelable {
      * @param <T> refer to {@link Parcel#writeValue(java.lang.Object)} to get a list of all
      *            supported types. The class should be visible to framework as default class loader
      *            is being used here.
-     *
-     * @hide
      */
     @TestApi
     public static class Builder<T> {
@@ -184,6 +220,7 @@ public final class CarPropertyValue<T> implements Parcelable {
         private int mSystemStatus = CarPropertyValue.STATUS_AVAILABLE;
         private boolean mIsSimulationPropId;
         private int mVendorStatus;
+        private boolean mHasPermissionToReadPropertyVendorStatus;
         private boolean mBuilt;
 
         /**
@@ -203,8 +240,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          *                       <li>{@code VehicleAreaMirror}</li>
          *                       <li>{@link android.car.VehicleAreaWheel}</li>
          *                     </ul>
-         *
-         * @hide
          */
         @TestApi
         public Builder(int propertyId, int areaId) {
@@ -216,11 +251,9 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets the property value.
          *
          * @param value Value of Property
-         *
-         * @hide
          */
         @TestApi
-        public Builder<T> setValue(T value) {
+        public Builder<T> setValue(@NonNull T value) {
             Objects.requireNonNull(value, "value for propertyId: "
                     + VehiclePropertyIds.toString(mPropertyId) + ", areaId: "
                     + toAreaIdString(mPropertyId, mAreaId)
@@ -239,9 +272,8 @@ public final class CarPropertyValue<T> implements Parcelable {
          * {@link RawPropertyValue} is an internal type.
          *
          * @param rawPropertyValue Value of the property.
-         *
-         * @hide
          */
+        @Hide
         public Builder<T> setRawPropertyValue(RawPropertyValue rawPropertyValue) {
             mRawPropertyValue = rawPropertyValue;
             return this;
@@ -251,8 +283,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets the property timestamp in Nanoseconds.
          *
          * @param timestampNanos  Elapsed time in nanoseconds since boot
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setTimestampNanos(long timestampNanos) {
@@ -264,8 +294,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets the property system status.
          *
          * Must be one of {@link CarPropertyStatus}.
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setSystemStatus(@CarPropertyStatus int systemStatus) {
@@ -275,8 +303,6 @@ public final class CarPropertyValue<T> implements Parcelable {
 
         /**
          * Sets the property vendor status.
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setVendorStatus(int vendorStatus) {
@@ -288,12 +314,19 @@ public final class CarPropertyValue<T> implements Parcelable {
          * Sets whether the property is a Simulation property.
          *
          * @param isSimulationPropId If the property is a Simulation property.
-         *
-         * @hide
          */
         @TestApi
         public Builder<T> setIsSimulationPropId(boolean isSimulationPropId) {
             mIsSimulationPropId = isSimulationPropId;
+            return this;
+        }
+
+        /**
+         * Sets that the client has the permission to call {@link getPropertyVendorStatus}.
+         */
+        @TestApi
+        public Builder<T> setHasPermissionToReadPropertyVendorStatus(boolean hasPermission) {
+            mHasPermissionToReadPropertyVendorStatus = hasPermission;
             return this;
         }
 
@@ -304,8 +337,6 @@ public final class CarPropertyValue<T> implements Parcelable {
          * {@link setRawPropertyValue}.
          *
          * @return The built instance.
-         *
-         * @hide
          */
         @TestApi
         public CarPropertyValue<T> build() {
@@ -314,6 +345,20 @@ public final class CarPropertyValue<T> implements Parcelable {
                     "Value must be set before building");
             return new CarPropertyValue(this);
         }
+    }
+
+    /**
+     * Creates a new builder based on an existing {@link CarPropertyValue}.
+     */
+    private static <K> Builder<K> newBuilder(CarPropertyValue<K> value) {
+        return new Builder<K>(value.mPropertyId, value.mAreaId)
+                .setSystemStatus(value.mSystemStatus)
+                .setTimestampNanos(value.mTimestampNanos)
+                .setRawPropertyValue(value.mValue)
+                .setIsSimulationPropId(value.mIsSimulationPropId)
+                .setVendorStatus(value.mVendorStatus)
+                .setHasPermissionToReadPropertyVendorStatus(
+                        value.mHasPermissionToReadPropertyVendorStatus);
     }
 
     private CarPropertyValue(Builder builder) {
@@ -325,6 +370,7 @@ public final class CarPropertyValue<T> implements Parcelable {
         mValue = builder.mRawPropertyValue;
         mIsSimulationPropId = builder.mIsSimulationPropId;
         mVendorStatus = builder.mVendorStatus;
+        mHasPermissionToReadPropertyVendorStatus = builder.mHasPermissionToReadPropertyVendorStatus;
     }
 
     /**
@@ -344,8 +390,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      *                       <li>{@link android.car.VehicleAreaWheel}</li>
      *                     </ul>
      * @param value Value of Property
-     * @hide
      */
+    @Hide
     public CarPropertyValue(int propertyId, int areaId, T value) {
         this(new Builder(propertyId, areaId).setValue(value));
     }
@@ -372,8 +418,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      *                     </ul>
      * @param timestampNanos  Elapsed time in nanoseconds since boot
      * @param value      Value of Property
-     * @hide
      */
+    @Hide
     public CarPropertyValue(int propertyId, int areaId, long timestampNanos, T value) {
         this(new Builder(propertyId, areaId)
                 .setTimestampNanos(timestampNanos)
@@ -400,8 +446,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      * @param status           The status of the property.
      * @param timestampNanos   Elapsed time in nanoseconds since boot
      * @param value            Value of the property
-     * @hide
      */
+    @Hide
     public CarPropertyValue(int propertyId, int areaId, int status, long timestampNanos, T value) {
         this(new Builder(propertyId, areaId)
                 .setSystemStatus(status)
@@ -413,8 +459,8 @@ public final class CarPropertyValue<T> implements Parcelable {
      * Creates an instance of {@code CarPropertyValue}.
      *
      * @param in Parcel to read
-     * @hide
      */
+    @Hide
     @SuppressWarnings("unchecked")
     public CarPropertyValue(Parcel in) {
         mPropertyId = in.readInt();
@@ -425,6 +471,7 @@ public final class CarPropertyValue<T> implements Parcelable {
                 RawPropertyValue.class);
         mIsSimulationPropId = in.readBoolean();
         mVendorStatus = in.readInt();
+        mHasPermissionToReadPropertyVendorStatus = false;
     }
 
     public static final Creator<CarPropertyValue> CREATOR = new Creator<CarPropertyValue>() {
@@ -446,7 +493,7 @@ public final class CarPropertyValue<T> implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeInt(mPropertyId);
         dest.writeInt(mAreaId);
         dest.writeInt(mSystemStatus);
@@ -454,6 +501,24 @@ public final class CarPropertyValue<T> implements Parcelable {
         dest.writeParcelable(mValue, /* parcelableFlags= */ 0);
         dest.writeBoolean(mIsSimulationPropId);
         dest.writeInt(mVendorStatus);
+    }
+
+    /**
+     * Returns a {@code CarPropertyValue} same as {@code this}, but with vendor status set to 0.
+     */
+    @Hide
+    public CarPropertyValue cloneWithVendorStatusFiltered() {
+        // Make a copy of input, except for the vendor status field.
+        return newBuilder(this).setVendorStatus(UNSET_VENDOR_PROPERTY_STATUS).build();
+    }
+
+    /**
+     * Sets that the client has the permission to call {@link getPropertyVendorStatus}.
+     */
+    @TestApi
+    public CarPropertyValue cloneWithPermissionToReadPropertyVendorStatus() {
+        return newBuilder(this)
+                .setHasPermissionToReadPropertyVendorStatus(true).build();
     }
 
     /**
@@ -489,17 +554,20 @@ public final class CarPropertyValue<T> implements Parcelable {
      * Returns the property status of {@code CarPropertyValue}.
      *
      * <p>Possible return values are one of:
-     *  <ul>
-     *      <li><code>STATUS_AVAILABLE</code></li>
-     *      <li><code>STATUS_ERROR</code></li>
-     *      <li><code>STATUS_NOT_AVAILABLE_GENERAL</code></li>
-     *      <li><code>STATUS_NOT_AVAILABLE_DISABLED</code> (Since Android 25Q4)</li>
-     *      <li><code>STATUS_NOT_AVAILABLE_SPEED_LOW</code> (Since Android 25Q4)</li>
-     *      <li><code>STATUS_NOT_AVAILABLE_SPEED_HIGH</code> (Since Android 25Q4)</li>
-     *      <li><code>STATUS_NOT_AVAILABLE_POOR_VISIBILITY</code> (Since Android 25Q4)</li>
-     *      <li><code>STATUS_NOT_AVAILABLE_SAFETY</code> (Since Android 25Q4)</li>
-     *      <li><code>STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED</code> (Since Android 25Q4)</li>
-     *  </ul>
+     *
+     * <ul>
+     *   <li><code>STATUS_AVAILABLE</code></li>
+     *   <li><code>STATUS_ERROR</code></li>
+     *   <li><code>STATUS_NOT_AVAILABLE_GENERAL</code></li>
+     *   <li><code>STATUS_NOT_AVAILABLE_DISABLED</code> (Since Android CINNAMON_BUN)</li>
+     *   <li><code>STATUS_NOT_AVAILABLE_SPEED_LOW</code> (Since Android CINNAMON_BUN)</li>
+     *   <li><code>STATUS_NOT_AVAILABLE_SPEED_HIGH</code> (Since Android CINNAMON_BUN)</li>
+     *   <li><code>STATUS_NOT_AVAILABLE_POOR_VISIBILITY</code> (Since Android CINNAMON_BUN)</li>
+     *   <li><code>STATUS_NOT_AVAILABLE_SAFETY</code> (Since Android CINNAMON_BUN)</li>
+     *   <li>
+     *     <code>STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED</code> (Since Android CINNAMON_BUN)
+     *   </li>
+     * </ul>
      *
      * @return The property status of {@code CarPropertyValue}
      */
@@ -516,13 +584,25 @@ public final class CarPropertyValue<T> implements Parcelable {
      * returned from VHAL. For example, if VHAL returns 0x00011001, 0x1001 is the system status
      * (NOT_AVAILABLE_DISABLED), 0x0001 is the vendor status.
      *
-     * @return The vendor status code.
+     * This must only be called for {@link CarPropertyValue} obtained through
+     * {@link CarPropertyEventCallback#onChangeEvent}.
      *
-     * @hide
+     * @return The vendor status code.
      */
     @FlaggedApi(FLAG_CAR_PROPERTY_STATUS_DETAILED_NOT_AVAILABLE)
     @SystemApi
+    @RequiresPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS)
     public int getPropertyVendorStatus() {
+        // Note that we have already filtered out the vendor property status at the car service
+        // layer if the client does not have the permission. We are checking here to throw
+        // SecurityException but this is not a security enforcement. Even if the client bypass
+        // this check here, the vendor property status still would be 0 if the client does not
+        // have the permission.
+        if (!mHasPermissionToReadPropertyVendorStatus) {
+            throw new SecurityException("Client does not have the required permission: "
+                    + Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS
+                    + " to call getPropertyVendorStatus");
+        }
         return mVendorStatus;
     }
 
@@ -564,9 +644,8 @@ public final class CarPropertyValue<T> implements Parcelable {
 
     /**
      * Gets the internal raw property value.
-     *
-     * @hide
      */
+    @Hide
     public RawPropertyValue getRawPropertyValue() {
         return mValue;
     }
@@ -579,8 +658,6 @@ public final class CarPropertyValue<T> implements Parcelable {
      *
      * @return This will only be {@code true} if returned from
      * {@link android.car.hardware.property.CarPropertySimulationManager}.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_SIMULATION)
@@ -591,13 +668,13 @@ public final class CarPropertyValue<T> implements Parcelable {
         return mIsSimulationPropId;
     }
 
-    /** @hide */
+    @Hide
     @Override
     public String toString() {
         String propertyIdToString = VehiclePropertyIds.toString(mPropertyId);
         if (Flags.carPropertySimulation()) {
-            if (isPropertyIdSimulationPropId()) {
-                propertyIdToString = Integer.toHexString(mPropertyId);
+            if (BuildHelper.isDebuggableBuild() && isPropertyIdSimulationPropId()) {
+                propertyIdToString = "0x" + Integer.toHexString(mPropertyId);
             }
         }
         String propertyValueString = "CarPropertyValue{"
@@ -608,9 +685,11 @@ public final class CarPropertyValue<T> implements Parcelable {
                 + constantToString(CarPropertyValue.class, "STATUS_", mSystemStatus)
                 + ", mVendorStatus=" + mVendorStatus
                 + ", mTimestampNanos=" + mTimestampNanos
-                + ", mValue=" + mValue;
+                + ", mValue=" + mValue
+                + ", mHasPermissionToReadPropertyVendorStatus="
+                + mHasPermissionToReadPropertyVendorStatus;
         if (Flags.carPropertySimulation()) {
-            if (isPropertyIdSimulationPropId()) {
+            if (BuildHelper.isDebuggableBuild() && isPropertyIdSimulationPropId()) {
                 return propertyValueString
                         + ", mIsSimulationPropId=" + mIsSimulationPropId
                         + '}';
@@ -624,7 +703,7 @@ public final class CarPropertyValue<T> implements Parcelable {
     public int hashCode() {
         return Arrays.hashCode(new Object[]{
                 mPropertyId, mAreaId, mSystemStatus, mTimestampNanos, mValue,
-                mIsSimulationPropId, mVendorStatus});
+                mIsSimulationPropId, mVendorStatus, mHasPermissionToReadPropertyVendorStatus});
     }
 
     /** Checks equality with passed {@code object}. */
@@ -642,6 +721,28 @@ public final class CarPropertyValue<T> implements Parcelable {
                 && mTimestampNanos == carPropertyValue.mTimestampNanos
                 && Objects.equals(mValue, carPropertyValue.mValue)
                 && mIsSimulationPropId == carPropertyValue.mIsSimulationPropId
-                && mVendorStatus == carPropertyValue.mVendorStatus;
+                && mVendorStatus == carPropertyValue.mVendorStatus
+                && mHasPermissionToReadPropertyVendorStatus
+                        == carPropertyValue.mHasPermissionToReadPropertyVendorStatus;
+    }
+
+    /**
+     * Maps detailed not_available system property status to general not_available status for app
+     * that has sdkVersion < CINNAMON_BUN.
+     */
+    @Hide
+    public CarPropertyValue cloneWithSystemStatusConverted(int sdkVersion) {
+        // The flag is already checked at car service HalPropValue.
+        if (sdkVersion >= Build.VERSION_CODES.CINNAMON_BUN
+                && Flags.carPropertyStatusDetailedNotAvailable()) {
+            return newBuilder(this).build();
+        }
+        return switch (mSystemStatus) {
+            case STATUS_NOT_AVAILABLE_DISABLED, STATUS_NOT_AVAILABLE_SPEED_LOW,
+                    STATUS_NOT_AVAILABLE_SPEED_HIGH, STATUS_NOT_AVAILABLE_POOR_VISIBILITY,
+                    STATUS_NOT_AVAILABLE_SAFETY, STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED ->
+                    newBuilder(this).setSystemStatus(STATUS_NOT_AVAILABLE_GENERAL).build();
+            default -> newBuilder(this).build();
+        };
     }
 }

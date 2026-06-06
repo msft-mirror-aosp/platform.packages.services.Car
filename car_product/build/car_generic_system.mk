@@ -42,7 +42,15 @@ PRODUCT_PACKAGES_DEBUG += \
     NetworkPreferenceApp \
     RailwayReferenceApp \
     SampleCustomInputService \
-    AaosCustomizationTool \
+    SampleRearViewService \
+
+# Increase the hardware timeout multiplier for automotive devices.
+# This property serves as a reference value for CTS tests to scale their
+# timeouts, accounting for the slower performance of car hardware.
+USE_DEFAULT_HW_TIMEOUT_MULTIPLIER ?= true
+ifeq ($(USE_DEFAULT_HW_TIMEOUT_MULTIPLIER), true)
+PRODUCT_PRODUCT_PROPERTIES += ro.hw_timeout_multiplier=2
+endif # USE_DEFAULT_HW_TIMEOUT_MULTIPLIER
 
 # Default boot animation for AAOS
 PRODUCT_COPY_FILES += \

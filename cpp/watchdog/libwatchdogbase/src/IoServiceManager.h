@@ -16,7 +16,9 @@
 
 #pragma once
 
-#include "IoOveruseMonitor.h"
+#include "IoOveruseMonitorBase.h"
+#include "WatchdogBinderMediatorBase.h"
+#include "WatchdogPerfServiceBase.h"
 #include "WatchdogServiceHelperBase.h"
 
 #include <android-base/result.h>
@@ -31,7 +33,11 @@ namespace watchdog {
 // Manages the flash memory services that are run by the car watchdog daemon.
 class IoServiceManager : virtual public android::RefBase {
 public:
-    IoServiceManager() : mIoOveruseMonitor(nullptr), mWatchdogServiceHelperBase(nullptr) {}
+    IoServiceManager() :
+          mIoOveruseMonitorBase(nullptr),
+          mWatchdogBinderMediatorBase(nullptr),
+          mWatchdogPerfServiceBase(nullptr),
+          mWatchdogServiceHelperBase(nullptr) {}
 
     // Returns the singleton IoServiceManager instance.
     static std::shared_ptr<IoServiceManager> getInstance() {
@@ -51,15 +57,18 @@ public:
     }
 
     // Starts early-init services.
-    android::base::Result<void> startServices();
+    android::base::Result<void> startServices(const sp<LooperWrapper>& mainLooper);
 
-    // Returns the IoOveruseMonitor instance.
-    const android::sp<IoOveruseMonitorInterface>& getIoOveruseMonitor() {
-        return mIoOveruseMonitor;
+    // Calls WatchdogPerfServiceBase's pollLooper method.
+    void pollLooper();
+
+    // Returns the IoOveruseMonitorBase instance.
+    const android::sp<IoOveruseMonitorBaseInterface>& getIoOveruseMonitorBase() {
+        return mIoOveruseMonitorBase;
     }
 
     // Returns the WatchdogServiceHelperBase instance.
-    const android::sp<WatchdogServiceHelperBaseInterface>& getWatchdogServiceHelperBase() {
+    const std::shared_ptr<WatchdogServiceHelperBaseInterface>& getWatchdogServiceHelperBase() {
         return mWatchdogServiceHelperBase;
     }
 
@@ -68,8 +77,10 @@ private:
 
     void terminateService();
 
-    android::sp<IoOveruseMonitorInterface> mIoOveruseMonitor;
-    android::sp<WatchdogServiceHelperBaseInterface> mWatchdogServiceHelperBase;
+    android::sp<IoOveruseMonitorBaseInterface> mIoOveruseMonitorBase;
+    std::shared_ptr<WatchdogBinderMediatorInterface> mWatchdogBinderMediatorBase;
+    android::sp<WatchdogPerfServiceBaseInterface> mWatchdogPerfServiceBase;
+    std::shared_ptr<WatchdogServiceHelperBaseInterface> mWatchdogServiceHelperBase;
 };
 
 }  // namespace watchdog

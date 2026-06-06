@@ -22,22 +22,15 @@ $(call inherit-product-if-exists, vendor/google/nexus_overlay/fonts/fonts.mk)
 
 # All RROs to be included in car_ui_portrait builds.
 PRODUCT_PACKAGES += \
+    OEMDesignTokenCwFrameworkResRRO \
     CarEvsCameraPreviewAppRRO \
-    CarUiPortraitAppGridReferenceRRO \
     CarUiPortraitCarServiceRRO \
-    CarUiPortraitCommon \
-    CarUiPortraitDataSubscriptionReferenceRRO \
-    CarUiPortraitDialerRRO \
-    CarUiPortraitFrameworkResRRO \
-    CarUiPortraitLauncherAppsRRO \
-    CarUiPortraitLauncherMediaRRO \
-    CarUiPortraitLauncherReferenceRRO \
     CarUiPortraitMediaCommonRRO \
     CarUiPortraitMediaRRO \
-    CarUiPortraitMessengerRRO \
     CarUiPortraitNotificationRRO \
     CarUiPortraitRadioRRO \
     CarUiPortraitSettingsRRO \
+    SampleRearViewServiceRRO \
 
 ifneq ($(INCLUDE_SEAHAWK_ONLY_RROS),)
 PRODUCT_PACKAGES += \
@@ -56,8 +49,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
 PORTRAIT_RRO_PACKAGES := com.android.car.calendar.googlecaruiportrait.rro; \
     com.android.car.carlauncher.googlecaruiportrait.rro; \
     com.android.car.developeroptions.googlecaruiportrait.rro; \
-    com.android.car.dialer.googlecaruiportrait.rro; \
-    com.android.car.dialer.googlecaruiportrait.toolbar.rro; \
     com.android.car.faceenroll.googlecaruiportrait.rro; \
     com.android.car.home.googlecaruiportrait.rro; \
     com.android.car.linkviewer.googlecaruiportrait.rro; \
@@ -92,6 +83,7 @@ PORTRAIT_RRO_PACKAGES := com.android.car.calendar.googlecaruiportrait.rro; \
     com.google.android.gsf.googlecaruiportrait.rro; \
     com.google.android.packageinstaller.googlecaruiportrait.rro; \
     com.google.android.permissioncontroller.googlecaruiportrait.rro; \
+    com.google.android.car.samplerearviewservice.caruiportrait.rro; \
     com.google.android.tts.googlecaruiportrait.rro
 
 

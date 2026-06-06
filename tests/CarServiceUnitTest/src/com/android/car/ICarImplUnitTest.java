@@ -454,7 +454,7 @@ public final class ICarImplUnitTest {
     static final class FakeClassLoader extends ClassLoader {
         @Override
         protected Class<?> findClass(String name) throws ClassNotFoundException {
-            if (!name.equals("com.android.car.admin.NotificationHelper")) {
+            if (!name.equals("com.android.car.notification.NotificationHelper")) {
                 throw new ClassNotFoundException();
             }
 

@@ -54,7 +54,7 @@ PRODUCT_PACKAGES += \
     RailwayReferenceApp \
     CarHotwordDetectionServiceOne \
     KitchenSinkServerlessRemoteTaskClientRRO \
-    AaosCustomizationTool \
+    SampleRearViewService \
 
 # SEPolicy for test apps / services
 PRODUCT_PRIVATE_SEPOLICY_DIRS += packages/services/Car/car_product/sepolicy/test
@@ -91,8 +91,11 @@ PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
 ###
 
 # Enable headless system user mode
-PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
+PRODUCT_SYSTEM_EXT_PROPERTIES += \
     ro.fw.mu.headless_system_user?=true
+
+# Variable for elsewhere choosing the appropriate products based on HSUM status.
+PRODUCT_USE_HSUM?=true
 
 # Enable User HAL integration
 # NOTE: when set to true, VHAL must also implement the user-related properties,
@@ -165,16 +168,20 @@ PRODUCT_PACKAGES += \
     libcarservicehelperjni \
     com.android.car.procfsinspector \
     com.android.permission \
+    CarAppHost \
 
 # RROs
 PRODUCT_PACKAGES += \
     CarPermissionControllerRRO \
-    CarSystemUIRRO \
 
 # CarSystemUIPassengerOverlay is an RRO package required for enabling unique look
 # and feel for Passenger(Secondary) User.
 ifeq ($(ENABLE_PASSENGER_SYSTEMUI_RRO), true)
 PRODUCT_PACKAGES += CarSystemUIPassengerOverlay
+# Disable DEWD on MUMD if flag is not enabled
+ifneq ($(RELEASE_CAR_SYS_EXP_MUMD_SCALABLE_UI_DRIVER),true)
+PRODUCT_PACKAGES += CarDewdDisabledRRO
+endif  # RELEASE_CAR_SYS_EXP_MUMD_SCALABLE_UI_DRIVER
 endif  # ENABLE_PASSENGER_SYSTEMUI_RRO
 
 # System Server components

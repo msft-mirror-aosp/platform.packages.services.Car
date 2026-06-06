@@ -26,6 +26,7 @@ import static com.google.common.truth.Truth.assertWithMessage;
 
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -53,6 +54,7 @@ import android.car.hardware.property.AreaIdConfig;
 import android.car.hardware.property.CarPropertyEvent;
 import android.car.hardware.property.CarPropertyManager;
 import android.car.hardware.property.ICarPropertyEventListener;
+import android.car.hardware.property.VehicleHalStatusCode;
 import android.car.test.AbstractExpectableTestCase;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
 import android.content.Context;
@@ -62,11 +64,13 @@ import android.os.RemoteException;
 import android.os.ServiceSpecificException;
 import android.util.Log;
 import android.util.SparseArray;
+import android.util.SparseIntArray;
 
 import com.android.car.hal.PropertyHalService;
 import com.android.car.internal.property.AsyncPropertyServiceRequest;
 import com.android.car.internal.property.AsyncPropertyServiceRequestList;
 import com.android.car.internal.property.CarPropertyConfigList;
+import com.android.car.internal.property.CarPropertyErrorCodes;
 import com.android.car.internal.property.CarSubscription;
 import com.android.car.internal.property.IAsyncPropertyResultCallback;
 import com.android.car.internal.property.ISupportedValuesChangeCallback;
@@ -163,6 +167,8 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     private static final float TEST_SPEED_MIN_VALUE = 1.23f;
     private static final CarPropertyValue TEST_PROPERTY_VALUE = new CarPropertyValue(
             READ_WRITE_INT_PROPERTY_ID, /* areaId= */ 0, TEST_VALUE);
+    private static final int NO_ERROR = 0;
+    private static final int VENDOR_ERROR_CODE = 0x1234;
 
     @Before
     public void setUp() {
@@ -312,7 +318,10 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
         when(mFeatureFlags.variableUpdateRate()).thenReturn(true);
         when(mFeatureFlags.alwaysSendInitialValueEvent()).thenReturn(true);
+        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         when(mFeatureFlags.carPropertySupportedValue()).thenReturn(true);
+        when(mFeatureFlags.carPropertyStatusDetailedNotAvailable()).thenReturn(true);
+        when(mFeatureFlags.carPropertyVendorErrorCodePermission()).thenReturn(true);
 
         when(mHistogramFactory.newUniformHistogram(any(), anyInt(), anyFloat(), anyFloat()))
                 .thenReturn(mock(Histogram.class));
@@ -384,8 +393,9 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         mService.getPropertiesAsync(new AsyncPropertyServiceRequestList(requests),
                 mAsyncPropertyResultCallback, ASYNC_TIMEOUT_MS);
 
-        verify(mHalService).getCarPropertyValuesAsync(eq(requests), any(), eq(ASYNC_TIMEOUT_MS),
-                anyLong());
+        verify(mHalService)
+                .getCarPropertyValuesAsync(
+                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean());
     }
 
     @Test
@@ -463,8 +473,9 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         mService.setPropertiesAsync(new AsyncPropertyServiceRequestList(requests),
                 mAsyncPropertyResultCallback, ASYNC_TIMEOUT_MS);
 
-        verify(mHalService).setCarPropertyValuesAsync(eq(requests), any(), eq(ASYNC_TIMEOUT_MS),
-                anyLong());
+        verify(mHalService)
+                .setCarPropertyValuesAsync(
+                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean());
     }
 
     @Test
@@ -478,8 +489,9 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         mService.setPropertiesAsync(new AsyncPropertyServiceRequestList(requests),
                 mAsyncPropertyResultCallback, ASYNC_TIMEOUT_MS);
 
-        verify(mHalService).setCarPropertyValuesAsync(eq(requests), any(), eq(ASYNC_TIMEOUT_MS),
-                anyLong());
+        verify(mHalService)
+                .setCarPropertyValuesAsync(
+                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean());
     }
 
     @Test
@@ -795,13 +807,8 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testRegisterUnregisterForContinuousProperty() throws Exception {
-        ICarPropertyEventListener mMockHandler1 = mock(ICarPropertyEventListener.class);
-        ICarPropertyEventListener mMockHandler2 = mock(ICarPropertyEventListener.class);
-        // Must use two different binders because listener is uniquely identified by binder.
-        IBinder mBinder1 = mock(IBinder.class);
-        IBinder mBinder2 = mock(IBinder.class);
-        when(mMockHandler1.asBinder()).thenReturn(mBinder1);
-        when(mMockHandler2.asBinder()).thenReturn(mBinder2);
+        ICarPropertyEventListener mMockHandler1 = createMockEventListener();
+        ICarPropertyEventListener mMockHandler2 = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> mValue =
                 new CarPropertyValue<>(SPEED_ID, 0, timestampNanos, 0f);
@@ -850,10 +857,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testRegisterForMultipleProperties() throws Exception {
-        ICarPropertyEventListener mMockHandler1 = mock(ICarPropertyEventListener.class);
-        // Must use two different binders because listener is uniquely identified by binder.
-        IBinder mBinder1 = mock(IBinder.class);
-        when(mMockHandler1.asBinder()).thenReturn(mBinder1);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> mValue =
                 new CarPropertyValue<>(HVAC_TEMP, 0, timestampNanos, 0f);
@@ -864,8 +868,8 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         mService.registerListener(List.of(
                 createCarSubscriptionOption(SPEED_ID, new int[]{0}, 20f),
                         createCarSubscriptionOption(HVAC_TEMP, new int[]{0}, 0f)),
-                mMockHandler1);
-        verify(mMockHandler1, timeout(5000)).onEvent(any());
+                mockHandler);
+        verify(mockHandler, timeout(5000)).onEvent(any());
 
         verify(mHalService).subscribeProperty(List.of(
                 createCarSubscriptionOption(SPEED_ID, new int[]{0}, 20f),
@@ -877,25 +881,20 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         clearInvocations(mHalService);
 
         // Unregister the second listener, the first listener must still be registered.
-        mService.unregisterListener(HVAC_TEMP, mMockHandler1);
+        mService.unregisterListener(HVAC_TEMP, mockHandler);
         verify(mHalService).unsubscribeProperty(HVAC_TEMP);
 
         // Clean up invocation state.
         clearInvocations(mHalService);
 
-        mService.unregisterListener(SPEED_ID, mMockHandler1);
+        mService.unregisterListener(SPEED_ID, mockHandler);
         verify(mHalService).unsubscribeProperty(SPEED_ID);
     }
 
     @Test
     public void testRegisterUnregisterForOnChangeProperty() throws Exception {
-        ICarPropertyEventListener mMockHandler1 = mock(ICarPropertyEventListener.class);
-        ICarPropertyEventListener mMockHandler2 = mock(ICarPropertyEventListener.class);
-        // Must use two different binders because listener is uniquely identified by binder.
-        IBinder mBinder1 = mock(IBinder.class);
-        IBinder mBinder2 = mock(IBinder.class);
-        when(mMockHandler1.asBinder()).thenReturn(mBinder1);
-        when(mMockHandler2.asBinder()).thenReturn(mBinder2);
+        ICarPropertyEventListener mMockHandler1 = createMockEventListener();
+        ICarPropertyEventListener mMockHandler2 = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> mValue =
                 new CarPropertyValue<>(HVAC_TEMP, 0, timestampNanos, 0f);
@@ -943,9 +942,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testRegisterListenerWithSubscription() throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> speedValue = new CarPropertyValue<>(
                 SPEED_ID, 0, timestampNanos, 0f);
@@ -977,9 +974,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testRegisterListenerWithSubscription_enableVurAndResolution() throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> speedValue = new CarPropertyValue<>(
                 SPEED_ID, 0, timestampNanos, 0f);
@@ -1011,9 +1006,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     public void testRegisterListenerWithSubscription_VurFeatureOff() throws Exception {
         when(mFeatureFlags.variableUpdateRate()).thenReturn(false);
 
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> speedValue = new CarPropertyValue<>(
                 SPEED_ID, 0, timestampNanos, 0f);
@@ -1036,9 +1029,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testRegisterListenerWithSubscription_exceptionFromPropertyHalService()
             throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         doThrow(new ServiceSpecificException(0)).when(mHalService).subscribeProperty(any());
 
         List<CarSubscription> subscribeOptions = List.of(
@@ -1052,9 +1043,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testRegisterListenerWithSubscription_exceptionFromPropertyHalService_retry()
             throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         doThrow(new ServiceSpecificException(0)).when(mHalService).subscribeProperty(any());
         CarPropertyValue mockValue = mock(CarPropertyValue.class);
         when(mHalService.getProperty(anyInt(), anyInt())).thenReturn(mockValue);
@@ -1234,9 +1223,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testregisterListener_emptyAreaIds() throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
 
         assertThrows(IllegalArgumentException.class, () ->
                 mService.registerListener(List.of(
@@ -1246,9 +1233,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testregisterListener_nullAreaIds() throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
 
         assertThrows(IllegalArgumentException.class, () ->
                 mService.registerListener(List.of(
@@ -1260,9 +1245,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testUnregisterListener_exceptionFromPropertyHalService()
             throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         CarPropertyValue mockValue = mock(CarPropertyValue.class);
         when(mHalService.getProperty(anyInt(), anyInt())).thenReturn(mockValue);
         doThrow(new ServiceSpecificException(0)).when(mHalService).unsubscribeProperty(anyInt());
@@ -1280,9 +1263,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testUnregisterListener_exceptionFromPropertyHalService_retry()
             throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         CarPropertyValue mockValue = mock(CarPropertyValue.class);
         when(mHalService.getProperty(anyInt(), anyInt())).thenReturn(mockValue);
         doThrow(new ServiceSpecificException(0)).when(mHalService).unsubscribeProperty(anyInt());
@@ -1434,6 +1415,84 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     }
 
     @Test
+    public void testOnPropertyEventChange_vendorStatusFilteredOut_withoutPermission()
+            throws Exception {
+        doReturn(PackageManager.PERMISSION_DENIED).when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS);
+
+        mService.init();
+
+        int vendorStatus = 1234;
+        CarPropertyValue<Float> value = new CarPropertyValue.Builder<Float>(HVAC_TEMP, 0)
+                .setTimestampNanos(0)
+                .setSystemStatus(CarPropertyValue.STATUS_NOT_AVAILABLE_DISABLED)
+                .setVendorStatus(vendorStatus)
+                .setValue(0.f)
+                .build();
+
+        when(mHalService.getProperty(HVAC_TEMP, 0)).thenReturn(value);
+
+        ICarPropertyEventListener listener = createMockEventListener();
+        mService.registerListener(HVAC_TEMP, /* updateRateHz= */ SENSOR_RATE_ONCHANGE, listener);
+
+        // Wait until we get the on property change event for the initial value.
+        verify(listener, timeout(DEFAULT_CALLBACK_TIMEOUT)).onEvent(any());
+        clearInvocations(listener);
+
+        List<CarPropertyEvent> events = List.of(new CarPropertyEvent(
+                CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, value));
+        mService.onPropertyChange(events);
+
+        verify(listener, timeout(DEFAULT_CALLBACK_TIMEOUT)).onEvent(mPropertyEventCaptor.capture());
+
+        List<CarPropertyEvent> eventList = mPropertyEventCaptor.getValue();
+        assertWithMessage("Must receive 1 value event").that(eventList).hasSize(1);
+        CarPropertyValue carPropertyValue = eventList.get(0).getCarPropertyValue();
+
+        assertWithMessage("Received expected property value").that(carPropertyValue)
+                .isEqualTo(value.cloneWithVendorStatusFiltered());
+    }
+
+    @Test
+    public void testOnPropertyEventChange_vendorStatusNotFilteredOut_withPermission()
+            throws Exception {
+        doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS);
+
+        mService.init();
+
+        int vendorStatus = 1234;
+        CarPropertyValue<Float> value = new CarPropertyValue.Builder<Float>(HVAC_TEMP, 0)
+                .setTimestampNanos(0)
+                .setSystemStatus(CarPropertyValue.STATUS_NOT_AVAILABLE_DISABLED)
+                .setVendorStatus(vendorStatus)
+                .setValue(0.f)
+                .build();
+
+        when(mHalService.getProperty(HVAC_TEMP, 0)).thenReturn(value);
+
+        ICarPropertyEventListener listener = createMockEventListener();
+        mService.registerListener(HVAC_TEMP, /* updateRateHz= */ SENSOR_RATE_ONCHANGE, listener);
+
+        // Wait until we get the on property change event for the initial value.
+        verify(listener, timeout(DEFAULT_CALLBACK_TIMEOUT)).onEvent(any());
+        clearInvocations(listener);
+
+        List<CarPropertyEvent> events = List.of(new CarPropertyEvent(
+                CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, value));
+        mService.onPropertyChange(events);
+
+        verify(listener, timeout(DEFAULT_CALLBACK_TIMEOUT)).onEvent(mPropertyEventCaptor.capture());
+
+        List<CarPropertyEvent> eventList = mPropertyEventCaptor.getValue();
+        assertWithMessage("Must receive 1 value event").that(eventList).hasSize(1);
+        CarPropertyValue carPropertyValue = eventList.get(0).getCarPropertyValue();
+
+        assertWithMessage("Received expected property value").that(carPropertyValue)
+                .isEqualTo(value);
+    }
+
+    @Test
     public void getProperty_throwsExceptionBecauseOfUnsupportedPropertyId() {
         assertThrows(IllegalArgumentException.class,
                 () -> mService.getProperty(VehiclePropertyIds.INVALID,
@@ -1466,6 +1525,40 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         assertThrows(IllegalArgumentException.class,
                 () -> mService.getProperty(ON_CHANGE_READ_WRITE_PROPERTY_ID,
                         NOT_SUPPORTED_AREA_ID));
+    }
+
+    @Test
+    public void testGetProperty_vendorErrorCode_withoutPermission() {
+        doReturn(PackageManager.PERMISSION_DENIED)
+                .when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE);
+        int vhalStatusCode = VehicleHalStatusCode.STATUS_NOT_AVAILABLE | (VENDOR_ERROR_CODE << 16);
+        doThrow(new ServiceSpecificException(vhalStatusCode))
+                .when(mHalService)
+                .getProperty(SPEED_ID, 0);
+
+        ServiceSpecificException exception =
+                assertThrows(
+                        ServiceSpecificException.class, () -> mService.getProperty(SPEED_ID, 0));
+        assertThat(CarPropertyErrorCodes.getVhalVendorErrorCode(exception.errorCode))
+                .isEqualTo(NO_ERROR);
+    }
+
+    @Test
+    public void testGetProperty_vendorErrorCode_withPermission() {
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE);
+        int vhalStatusCode = VehicleHalStatusCode.STATUS_NOT_AVAILABLE | (VENDOR_ERROR_CODE << 16);
+        doThrow(new ServiceSpecificException(vhalStatusCode))
+                .when(mHalService)
+                .getProperty(SPEED_ID, 0);
+
+        ServiceSpecificException exception =
+                assertThrows(
+                        ServiceSpecificException.class, () -> mService.getProperty(SPEED_ID, 0));
+        assertThat(CarPropertyErrorCodes.getVhalVendorErrorCode(exception.errorCode))
+                .isEqualTo(VENDOR_ERROR_CODE);
     }
 
     @Test
@@ -1755,6 +1848,50 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     }
 
     @Test
+    public void testSetProperty_vendorErrorCode_withoutPermission() {
+        doReturn(PackageManager.PERMISSION_DENIED)
+                .when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE);
+        int vhalStatusCode = VehicleHalStatusCode.STATUS_NOT_AVAILABLE | (VENDOR_ERROR_CODE << 16);
+        doThrow(new ServiceSpecificException(vhalStatusCode)).when(mHalService).setProperty(any());
+
+        ServiceSpecificException exception =
+                assertThrows(
+                        ServiceSpecificException.class,
+                        () ->
+                                mService.setProperty(
+                                        new CarPropertyValue(
+                                                WRITE_ONLY_INT_PROPERTY_ID,
+                                                GLOBAL_AREA_ID,
+                                                Integer.valueOf(11)),
+                                        mICarPropertyEventListener));
+        assertThat(CarPropertyErrorCodes.getVhalVendorErrorCode(exception.errorCode))
+                .isEqualTo(NO_ERROR);
+    }
+
+    @Test
+    public void testSetProperty_vendorErrorCode_withPermission() {
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE);
+        int vhalStatusCode = VehicleHalStatusCode.STATUS_NOT_AVAILABLE | (VENDOR_ERROR_CODE << 16);
+        doThrow(new ServiceSpecificException(vhalStatusCode)).when(mHalService).setProperty(any());
+
+        ServiceSpecificException exception =
+                assertThrows(
+                        ServiceSpecificException.class,
+                        () ->
+                                mService.setProperty(
+                                        new CarPropertyValue(
+                                                WRITE_ONLY_INT_PROPERTY_ID,
+                                                GLOBAL_AREA_ID,
+                                                Integer.valueOf(11)),
+                                        mICarPropertyEventListener));
+        assertThat(CarPropertyErrorCodes.getVhalVendorErrorCode(exception.errorCode))
+                .isEqualTo(VENDOR_ERROR_CODE);
+    }
+
+    @Test
     public void registerListener_throwsExceptionBecauseOfNullListener() {
         assertThrows(NullPointerException.class,
                 () -> mService.registerListener(ON_CHANGE_READ_WRITE_PROPERTY_ID,
@@ -1949,6 +2086,9 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
             returnCd.await(10, TimeUnit.SECONDS);
             return null;
         }).when(mHalService).setProperty(any());
+        doReturn(PackageManager.PERMISSION_DENIED)
+                .when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE);
 
         Executor executor = Executors.newFixedThreadPool(16);
         for (int i = 0; i < 16; i++) {
@@ -2002,9 +2142,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testGetAndDispatchInitialValue() throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> speedValue = new CarPropertyValue<>(
                 SPEED_ID, 0, timestampNanos, 0f);
@@ -2032,9 +2170,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
     @Test
     public void testGetAndDispatchInitialValue_mustNotFilterEvents() throws Exception {
-        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
-        IBinder mockBinder = mock(IBinder.class);
-        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
         long timestampNanos = Duration.ofSeconds(1).toNanos();
         CarPropertyValue<Float> speedValue = new CarPropertyValue<>(
                 SPEED_ID, 0, timestampNanos, 0f);
@@ -2047,6 +2183,149 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
         // Verify the two initial value responses arrive.
         verify(mockHandler, timeout(DEFAULT_CALLBACK_TIMEOUT).times(2)).onEvent(any());
+    }
+
+    @Test
+    public void testGetAndDispatchInitialValue_serviceSpecificException_flagDisabled()
+            throws Exception {
+        when(mFeatureFlags.carPropertyStatusDetailedNotAvailable()).thenReturn(false);
+
+        List<Integer> statusCodes =
+                List.of(
+                        VehicleHalStatusCode.STATUS_NOT_AVAILABLE,
+                        VehicleHalStatusCode.STATUS_NOT_AVAILABLE_DISABLED,
+                        VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_LOW,
+                        VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_HIGH,
+                        VehicleHalStatusCode.STATUS_NOT_AVAILABLE_POOR_VISIBILITY,
+                        VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SAFETY,
+                        VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED);
+
+        for (int statusCode : statusCodes) {
+            ICarPropertyEventListener mockHandler = createMockEventListener();
+            doThrow(new ServiceSpecificException(statusCode))
+                    .when(mHalService)
+                    .getProperty(SPEED_ID, 0);
+
+            mService.getAndDispatchInitialValue(List.of(newPropIdAreaId(SPEED_ID, 0)), mockHandler);
+
+            verify(mockHandler, timeout(DEFAULT_CALLBACK_TIMEOUT))
+                    .onEvent(mPropertyEventCaptor.capture());
+
+            List<CarPropertyEvent> eventList = mPropertyEventCaptor.getValue();
+
+            assertThat(eventList).hasSize(1);
+            assertThat(eventList.get(0).getCarPropertyValue().getPropertyStatus())
+                    .isEqualTo(CarPropertyValue.STATUS_UNAVAILABLE);
+        }
+    }
+
+    @Test
+    public void testGetAndDispatchInitialValue_serviceSpecificException_flagEnabled()
+            throws Exception {
+        SparseIntArray statusCodeToCarPropertyStatus = new SparseIntArray();
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_INTERNAL_ERROR,
+                CarPropertyValue.STATUS_ERROR);
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE,
+                CarPropertyValue.STATUS_NOT_AVAILABLE_GENERAL);
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_DISABLED,
+                CarPropertyValue.STATUS_NOT_AVAILABLE_DISABLED);
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_LOW,
+                CarPropertyValue.STATUS_NOT_AVAILABLE_SPEED_LOW);
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_HIGH,
+                CarPropertyValue.STATUS_NOT_AVAILABLE_SPEED_HIGH);
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_POOR_VISIBILITY,
+                CarPropertyValue.STATUS_NOT_AVAILABLE_POOR_VISIBILITY);
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SAFETY,
+                CarPropertyValue.STATUS_NOT_AVAILABLE_SAFETY);
+        statusCodeToCarPropertyStatus.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED,
+                CarPropertyValue.STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED);
+
+        for (int i = 0; i < statusCodeToCarPropertyStatus.size(); i++) {
+            int statusCode = statusCodeToCarPropertyStatus.keyAt(i);
+            int carPropertyStatus = statusCodeToCarPropertyStatus.valueAt(i);
+            ICarPropertyEventListener mockHandler = createMockEventListener();
+            doThrow(new ServiceSpecificException(statusCode))
+                    .when(mHalService)
+                    .getProperty(SPEED_ID, 0);
+
+            mService.getAndDispatchInitialValue(List.of(newPropIdAreaId(SPEED_ID, 0)), mockHandler);
+
+            verify(mockHandler, timeout(DEFAULT_CALLBACK_TIMEOUT))
+                    .onEvent(mPropertyEventCaptor.capture());
+
+            List<CarPropertyEvent> eventList = mPropertyEventCaptor.getValue();
+
+            assertThat(eventList).hasSize(1);
+            assertThat(eventList.get(0).getCarPropertyValue().getPropertyStatus())
+                    .isEqualTo(carPropertyStatus);
+        }
+    }
+
+    @Test
+    public void testGetAndDispatchInitialValue_serviceSpecificException_withVendorStatusPermission()
+            throws Exception {
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS);
+        int vhalStatusCode = VehicleHalStatusCode.STATUS_INTERNAL_ERROR | (VENDOR_ERROR_CODE << 16);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
+        doThrow(new ServiceSpecificException(vhalStatusCode))
+                .when(mHalService)
+                .getProperty(SPEED_ID, 0);
+
+        mService.getAndDispatchInitialValue(List.of(newPropIdAreaId(SPEED_ID, 0)), mockHandler);
+
+        verify(mockHandler, timeout(DEFAULT_CALLBACK_TIMEOUT))
+                .onEvent(mPropertyEventCaptor.capture());
+
+        List<CarPropertyEvent> eventList = mPropertyEventCaptor.getValue();
+
+        assertThat(eventList).hasSize(1);
+        assertThat(
+                        eventList
+                                .get(0)
+                                .getCarPropertyValue()
+                                .cloneWithPermissionToReadPropertyVendorStatus()
+                                .getPropertyVendorStatus())
+                .isEqualTo(VENDOR_ERROR_CODE);
+    }
+
+    @Test
+    public void
+            testGetAndDispatchInitialValue_serviceSpecificException_withoutVendorStatusPermission()
+                    throws Exception {
+        doReturn(PackageManager.PERMISSION_DENIED)
+                .when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS);
+        int vhalStatusCode = VehicleHalStatusCode.STATUS_INTERNAL_ERROR | (VENDOR_ERROR_CODE << 16);
+        ICarPropertyEventListener mockHandler = createMockEventListener();
+        doThrow(new ServiceSpecificException(vhalStatusCode))
+                .when(mHalService)
+                .getProperty(SPEED_ID, 0);
+
+        mService.getAndDispatchInitialValue(List.of(newPropIdAreaId(SPEED_ID, 0)), mockHandler);
+
+        verify(mockHandler, timeout(DEFAULT_CALLBACK_TIMEOUT))
+                .onEvent(mPropertyEventCaptor.capture());
+
+        List<CarPropertyEvent> eventList = mPropertyEventCaptor.getValue();
+
+        assertThat(eventList).hasSize(1);
+        assertThat(
+                        eventList
+                                .get(0)
+                                .getCarPropertyValue()
+                                .cloneWithPermissionToReadPropertyVendorStatus()
+                                .getPropertyVendorStatus())
+                .isEqualTo(NO_ERROR);
     }
 
     @Test
@@ -2211,7 +2490,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testIsRecordingVehiclePropertiesTrue() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_RECORD_VEHICLE_PROPERTIES);
         when(mHalService.isRecordingVehicleProperties()).thenReturn(true);
@@ -2223,7 +2501,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testIsRecordingVehiclePropertiesFalse() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_RECORD_VEHICLE_PROPERTIES);
         when(mHalService.isRecordingVehicleProperties()).thenReturn(false);
@@ -2235,7 +2512,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testStopRecordingVehicleProperties() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_RECORD_VEHICLE_PROPERTIES);
 
@@ -2247,7 +2523,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testRegisterRecordingListener() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_RECORD_VEHICLE_PROPERTIES);
         List<CarPropertyConfig> carPropertyConfigList = new ArrayList<>();
@@ -2270,7 +2545,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testEnableInjectionMode() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_INJECT_VEHICLE_PROPERTIES);
         int[] propertyIds = {1, 2, 3};
@@ -2283,7 +2557,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testDisableInjectionMode() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_INJECT_VEHICLE_PROPERTIES);
 
@@ -2295,7 +2568,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testIsVehiclePropertyInjectionModeEnabledTrue() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_INJECT_VEHICLE_PROPERTIES);
         when(mHalService.isVehiclePropertyInjectionModeEnabled()).thenReturn(true);
@@ -2309,7 +2581,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testIsVehiclePropertyInjectionModeEnabledFalse() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_INJECT_VEHICLE_PROPERTIES);
         when(mHalService.isVehiclePropertyInjectionModeEnabled()).thenReturn(false);
@@ -2323,7 +2594,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testGetLastInjectedVehicleProperty() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_INJECT_VEHICLE_PROPERTIES);
         int propertyId = 123;
@@ -2339,7 +2609,6 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
     @Test
     public void testInjectVehicleProperties() {
         Assume.assumeTrue(BuildHelper.isDebuggableBuild());
-        when(mFeatureFlags.carPropertySimulation()).thenReturn(true);
         doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_INJECT_VEHICLE_PROPERTIES);
         List<CarPropertyValue> valuesToInject = new ArrayList<>();
@@ -2437,5 +2706,72 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
 
         assertWithMessage("InjectVehicleProperties non-debuggable build").that(thrown)
                 .hasMessageThat().contains("Build is not eng or user-debug");
+    }
+
+    @Test
+    public void testGetAndDispatchInitialValue_syncOperationLimitReached_initialValueRetrieved()
+            throws Exception {
+        CountDownLatch startCd = new CountDownLatch(16);
+        CountDownLatch finishCd = new CountDownLatch(16);
+        CountDownLatch returnCd = new CountDownLatch(1);
+
+        // Mock getProperty to return a valid value
+        when(mHalService.getProperty(SPEED_ID, 0))
+                .thenReturn(new CarPropertyValue<>(SPEED_ID, 0, 20.0f));
+
+        // Mock setProperty to block so we can fill up the sync op limit
+        doAnswer(
+                        (invocation) -> {
+                            startCd.countDown();
+                            returnCd.await(10, TimeUnit.SECONDS);
+                            return null;
+                        })
+                .when(mHalService)
+                .setProperty(any());
+
+        // Start 16 concurrent sync operations to reach the limit
+        Executor executor = Executors.newFixedThreadPool(16);
+        for (int i = 0; i < 16; i++) {
+            executor.execute(
+                    () -> {
+                        mService.setProperty(
+                                new CarPropertyValue<>(
+                                        WRITE_ONLY_INT_PROPERTY_ID,
+                                        GLOBAL_AREA_ID,
+                                        Integer.valueOf(11)),
+                                mICarPropertyEventListener);
+                        finishCd.countDown();
+                    });
+        }
+
+        // Wait until 16 requests are ongoing
+        startCd.await(10, TimeUnit.SECONDS);
+
+        // Now call getAndDispatchInitialValue
+        ICarPropertyEventListener mockListener = createMockEventListener();
+        List<PropIdAreaId> propIdAreaIds = List.of(newPropIdAreaId(SPEED_ID, 0));
+
+        mService.getAndDispatchInitialValue(propIdAreaIds, mockListener);
+
+        // Verify that the listener receives a CarPropertyEvent with STATUS_AVAILABLE
+        verify(mockListener, timeout(DEFAULT_CALLBACK_TIMEOUT))
+                .onEvent(mPropertyEventCaptor.capture());
+
+        List<CarPropertyEvent> events = mPropertyEventCaptor.getValue();
+
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).getCarPropertyValue().getStatus())
+                .isEqualTo(CarPropertyValue.STATUS_AVAILABLE);
+
+        // Unblock the operations
+        returnCd.countDown();
+        finishCd.await(10, TimeUnit.SECONDS);
+    }
+
+    private ICarPropertyEventListener createMockEventListener() {
+        ICarPropertyEventListener mockHandler = mock(ICarPropertyEventListener.class);
+        IBinder mockBinder = mock(IBinder.class);
+        when(mockHandler.asBinder()).thenReturn(mockBinder);
+        return mockHandler;
     }
 }

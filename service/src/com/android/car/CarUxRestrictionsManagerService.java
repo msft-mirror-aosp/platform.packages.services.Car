@@ -84,6 +84,7 @@ import com.android.internal.annotations.VisibleForTesting;
 
 import org.xmlpull.v1.XmlPullParserException;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -131,6 +132,10 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     // will most likely be below 8.
     private static final int INITIAL_DISPLAYS_SIZE = 8;
 
+    // Limit the config file size to prevent excessive memory usage from very large
+    // configuration files.
+    private static final long MAX_CONFIG_FILE_SIZE_BYTES = 1024 * 1024; // 1MB
+
     private static final int UNKNOWN_JSON_SCHEMA_VERSION = -1;
     private static final int JSON_SCHEMA_VERSION_V1 = 1;
     private static final int JSON_SCHEMA_VERSION_V2 = 2;
@@ -153,7 +158,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     private final CarPropertyService mCarPropertyService;
     private final CarOccupantZoneService mCarOccupantZoneService;
     private final String mClassName = getClass().getSimpleName();
-    private final HandlerThread mClientDispatchThread  = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mClientDispatchThread  = CarServiceUtils.acquireHandlerThread(
             mClassName);
     private final Handler mClientDispatchHandler  = new Handler(mClientDispatchThread.getLooper());
     private final RemoteCallbackList<ICarUxRestrictionsChangeListener> mUxRClients =
@@ -685,27 +690,41 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     /**
      * Writes configuration into the specified file.
      *
-     * IO access on file is not thread safe. Caller should ensure threading protection.
+     * IO access on file is not thread safe. Caller should ensure threading protection. Note that
+     * the configuration cannot exceed 1 MB.
      */
     private boolean persistConfig(List<CarUxRestrictionsConfiguration> configs, String filename) {
         File file = getFile(filename);
         AtomicFile stagedFile = new AtomicFile(file);
-        FileOutputStream fos;
-        try {
-            fos = stagedFile.startWrite();
-        } catch (IOException e) {
-            Slogf.e(TAG, "Could not open file to persist config", e);
-            return false;
-        }
-        try (JsonWriter jsonWriter = new JsonWriter(
-                new OutputStreamWriter(fos, StandardCharsets.UTF_8))) {
-            writeJson(jsonWriter, configs);
 
-            jsonWriter.flush();
-            stagedFile.finishWrite(fos);
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            try (JsonWriter jsonWriter = new JsonWriter(
+                    new OutputStreamWriter(baos, StandardCharsets.UTF_8))) {
+                writeJson(jsonWriter, configs);
+                jsonWriter.flush();
+            }
+
+            byte[] data = baos.toByteArray();
+            if (data.length > MAX_CONFIG_FILE_SIZE_BYTES) {
+                Slogf.e(TAG, "Configuration size %d exceeds limit %d", data.length,
+                        MAX_CONFIG_FILE_SIZE_BYTES);
+                return false;
+            }
+
+            FileOutputStream fos = null;
+            try {
+                fos = stagedFile.startWrite();
+                fos.write(data);
+                stagedFile.finishWrite(fos);
+            } catch (IOException e) {
+                Slogf.e(TAG, "Could not write to file", e);
+                if (fos != null) {
+                    stagedFile.failWrite(fos);
+                }
+                return false;
+            }
         } catch (IOException e) {
             Slogf.e(TAG, "Could not persist config", e);
-            stagedFile.failWrite(fos);
             return false;
         }
         return true;
@@ -1251,12 +1270,31 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
      * <li> Each sets either display port or (occupant zone id, display type);
      * <li> Display port is unique;
      * <li> The combination of (occupant zone id, display type) is unique.
+     * <li> A passenger cannot change the config for another occupant zone.
      * </ol>
      */
     @VisibleForTesting
     void validateConfigs(List<CarUxRestrictionsConfiguration> configs) {
         if (configs.size() == 0) {
             throw new IllegalArgumentException("Empty configuration.");
+        }
+
+        if (mCarOccupantZoneService.hasPassengerZones()) {
+            OccupantZoneInfo callerZone = mCarOccupantZoneService.getOccupantZoneForUser(
+                    Binder.getCallingUserHandle());
+            if (callerZone != null
+                    && callerZone.occupantType != CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER) {
+                for (int i = 0; i < configs.size(); i++) {
+                    CarUxRestrictionsConfiguration config = configs.get(i);
+                    if (config.getOccupantZoneId() != callerZone.zoneId) {
+                        throw new SecurityException("Passenger from zone " + callerZone.zoneId
+                                + " is not allowed to set configuration for zone "
+                                + config.getOccupantZoneId());
+                    }
+                }
+            } else if (callerZone == null) {
+                Slogf.w(TAG, "Caller's occupant zone is unknown; skipping passenger check.");
+            }
         }
 
         if (configs.size() == 1) {

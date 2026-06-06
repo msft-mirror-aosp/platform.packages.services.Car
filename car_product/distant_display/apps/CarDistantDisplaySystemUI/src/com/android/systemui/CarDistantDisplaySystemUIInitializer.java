@@ -22,10 +22,8 @@ import android.os.UserHandle;
 import com.android.systemui.dagger.GlobalRootComponent;
 import com.android.systemui.dagger.SysUIComponent;
 import com.android.systemui.wmshell.CarDistantDisplayWMComponent;
-import com.android.wm.shell.dagger.WMComponent;
 
 import java.util.Optional;
-
 
 /**
  * Class factory to provide AAECarSystemUI specific SystemUI components.
@@ -42,8 +40,8 @@ public class CarDistantDisplaySystemUIInitializer extends CarSystemUIInitializer
 
     @Override
     protected SysUIComponent.Builder prepareSysUIComponentBuilder(
-            SysUIComponent.Builder sysUIBuilder, WMComponent wm) {
-        CarDistantDisplayWMComponent carWm = (CarDistantDisplayWMComponent) wm;
+            SysUIComponent.Builder sysUIBuilder) {
+        CarDistantDisplayWMComponent carWm = (CarDistantDisplayWMComponent) getBaseWMComponent();
         boolean isSystemUser = UserHandle.myUserId() == UserHandle.USER_SYSTEM;
         carWm.getDisplaySystemBarsController();
         if (isSystemUser) {
@@ -57,7 +55,8 @@ public class CarDistantDisplaySystemUIInitializer extends CarSystemUIInitializer
                                 : Optional.empty())
                 .setScalableUIWMInitializer(carWm.getScalableUIWMInitializer())
                 .setTaskPanelInfoRepository(carWm.getTaskPanelInfoRepository())
-                .setScalableUIEventDispatcher(carWm.getScalableUIEventDispatcher());
+                .setScalableUIEventDispatcher(carWm.getScalableUIEventDispatcher())
+                .setSystemUiWindowProvider(carWm.getSystemUiWindowProvider())
+                .setSystemUiConfigurationProvider(carWm.getSystemUiConfigurationProvider());
     }
-
 }

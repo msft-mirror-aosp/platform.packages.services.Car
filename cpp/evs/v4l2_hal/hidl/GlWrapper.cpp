@@ -196,13 +196,15 @@ bool GlWrapper::initialize(sp<IAutomotiveDisplayProxyService> pWindowProxy, uint
         LOG(DEBUG) << "Display resolution is " << mWidth << " x " << mHeight;
     });
 
-    mGfxBufferProducer = pWindowProxy->getIGraphicBufferProducer(displayId);
-    if (mGfxBufferProducer == nullptr) {
-        LOG(ERROR) << "Failed to get IGraphicBufferProducer from IAutomotiveDisplayProxyService.";
+    android::sp<IGraphicBufferProducer> bufferProducer =
+            pWindowProxy->getIGraphicBufferProducer(displayId);
+    if (bufferProducer == nullptr) {
+        LOG(ERROR) << "Failed to get IGraphicBufferProducer from \
+                        IAutomotiveDisplayProxyService.";
         return false;
     }
 
-    mSurfaceHolder = getSurfaceFromHGBP(mGfxBufferProducer);
+    mSurfaceHolder = getSurfaceFromHGBP(bufferProducer);
     if (mSurfaceHolder == nullptr) {
         LOG(ERROR) << "Failed to get a Surface from HGBP.";
         return false;

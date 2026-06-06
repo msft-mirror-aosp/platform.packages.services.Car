@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "IoOveruseMonitorWrapper.h"
+#include "IoOveruseMonitor.h"
 #include "PressureMonitor.h"
 #include "WatchdogBinderMediator.h"
 #include "WatchdogPerfService.h"
@@ -40,7 +40,7 @@ public:
           mWatchdogPerfService(nullptr),
           mWatchdogBinderMediator(nullptr),
           mWatchdogServiceHelper(nullptr),
-          mIoOveruseMonitorWrapper(nullptr),
+          mIoOveruseMonitor(nullptr),
           mPressureMonitor(nullptr) {}
 
     // Returns the singleton ServiceManager instance.
@@ -69,29 +69,32 @@ public:
     }
 
     // Returns the WatchdogServiceHelper instance.
-    const android::sp<WatchdogServiceHelperInterface>& getWatchdogServiceHelper() {
+    const std::shared_ptr<WatchdogServiceHelperInterface>& getWatchdogServiceHelper() {
         return mWatchdogServiceHelper;
     }
 
-    // Returns the IoOveruseMonitorWrapper instance.
-    const android::sp<IoOveruseMonitorWrapperInterface>& getIoOveruseMonitorWrapper() {
-        return mIoOveruseMonitorWrapper;
+    // Returns the IoOveruseMonitor instance.
+    const android::sp<IoOveruseMonitorInterface>& getIoOveruseMonitor() {
+        return mIoOveruseMonitor;
     }
 
 private:
     inline static std::shared_ptr<ServiceManager> sServiceManager = nullptr;
 
     void terminateServices();
-    android::base::Result<void> startWatchdogProcessService(const android::sp<Looper>& mainLooper);
+    android::base::Result<void> startWatchdogProcessService(
+            const android::sp<Looper>& mainLooper,
+            const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver);
     android::base::Result<void> startPressureMonitor();
     android::base::Result<void> startWatchdogPerfService(
-            const sp<WatchdogServiceHelperInterface>& watchdogServiceHelper);
+            const std::shared_ptr<WatchdogServiceHelperInterface>& watchdogServiceHelper,
+            const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver);
 
     android::sp<WatchdogProcessServiceInterface> mWatchdogProcessService;
     android::sp<WatchdogPerfServiceInterface> mWatchdogPerfService;
     std::shared_ptr<WatchdogBinderMediatorInterface> mWatchdogBinderMediator;
-    android::sp<WatchdogServiceHelperInterface> mWatchdogServiceHelper;
-    android::sp<IoOveruseMonitorWrapperInterface> mIoOveruseMonitorWrapper;
+    std::shared_ptr<WatchdogServiceHelperInterface> mWatchdogServiceHelper;
+    android::sp<IoOveruseMonitorInterface> mIoOveruseMonitor;
     android::sp<PressureMonitorInterface> mPressureMonitor;
 };
 

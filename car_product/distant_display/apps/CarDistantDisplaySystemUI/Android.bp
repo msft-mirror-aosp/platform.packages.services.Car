@@ -62,6 +62,7 @@ android_app {
         proguard_flags_files: [
             "proguard.flags",
         ],
+        included_proguard_flags_files: [":CarSystemUI-proguard-deps"],
     },
     dxflags: ["--multi-dex"],
 
@@ -71,8 +72,6 @@ android_app {
         "privapp_whitelist_com.android.systemui",
         "allowed_privapp_com.android.carsystemui",
     ],
-
-    use_resource_processor: false,
 }
 
 android_library_import {

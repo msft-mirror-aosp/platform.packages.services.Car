@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
+#ifdef CARWATCHDOGD_BINARY
 #define LOG_TAG "carwatchdogd"
+#else
+#define LOG_TAG "iowatchdogd"
+#endif
 
 #include "IoServiceManager.h"
 
@@ -29,9 +33,11 @@ namespace watchdog {
 using ::android::sp;
 using ::android::base::Error;
 using ::android::base::Result;
+using ::ndk::SharedRefBase;
 
-Result<void> IoServiceManager::startServices() {
-    if (mWatchdogServiceHelperBase != nullptr || mIoOveruseMonitor != nullptr) {
+Result<void> IoServiceManager::startServices(const sp<LooperWrapper>& mainLooper) {
+    if (mWatchdogBinderMediatorBase != nullptr || mWatchdogServiceHelperBase != nullptr ||
+        mIoOveruseMonitorBase != nullptr || mWatchdogPerfServiceBase != nullptr) {
         return Error(INVALID_OPERATION) << "Cannot start services more than once";
     }
     /*
@@ -40,26 +46,58 @@ Result<void> IoServiceManager::startServices() {
      * PackageInfoResolver by calling the PackageInfoResolver::getInstance method before starting
      * other services as they may access PackageInfoResolver's instance during initialization.
      */
-    std::shared_ptr<PackageInfoResolverInterface> packageInfoResolver =
+    const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver =
             PackageInfoResolver::getInstance();
 
-    mWatchdogServiceHelperBase = sp<WatchdogServiceHelperBase>::make();
+    mWatchdogServiceHelperBase = std::make_shared<WatchdogServiceHelperBase>();
     if (auto result =
                 packageInfoResolver->initWatchdogServiceHelperBase(mWatchdogServiceHelperBase);
         !result.ok()) {
         return Error() << "Failed to initialize package name resolver: " << result.error();
     }
 
-    mIoOveruseMonitor = sp<IoOveruseMonitor>::make(mWatchdogServiceHelperBase);
+    mIoOveruseMonitorBase =
+            sp<IoOveruseMonitorBase>::make(mWatchdogServiceHelperBase, packageInfoResolver);
+    mWatchdogPerfServiceBase =
+            sp<WatchdogPerfServiceBase>::make(mainLooper, mWatchdogServiceHelperBase,
+                                              packageInfoResolver);
+    mWatchdogPerfServiceBase->init();
+    mWatchdogPerfServiceBase->registerIoOveruseMonitorBase(mIoOveruseMonitorBase);
+    if (auto result = mWatchdogPerfServiceBase->start(); !result.ok()) {
+        return Error(result.error().code())
+                << "Failed to start watchdog performance service: " << result.error();
+    }
+
+    mWatchdogBinderMediatorBase =
+            SharedRefBase::make<WatchdogBinderMediatorBase>(mWatchdogPerfServiceBase,
+                                                            mWatchdogServiceHelperBase,
+                                                            mIoOveruseMonitorBase);
+    if (auto result = mWatchdogBinderMediatorBase->init(); !result.ok()) {
+        return Error(result.error().code())
+                << "Failed to initialize watchdog binder mediator: " << result.error();
+    }
     return {};
 }
 
+void IoServiceManager::pollLooper() {
+    mWatchdogPerfServiceBase->pollLooper();
+}
+
 void IoServiceManager::terminateService() {
+    mIoOveruseMonitorBase.clear();
+    if (mWatchdogBinderMediatorBase != nullptr) {
+        mWatchdogBinderMediatorBase->terminate();
+        mWatchdogBinderMediatorBase.reset();
+    }
+    if (mWatchdogPerfServiceBase != nullptr) {
+        mWatchdogPerfServiceBase->terminate();
+        mWatchdogPerfServiceBase.clear();
+    }
     if (mWatchdogServiceHelperBase != nullptr) {
         mWatchdogServiceHelperBase->terminate();
-        mWatchdogServiceHelperBase.clear();
+        mWatchdogServiceHelperBase.reset();
     }
-    mIoOveruseMonitor.clear();
+    PackageInfoResolver::terminate();
 }
 
 }  // namespace watchdog

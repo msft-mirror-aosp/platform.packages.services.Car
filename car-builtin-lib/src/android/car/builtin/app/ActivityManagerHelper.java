@@ -38,7 +38,6 @@ import java.util.concurrent.Callable;
 
 /**
  * Provide access to {@code android.app.IActivityManager} calls.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class ActivityManagerHelper {
@@ -295,7 +294,7 @@ public final class ActivityManagerHelper {
     }
 
     /**
-     * Same as {@link ActivityManager#checkComponentPermission(String, int, int, boolean).
+     * Same as {@link ActivityManager#checkComponentPermission(String, int, int, boolean)}.
      */
     public static int checkComponentPermission(@NonNull String permission, int uid, int owningUid,
             boolean exported) {

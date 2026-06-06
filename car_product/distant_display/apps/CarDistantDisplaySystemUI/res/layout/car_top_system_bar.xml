@@ -15,7 +15,7 @@
   ~ limitations under the License
   -->
 
-<com.android.systemui.car.systembar.CarSystemBarView
+<com.android.systemui.car.systembar.base.CarSystemBarView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:systemui="http://schemas.android.com/apk/res-auto"
     android:id="@+id/car_top_bar"
@@ -61,29 +61,29 @@
             android:layout_centerVertical="true"
             android:layout_toRightOf="@id/clock_container"/>
 
-        <com.android.systemui.car.systembar.CarSystemBarButton
+        <com.android.systemui.car.systembar.base.CarSystemBarButton
             android:id="@+id/notifications"
             android:contentDescription="@string/system_bar_notifications_label"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            style="@style/TopBarButton"
+            style="@style/HorizontalBarButton"
             android:layout_toLeftOf="@id/distant_display_nav_container"
             systemui:highlightWhenSelected="true"
             systemui:icon="@drawable/car_ic_notification_dock"
             systemui:longIntent="intent:#Intent;action=com.android.car.bugreport.action.BUG_REPORT;end"/>
 
-        <com.android.systemui.car.systembar.CarSystemBarPanelButtonView
+        <com.android.systemui.car.systembar.panel.CarSystemBarPanelButtonView
             android:id="@+id/distant_display_nav_container"
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:layout_toLeftOf="@id/camera_privacy_chip"
-            style="@style/TopBarButton"
+            style="@style/HorizontalBarButton"
             systemui:controller="com.android.systemui.car.statusicon.ui.DistantDisplayStatusIconPanelController"
             systemui:panelLayoutRes="@layout/qc_distant_display_panel"
             systemui:panelWidthRes="@dimen/car_profile_quick_controls_panel_width"
             systemui:gravity="top|end"
             systemui:disabledWhileUnprovisioned="true">
-            <com.android.systemui.car.statusicon.StatusIconView
+            <com.android.systemui.car.statusicon.base.StatusIconView
                 android:id="@+id/distant_display_nav"
                 android:layout_height="match_parent"
                 android:layout_width="@dimen/distant_display_button_size"
@@ -92,7 +92,7 @@
                 android:tint="@color/car_status_icon_color"
                 android:duplicateParentState="true"
                 systemui:controller="com.android.systemui.car.statusicon.ui.DistantDisplayStatusIconController"/>
-        </com.android.systemui.car.systembar.CarSystemBarPanelButtonView>
+        </com.android.systemui.car.systembar.panel.CarSystemBarPanelButtonView>
 
         <include layout="@layout/camera_privacy_chip"
             android:layout_width="wrap_content"
@@ -112,4 +112,4 @@
             android:layout_height="match_parent"
             android:layout_alignParentEnd="true" />
     </RelativeLayout>
-</com.android.systemui.car.systembar.CarSystemBarView>
+</com.android.systemui.car.systembar.base.CarSystemBarView>

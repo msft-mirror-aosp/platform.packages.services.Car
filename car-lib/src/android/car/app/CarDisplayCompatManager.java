@@ -16,6 +16,7 @@
 package android.car.app;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -27,17 +28,12 @@ import android.os.IBinder;
 
 /**
  * A {@link CarManagerBase} meant to initialize {@link CarDisplayCompatContainer}
- *
- * @hide
  */
 @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY)
 @SystemApi
 public final class CarDisplayCompatManager extends CarManagerBase {
     private CarActivityManager mCarActivityManager;
 
-    /**
-     * @hide
-     */
     @SystemApi
     @RequiresPermission(Car.PERMISSION_MANAGE_DISPLAY_COMPATIBILITY)
     @Nullable
@@ -47,13 +43,13 @@ public final class CarDisplayCompatManager extends CarManagerBase {
         return builder.build();
     }
 
-    /** @hide */
+    @Hide
     public CarDisplayCompatManager(Car car, @NonNull IBinder service) {
         super(car);
         mCarActivityManager = (CarActivityManager) car.getCarManager(Car.CAR_ACTIVITY_SERVICE);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
     }

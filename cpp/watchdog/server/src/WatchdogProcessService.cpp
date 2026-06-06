@@ -68,6 +68,7 @@ using ::aidl::android::hardware::automotive::vehicle::VehiclePropertyStatus;
 using ::aidl::android::hardware::automotive::vehicle::VehiclePropValue;
 using ::android::sp;
 using ::android::String16;
+using ::android::wp;
 using ::android::base::Error;
 using ::android::base::GetIntProperty;
 using ::android::base::GetProperty;
@@ -256,16 +257,18 @@ std::string timeoutToString(TimeoutLength timeout) {
     }
 }
 
-WatchdogProcessService::WatchdogProcessService(const sp<Looper>& handlerLooper) :
+WatchdogProcessService::WatchdogProcessService(
+        const sp<Looper>& handlerLooper,
+        const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver) :
       WatchdogProcessService((std::shared_ptr<IVhalClient> (*)())IVhalClient::tryCreate,
                              kDefaultTryGetHidlServiceManager, getPidStatForPid, getUidForPid,
                              kDefaultVhalPidCachingRetryDelayNs, handlerLooper,
-                             sp<AIBinderDeathRegistrationWrapper>::make(),
+                             std::make_shared<AIBinderDeathRegistrationWrapper>(),
                              std::chrono::seconds(
                                      std::max(GetIntProperty(kPropertyVhalCheckInterval,
                                                              kDefaultVhalCheckIntervalSec),
                                               kDefaultVhalCheckIntervalSec)),
-                             kHealthCheckDelayMillis) {}
+                             kHealthCheckDelayMillis, packageInfoResolver) {}
 
 WatchdogProcessService::WatchdogProcessService(
         const std::function<std::shared_ptr<IVhalClient>()>& tryCreateVhalClientFunc,
@@ -273,9 +276,10 @@ WatchdogProcessService::WatchdogProcessService(
         const std::function<PidStat(pid_t)>& getPidStatForPidFunc,
         const std::function<uid_t(pid_t)>& getUidForPidFunc,
         const std::chrono::nanoseconds& vhalPidCachingRetryDelayNs, const sp<Looper>& handlerLooper,
-        const sp<AIBinderDeathRegistrationWrapperInterface>& deathRegistrationWrapper,
+        const std::shared_ptr<AIBinderDeathRegistrationWrapperInterface>& deathRegistrationWrapper,
         const std::chrono::milliseconds& vhalHealthCheckIntervalMillis,
-        const std::chrono::milliseconds& vhalHealthCheckDelayMillis) :
+        const std::chrono::milliseconds& vhalHealthCheckDelayMillis,
+        const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver) :
       kTryCreateVhalClientFunc(tryCreateVhalClientFunc),
       kTryGetHidlServiceManagerFunc(tryGetHidlServiceManagerFunc),
       kGetPidStatForPidFunc(getPidStatForPidFunc),
@@ -287,6 +291,7 @@ WatchdogProcessService::WatchdogProcessService(
       mLastSessionId(0),
       mServiceStarted(false),
       mDeathRegistrationWrapper(deathRegistrationWrapper),
+      mPackageInfoResolver(packageInfoResolver),
       mIsEnabled(true),
       mVhalService(nullptr),
       mTotalVhalPidCachingAttempts(0),
@@ -345,7 +350,7 @@ ScopedAStatus WatchdogProcessService::unregisterClient(
 }
 
 ScopedAStatus WatchdogProcessService::registerCarWatchdogService(
-        const SpAIBinder& binder, const sp<WatchdogServiceHelperInterface>& helper) {
+        const SpAIBinder& binder, const std::shared_ptr<WatchdogServiceHelperInterface>& helper) {
     ATRACE_CALL();
     pid_t callingPid = IPCThreadState::self()->getCallingPid();
     uid_t callingUid = IPCThreadState::self()->getCallingUid();
@@ -821,18 +826,21 @@ Result<void> WatchdogProcessService::registerClient(const ClientInfo& clientInfo
         startHealthCheckingLocked(timeout);
         ALOGI("Starting health checking for timeout = %d", timeout);
     }
-    uid_t callingUid = IPCThreadState::self()->getCallingUid();
+    auto callingUid = IPCThreadState::self()->getCallingUid();
+    auto weakThis = wp<WatchdogProcessService>::fromExisting(this);
 
-    // Lazy initialization of PackageInfoResolver.
-    if (mPackageInfoResolver == nullptr) {
-        mPackageInfoResolver = PackageInfoResolver::getInstance();
-    }
     mPackageInfoResolver
             ->asyncFetchPackageNamesForUids({callingUid},
-                                            [&](std::unordered_map<uid_t, std::string>
+                                            [=](std::unordered_map<uid_t, std::string>
                                                         packageNames) {
+                                                sp<WatchdogProcessService> strongThis =
+                                                        weakThis.promote();
+                                                if (strongThis == nullptr) {
+                                                    // Object is dead. Abort.
+                                                    return;
+                                                }
                                                 ClientInfoMap& clients =
-                                                        this->mClientsByTimeout[timeout];
+                                                        strongThis->mClientsByTimeout[timeout];
                                                 auto client = clients.find(cookieId);
                                                 // The client could have been unregistered by
                                                 // the time that the packageName is updated.
@@ -1114,6 +1122,9 @@ Result<void> WatchdogProcessService::updateVhal(const VehiclePropValue& value) {
             ALOGW("%s", errorMsg.c_str());
             return Error() << errorMsg;
         }
+        if (mVhalService == nullptr) {
+            return Error() << "VHAL handle not available.";
+        }
         vhalService = mVhalService;
     }
 
@@ -1164,6 +1175,10 @@ void WatchdogProcessService::queryVhalProperties() {
     std::shared_ptr<IVhalClient> vhalService;
     {
         Mutex::Autolock lock(mMutex);
+        if (mVhalService == nullptr) {
+            ALOGE("VHAL handle not available.");
+            return;
+        }
         vhalService = mVhalService;
     }
     std::unordered_set<VehicleProperty> notSupportedProperties;
@@ -1185,6 +1200,10 @@ void WatchdogProcessService::queryVhalProperties() {
 void WatchdogProcessService::subscribeToVhalHeartBeat() {
     {
         Mutex::Autolock lock(mMutex);
+        if (mVhalSubscriptionClient == nullptr) {
+            ALOGE("VHAL subscription client not available.");
+            return;
+        }
         if (mNotSupportedVhalProperties.count(VehicleProperty::VHAL_HEARTBEAT) > 0) {
             ALOGW("VHAL doesn't support VHAL_HEARTBEAT. Checking VHAL health is disabled.");
             return;
@@ -1217,7 +1236,8 @@ void WatchdogProcessService::subscribeToVhalHeartBeat() {
     return;
 }
 
-const sp<WatchdogServiceHelperInterface> WatchdogProcessService::getWatchdogServiceHelperLocked() {
+const std::shared_ptr<WatchdogServiceHelperInterface>
+WatchdogProcessService::getWatchdogServiceHelperLocked() {
     ClientInfoMap& clients = mClientsByTimeout[kCarWatchdogServiceTimeoutDelay];
     for (const auto& [_, clientInfo] : clients) {
         if (clientInfo.kType == ClientType::Service) {
@@ -1233,7 +1253,7 @@ void WatchdogProcessService::cacheVhalProcessIdentifier() {
     // When duplicate messages are present, the following retry delay won't have any effect.
     mHandlerLooper->removeMessages(mMessageHandler, MSG_CACHE_VHAL_PROCESS_IDENTIFIER);
     bool isAidlVhal;
-    sp<WatchdogServiceHelperInterface> serviceHelper;
+    std::shared_ptr<WatchdogServiceHelperInterface> serviceHelper;
     {
         Mutex::Autolock lock(mMutex);
         if (mVhalService == nullptr || mVhalProcessIdentifier.has_value()) {

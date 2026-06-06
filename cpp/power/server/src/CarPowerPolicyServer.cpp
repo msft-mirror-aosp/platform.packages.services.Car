@@ -1277,11 +1277,13 @@ ScopedAStatus CarPowerPolicyServer::notifyCarServiceReadyInternal(
                                             "Cannot handle notifyCarServiceReady");
     }
 
+    bool wasCarServiceInOperation = false;
     CarPowerPolicyPtr currentPowerPolicy;
     {
         std::unique_lock<std::mutex> lock(mMutex);
+        wasCarServiceInOperation = mIsCarServiceInOperation;
         currentPowerPolicy = mCurrentPowerPolicyMeta.powerPolicy;
-        if (currentPowerPolicy == nullptr) {
+        if (currentPowerPolicy == nullptr && !wasCarServiceInOperation) {
             mPowerPolicyInitializedCv
                     .wait_for(lock, std::chrono::milliseconds(mConnectToVhalTimeoutMillis), [this] {
                         return mCurrentPowerPolicyMeta.powerPolicy != nullptr ||
@@ -1289,16 +1291,24 @@ ScopedAStatus CarPowerPolicyServer::notifyCarServiceReadyInternal(
                     });
             currentPowerPolicy = mCurrentPowerPolicyMeta.powerPolicy;
         }
+        mIsCarServiceInOperation = true;
     }
 
     if (currentPowerPolicy == nullptr) {
-        std::string errorMsg = StringPrintf("Power policy was never initialized, was never able to "
-                                            "connect to VHAL");
-        const char* errorCause = errorMsg.c_str();
-        ALOGE("%s", errorCause);
-        exit(1);
+        if (!wasCarServiceInOperation) {
+            std::string errorMsg =
+                    StringPrintf("Power policy was never initialized, was never able to "
+                                 "connect to VHAL");
+            const char* errorCause = errorMsg.c_str();
+            ALOGE("%s", errorCause);
+            exit(1);
+        } else {
+            ALOGI("Skipping setting currentPowerPolicy in notifyCarServiceReadyInternal because "
+                  "CarService is already running (reconnection)");
+        }
+    } else {
+        aidlReturn->currentPowerPolicy = *currentPowerPolicy;
     }
-    aidlReturn->currentPowerPolicy = *currentPowerPolicy;
     aidlReturn->registeredCustomComponents = mPolicyManager.getCustomComponents();
     aidlReturn->registeredPolicies = mPolicyManager.getRegisteredPolicies();
     return ScopedAStatus::ok();
@@ -1568,13 +1578,16 @@ void CarPowerPolicyServer::handleApplyPowerPolicyRequest(const int32_t requestId
             return;
         }
         policyRequest = mPolicyRequestById[requestId];
-        mPolicyRequestById.erase(requestId);
     }
     std::shared_ptr<ICarPowerManagementDelegateCallback> callback =
             getPowerManagementDelegateCallback();
-    if (const auto& ret = applyPowerPolicyInternal(policyRequest.policyId, policyRequest.force,
-                                                   /*notifyCarService=*/false);
-        !ret.ok()) {
+    const auto& ret = applyPowerPolicyInternal(policyRequest.policyId, policyRequest.force,
+                                               /*notifyCarService=*/false);
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        mPolicyRequestById.erase(requestId);
+    }
+    if (!ret.ok()) {
         ALOGW("%s", ret.error().message().c_str());
         if (callback != nullptr) {
             callback->onApplyPowerPolicyFailed(requestId,

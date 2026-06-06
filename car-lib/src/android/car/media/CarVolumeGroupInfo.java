@@ -19,6 +19,7 @@ package android.car.media;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.SystemApi;
@@ -40,8 +41,6 @@ import java.util.Set;
 
 /**
  * Class to encapsulate car volume group information.
- *
- * @hide
  */
 @SystemApi
 public final class CarVolumeGroupInfo implements Parcelable {
@@ -124,9 +123,8 @@ public final class CarVolumeGroupInfo implements Parcelable {
 
     /**
      * Creates volume info from parcel
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting()
     public CarVolumeGroupInfo(Parcel in) {
         int zoneId = in.readInt();
@@ -673,9 +671,8 @@ public final class CarVolumeGroupInfo implements Parcelable {
 
         /**
          * Sets the volume group muted by system state, {@code true} for system muted
-         *
-         * @hide
          */
+        @Hide
         public @NonNull Builder setMutedBySystem(boolean isMutedBySystem) {
             checkNotUsed();
             mIsMutedBySystem = isMutedBySystem;

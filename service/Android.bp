@@ -208,6 +208,7 @@ java_defaults {
         "framework-connectivity.stubs.module_lib",
         "framework-connectivity-t.stubs.module_lib",
         "framework-location.stubs.module_lib",
+        "framework-telecom.stubs.module_lib",
         "framework-statsd.stubs.module_lib",
         "framework-tethering.stubs.module_lib",
         "framework-wifi.stubs.module_lib",
@@ -230,6 +231,7 @@ java_defaults {
         "android.media.audiopolicy-aconfig-java",
         "libprotobuf-java-lite",
         "modules-utils-expresslog",
+        "server_power_feature_flags_java_lib",
     ] + select(release_flag("RELEASE_FRAMEWORK_NATIVE_POWER_NOTIFICATIONS"), {
         true: ["native_power_notifications_enabled"],
         default: ["native_power_notifications_disabled"],
@@ -343,6 +345,10 @@ android_library {
 
     static_libs: [
         "android.car.builtin.testonly",
+    ],
+
+    flags_packages: [
+        "android.car.feature-aconfig", // Add the module name here
     ],
 }
 

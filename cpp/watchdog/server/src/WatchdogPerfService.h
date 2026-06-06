@@ -180,9 +180,12 @@ class WatchdogPerfService final :
       public WatchdogPerfServiceInterface,
       public WatchdogPerfServiceBase {
 public:
-    WatchdogPerfService(const android::sp<WatchdogServiceHelperInterface>& watchdogServiceHelper,
-                        const std::function<int64_t()>& getElapsedTimeSinceBootMsFunc) :
-          WatchdogPerfServiceBase(watchdogServiceHelper),
+    WatchdogPerfService(
+            const std::shared_ptr<WatchdogServiceHelperInterface>& watchdogServiceHelper,
+            const std::shared_ptr<PackageInfoResolverInterface>& packageInfoResolver,
+            const std::function<int64_t()>& getElapsedTimeSinceBootMsFunc) :
+          WatchdogPerfServiceBase(android::sp<LooperWrapper>::make(), watchdogServiceHelper,
+                                  packageInfoResolver),
           kGetElapsedTimeSinceBootMillisFunc(std::move(getElapsedTimeSinceBootMsFunc)),
           mPostSystemEventDurationNs(std::chrono::duration_cast<std::chrono::nanoseconds>(
                   std::chrono::seconds(sysprop::postSystemEventDuration().value_or(
@@ -198,12 +201,12 @@ public:
           mUserSwitchCollection({}),
           mBootCompletedTimeEpochSeconds(0),
           mKernelStartTimeEpochSeconds(0),
-          mUidStatsCollector(android::sp<UidStatsCollector>::make()),
+          mUidStatsCollector(android::sp<UidStatsCollector>::make(packageInfoResolver)),
           mProcStatCollector(android::sp<ProcStatCollector>::make()),
           mDataProcessors({}) {}
 
-    android::base::Result<void> registerIoOveruseMonitor(
-            [[maybe_unused]] android::sp<IoOveruseMonitorInterface> ioOveruseMonitor) override {
+    android::base::Result<void> registerIoOveruseMonitorBase(
+            [[maybe_unused]] android::sp<IoOveruseMonitorBaseInterface> ioOveruseMonitor) override {
         // Implemented in registerDataProcessor.
         return android::base::Error() << "This method should only be called from the base"
                                          " class' instance. Use registerDataProcessor in the"
@@ -213,9 +216,11 @@ public:
     android::base::Result<void> registerDataProcessor(
             android::sp<DataProcessorInterface> processor) override;
 
+    void init() override { WatchdogPerfServiceBase::init(); }
+
     android::base::Result<void> start() override;
 
-    void terminate() override { WatchdogPerfServiceBase::terminate(); }
+    void terminate() override;
 
     void setSystemState(SystemState systemState) override {
         WatchdogPerfServiceBase::setSystemState(systemState);
@@ -240,11 +245,16 @@ public:
         return WatchdogPerfServiceBase::onCustomCollection(fd, args, numArgs);
     }
 
-    android::base::Result<void> onDump(int fd) const override;
+    android::base::Result<void> onDump(int fd) const override {
+        return WatchdogPerfServiceBase::onDump(fd);
+    };
     android::base::Result<void> onDumpProto(
             android::util::ProtoOutputStream& outProto) const override;
 
-    bool dumpHelpText(int fd) const override { return WatchdogPerfServiceBase::dumpHelpText(fd); }
+    // Polls handler looper.
+    void pollLooper() override { WatchdogPerfServiceBase::pollLooper(); }
+
+    bool dumpHelpText(int fd) const override;
 
 private:
     struct UserSwitchEventMetadata : EventMetadata {
@@ -261,7 +271,12 @@ private:
     android::base::Result<void> startUserSwitchCollection();
 
     // Handles the messages received by the looper.
-    void handleMessage(const Message& message) override;
+    void handleMessage(const Message& message) override {
+        return WatchdogPerfServiceBase::handleMessage(message);
+    }
+
+    // Handles extra message logic.
+    android::base::Result<void> handleMessageExtension(const Message& message) override;
 
     // Collects/processes the performance data for the current collection event.
     android::base::Result<void> collectLocked(EventMetadata* metadata) override;
@@ -277,6 +292,21 @@ private:
      */
     EventMetadata* getCurrentCollectionMetadataLocked() override;
 
+    // Initialize collection intervals and I/O collectors.
+    void initInternalLocked() override;
+
+    // Check if the data processors were registered.
+    bool isDataProcessorRegisteredLocked() override;
+
+    // Start the collection thread and the first collection event in mCollectionThread.
+    void startCollectionLocked() override;
+
+    // Clear any custom collection caches.
+    void clearCustomCollectionCacheLocked() override;
+
+    // Handle onDump timestamp and printing logic.
+    android::base::Result<void> onDumpInternalLocked(int fd) const override;
+
     // Invokes periodic monitor methods in data processors. Called by the base class.
     android::base::Result<void> onDataProcessorPeriodicMonitorLocked(
             time_t now, const std::function<void()>& requestCollection,
@@ -291,6 +321,10 @@ private:
     // Invokes onCustomCollectionDump methods in data processors. Called by the base class.
     android::base::Result<void> onDataProcessorCustomCollectionDumpLocked(int fd) override;
 
+    // Handles the filterPackagesFlag during custom collection. Called by the base class.
+    android::base::Result<std::unordered_set<std::string>> onFilterPackagesFlag(
+            const char** args, uint32_t valuePos, uint32_t numArgs) override;
+
     std::function<int64_t()> kGetElapsedTimeSinceBootMillisFunc;
 
     // Duration to extend a system event collection after the final signal is received.
@@ -301,6 +335,9 @@ private:
 
     // Timeout duration for user switch collection in case final signal isn't received.
     std::chrono::nanoseconds mUserSwitchTimeoutNs;
+
+    // Thread on which the actual collection happens.
+    std::thread mCollectionThread;
 
     // Tracks the latest collection time since boot in millis.
     int64_t mLastCollectionTimeMillis GUARDED_BY(mMutex);

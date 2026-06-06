@@ -41,6 +41,7 @@ import android.view.SurfaceControl;
 import android.window.WindowContainerToken;
 
 import com.android.wm.shell.ShellTaskOrganizer;
+import com.android.wm.shell.common.ShellExecutor;
 
 import org.junit.After;
 import org.junit.Before;
@@ -64,6 +65,8 @@ public class AutoTaskRepositoryTest {
     private Context mContext;
     @Mock
     private ShellTaskOrganizer mShellTaskOrganizer;
+    @Mock
+    private ShellExecutor mShellMainExecutor;
 
     @Mock
     private Car mCar;
@@ -108,7 +111,12 @@ public class AutoTaskRepositoryTest {
             return mCar;
         }).when(() -> Car.createCar(any(), any(), anyLong(), any()));
 
-        mTaskRepository = new AutoTaskRepository(mContext, mShellTaskOrganizer);
+        doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(mShellMainExecutor).execute(any(Runnable.class));
+
+        mTaskRepository = new AutoTaskRepository(mContext, mShellTaskOrganizer, mShellMainExecutor);
         mRootTaskStackTask1 = createMockTaskInfo(ROOT_TASK_ID_1);
         mRootTaskStackTask2 = createMockTaskInfo(ROOT_TASK_ID_2);
         mRootTaskStack1 = new RootTaskStack(ROOT_TASK_ID_1, 0, mock(SurfaceControl.class),
@@ -130,7 +138,7 @@ public class AutoTaskRepositoryTest {
         ActivityManager.RunningTaskInfo taskInfo1 = createMockTaskInfo(taskId);
         SurfaceControl surfaceControl1 = mock(SurfaceControl.class);
 
-        mTaskRepository.onRootTaskStackCreated(mRootTaskStack1);
+        mTaskRepository.onRootTaskStackAppeared(mRootTaskStack1);
         mTaskRepository.onTaskAppeared(mRootTaskStack1, taskInfo1, surfaceControl1);
 
         assertThat(mTaskRepository.getTaskStack(mRootTaskStack1)).hasSize(1);
@@ -147,7 +155,7 @@ public class AutoTaskRepositoryTest {
         ActivityManager.RunningTaskInfo taskInfo1 = createMockTaskInfo(1);
         SurfaceControl surfaceControl1 = mock(SurfaceControl.class);
 
-        mTaskRepository.onRootTaskStackCreated(mRootTaskStack1);
+        mTaskRepository.onRootTaskStackAppeared(mRootTaskStack1);
         mTaskRepository.onTaskAppeared(mRootTaskStack1, taskInfo1, surfaceControl1);
         mTaskRepository.onTaskChanged(mRootTaskStack1, taskInfo1);
 
@@ -164,7 +172,7 @@ public class AutoTaskRepositoryTest {
         ActivityManager.RunningTaskInfo taskInfo1 = createMockTaskInfo(1);
         SurfaceControl surfaceControl1 = mock(SurfaceControl.class);
 
-        mTaskRepository.onRootTaskStackCreated(mRootTaskStack1);
+        mTaskRepository.onRootTaskStackAppeared(mRootTaskStack1);
         mTaskRepository.onTaskAppeared(mRootTaskStack1, taskInfo1, surfaceControl1);
         mTaskRepository.onTaskVanished(mRootTaskStack1, taskInfo1);
 
@@ -180,7 +188,7 @@ public class AutoTaskRepositoryTest {
         ActivityManager.RunningTaskInfo taskInfo1 = createMockTaskInfo(1);
         SurfaceControl surfaceControl1 = mock(SurfaceControl.class);
 
-        mTaskRepository.onRootTaskStackCreated(mRootTaskStack1);
+        mTaskRepository.onRootTaskStackAppeared(mRootTaskStack1);
         mTaskRepository.onTaskAppeared(mRootTaskStack1, taskInfo1, surfaceControl1);
         mTaskRepository.onRootTaskStackDestroyed(mRootTaskStack1);
 
@@ -197,8 +205,8 @@ public class AutoTaskRepositoryTest {
         ActivityManager.RunningTaskInfo taskInfo2 = createMockTaskInfo(2);
         SurfaceControl surfaceControl2 = mock(SurfaceControl.class);
 
-        mTaskRepository.onRootTaskStackCreated(mRootTaskStack1);
-        mTaskRepository.onRootTaskStackCreated(mRootTaskStack2);
+        mTaskRepository.onRootTaskStackAppeared(mRootTaskStack1);
+        mTaskRepository.onRootTaskStackAppeared(mRootTaskStack2);
         mTaskRepository.onTaskAppeared(mRootTaskStack1, taskInfo1, surfaceControl1);
         mTaskRepository.onTaskAppeared(mRootTaskStack2, taskInfo2, surfaceControl2);
 
@@ -219,7 +227,7 @@ public class AutoTaskRepositoryTest {
 
         mTaskRepository.onTaskAppeared(taskInfo1, surfaceControl1);
 
-        assertThat(mTaskRepository.getTaskStackWithoutRootTask()).hasSize(1);
+        assertThat(mTaskRepository.getAppTasksWithNoRootTaskParent()).hasSize(1);
         assertThat(mTaskRepository.getSurfaceControl(taskInfo1)).isEqualTo(surfaceControl1);
         verify(mCarActivityManager).onTaskAppeared(any(), any());
     }
@@ -232,7 +240,7 @@ public class AutoTaskRepositoryTest {
         mTaskRepository.onTaskAppeared(taskInfo1, surfaceControl1);
         mTaskRepository.onTaskChanged(taskInfo1);
 
-        assertThat(mTaskRepository.getTaskStackWithoutRootTask()).hasSize(1);
+        assertThat(mTaskRepository.getAppTasksWithNoRootTaskParent()).hasSize(1);
         assertThat(mTaskRepository.getSurfaceControl(taskInfo1)).isEqualTo(surfaceControl1);
         verify(mCarActivityManager).onTaskAppeared(any(), any());
         verify(mCarActivityManager).onTaskInfoChanged(any());
@@ -247,10 +255,57 @@ public class AutoTaskRepositoryTest {
         mTaskRepository.onTaskAppeared(mRootTaskStack1, taskInfo1, surfaceControl1);
         mTaskRepository.onTaskVanished(mRootTaskStack1, taskInfo1);
 
-        assertThat(mTaskRepository.getTaskStackWithoutRootTask()).isEmpty();
+        assertThat(mTaskRepository.getAppTasksWithNoRootTaskParent()).isEmpty();
         assertThat(mTaskRepository.getSurfaceControl(taskInfo1)).isNull();
         verify(mCarActivityManager).onTaskAppeared(any(), any());
         verify(mCarActivityManager).onTaskVanished(any());
+    }
+
+    @Test
+    public void testRemoveBarrierToken_NonExistentKey() {
+        int displayId = 2;
+
+        // Removing a key that hasn't been added should not crash
+        mTaskRepository.removeBarrierToken(displayId);
+
+        assertThat(mTaskRepository.getBarrierToken(displayId)).isNull();
+    }
+
+    @Test
+    public void testSetAndGetBarrierToken() {
+        int displayId0 = 0;
+        int displayId1 = 1;
+        WindowContainerToken token0 = mock(WindowContainerToken.class);
+        WindowContainerToken token1 = mock(WindowContainerToken.class);
+
+        mTaskRepository.setBarrierToken(displayId0, token0);
+        mTaskRepository.setBarrierToken(displayId1, token1);
+
+        assertThat(mTaskRepository.getBarrierToken(displayId0)).isEqualTo(token0);
+        assertThat(mTaskRepository.getBarrierToken(displayId1)).isEqualTo(token1);
+
+        mTaskRepository.removeBarrierToken(displayId0);
+        assertThat(mTaskRepository.getBarrierToken(displayId0)).isNull();
+        assertThat(mTaskRepository.getBarrierToken(displayId1)).isEqualTo(token1);
+    }
+
+    @Test
+    public void testTaskCornerRadii_storageAndRetrieval() {
+        int taskId = 5;
+        float[] radii = new float[]{10f, 10f, 10f, 10f};
+
+        mTaskRepository.setTaskCornerRadii(taskId, radii);
+        assertThat(mTaskRepository.getTaskCornerRadii(taskId)).isEqualTo(radii);
+    }
+
+    @Test
+    public void testTaskCornerRadii_cleanupOnRootTaskStackDestroyed() {
+        mTaskRepository.onRootTaskStackCreated(mRootTaskStack1);
+        float[] rootRadii = new float[]{15f, 15f, 15f, 15f};
+        mTaskRepository.setTaskCornerRadii(ROOT_TASK_ID_1, rootRadii);
+
+        mTaskRepository.onRootTaskStackDestroyed(mRootTaskStack1);
+        assertThat(mTaskRepository.getTaskCornerRadii(ROOT_TASK_ID_1)).isNull();
     }
 
     private ActivityManager.RunningTaskInfo createMockTaskInfo(int taskId) {

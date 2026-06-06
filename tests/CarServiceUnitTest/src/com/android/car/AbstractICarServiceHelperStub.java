@@ -20,6 +20,7 @@ import static com.android.car.internal.common.CommonConstants.INVALID_PID;
 
 import android.annotation.NonNull;
 import android.annotation.UserIdInt;
+import android.app.ActivityManager;
 import android.car.app.CarActivityManager;
 import android.content.ComponentName;
 import android.os.IBinder;
@@ -150,6 +151,7 @@ abstract class AbstractICarServiceHelperStub extends ICarServiceHelper.Stub {
         return INVALID_PID;
     }
 
+    @Deprecated
     @Override
     public boolean requiresDisplayCompat(String packageName) {
         return false;
@@ -161,6 +163,24 @@ abstract class AbstractICarServiceHelperStub extends ICarServiceHelper.Stub {
     }
 
     @Override
+    public float getDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
+            int displayId) {
+        return 1f;
+    }
+
+    @Override
+    public void setDensityScaleFactor(@NonNull String packageName, @UserIdInt int userId,
+            int displayId, float densityScaleFactor) {
+        // no-op
+    }
+
+    @Override
+    public void onRootTaskCreated(String name, ActivityManager.RunningTaskInfo taskInfo,
+            IBinder rootTaskToken) {
+        Log.d(TAG, "onRootTaskCreated for root task " + name);
+    }
+
+    @Override
     public void onRootTaskAppeared(String name, IBinder rootTaskToken) {
         Log.d(TAG, "onRootTaskAppeared for root task " + name);
     }
@@ -168,5 +188,11 @@ abstract class AbstractICarServiceHelperStub extends ICarServiceHelper.Stub {
     @Override
     public void onRootTaskVanished(String name) {
         Log.d(TAG, "onRootTaskVanished for root task " + name);
+    }
+
+    @Override
+    public void setLaunchBehaviorForRootTask(IBinder rootTaskToken, int launchBehavior) {
+        Log.d(TAG, "setLaunchBehaviorForRootTask = " + rootTaskToken + " , behavior = "
+                + launchBehavior);
     }
 }

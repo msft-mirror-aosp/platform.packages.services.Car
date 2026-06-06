@@ -25,8 +25,6 @@ import com.android.internal.widget.LockPatternUtils;
 
 /**
  * This class provides access to {@link com.android.internal.widget.LockPatternUtils} calls.
- *
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class LockPatternHelper {
@@ -38,6 +36,14 @@ public final class LockPatternHelper {
      */
     public static boolean isSecure(@NonNull Context context, @UserIdInt int userId) {
         return new LockPatternUtils(context).isSecure(userId);
+    }
+
+    /**
+     * Sets the lock screen disable state for a user
+     */
+    public static void setLockScreenDisabled(@NonNull Context context, @UserIdInt int userId,
+            boolean disabled) {
+        new LockPatternUtils(context).setLockScreenDisabled(disabled, userId);
     }
 
     private LockPatternHelper() {

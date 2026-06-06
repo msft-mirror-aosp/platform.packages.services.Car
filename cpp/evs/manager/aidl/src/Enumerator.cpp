@@ -229,13 +229,18 @@ bool Enumerator::isLogicalCamera(const camera_metadata_t* metadata) const {
 
 std::unordered_set<std::string> Enumerator::getPhysicalCameraIds(const std::string& id) {
     std::unordered_set<std::string> physicalCameras;
-    if (mCameraDevices.find(id) == mCameraDevices.end()) {
+    auto it = mCameraDevices.find(id);
+    if (it == mCameraDevices.end()) {
         LOG(ERROR) << "Queried device " << id << " is unknown";
         return physicalCameras;
     }
 
-    const camera_metadata_t* metadata =
-            reinterpret_cast<camera_metadata_t*>(&mCameraDevices[id].metadata[0]);
+    const auto& cameraDevice = it->second;
+    const camera_metadata_t* metadata = nullptr;
+    if (!cameraDevice.metadata.empty()) {
+        metadata = reinterpret_cast<const camera_metadata_t*>(&cameraDevice.metadata[0]);
+    }
+
     if (!isLogicalCamera(metadata)) {
         // EVS assumes that the device w/o a valid metadata is a physical device.
         LOG(INFO) << id << " is not a logical camera device.";

@@ -24,6 +24,7 @@ java_defaults {
         "aconfig-annotations-lib",
         // Add aconfig new storage reader library for flag reading in flag codegen.
         "aconfig_storage_stub",
+        "checks-sdk-int-at-least-annotation",
         // TODO(b/303773055): Remove the annotation after access issue is resolved.
         "unsupportedappusage",
         "framework-configinfrastructure.stubs.module_lib",
@@ -49,6 +50,7 @@ java_aconfig_library {
     name: "android.car.feature-aconfig-java",
     aconfig_declarations: "android.car.feature-aconfig",
     defaults: ["car-framework-aconfig-java-defaults"],
+    preserve_legacy_impl_interface: true,
     visibility: [
         "//cts/tests:__subpackages__",
         "//packages/services/Car:__subpackages__",

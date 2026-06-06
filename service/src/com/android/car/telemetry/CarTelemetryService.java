@@ -113,7 +113,7 @@ public class CarTelemetryService extends ICarTelemetryService.Stub implements Ca
     private final CarPowerManagementService mCarPowerManagementService;
     private final CarPropertyService mCarPropertyService;
     private final Dependencies mDependencies;
-    private final HandlerThread mTelemetryThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mTelemetryThread = CarServiceUtils.acquireHandlerThread(
             HANDLER_THREAD_NAME);
     private final Handler mTelemetryHandler = new Handler(mTelemetryThread.getLooper());
     private final UidPackageMapper mUidMapper;
@@ -406,7 +406,6 @@ public class CarTelemetryService extends ICarTelemetryService.Stub implements Ca
             removeMetricsConfig(metricsConfigName); // clean up
             return STATUS_ADD_METRICS_CONFIG_PARSE_FAILED;
         }
-        // TODO(b/199410900): update logic once metrics configs have expiration dates
         return STATUS_ADD_METRICS_CONFIG_SUCCEEDED;
     }
 

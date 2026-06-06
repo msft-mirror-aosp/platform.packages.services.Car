@@ -44,7 +44,7 @@ cc_defaults {
     static_libs: [
         "android.automotive.watchdog.internal-ndk",
         "android.automotive.watchdog-V3-ndk",
-        "libwatchdog_properties",
+        "libiowatchdog_properties",
     ],
     header_libs: [
         "libgtest_prod_headers",
@@ -124,6 +124,8 @@ cc_library {
 cc_library {
     name: "libwatchdogbase_service_helper",
     srcs: [
+        "src/WatchdogBinderMediatorBase.cpp",
+        "src/WatchdogInternalHandlerBase.cpp",
         "src/WatchdogServiceHelperBase.cpp",
     ],
     defaults: [
@@ -145,7 +147,7 @@ cc_library {
     ],
     srcs: [
         "src/IoOveruseConfigs.cpp",
-        "src/IoOveruseMonitor.cpp",
+        "src/IoOveruseMonitorBase.cpp",
         "src/OveruseConfigurationXmlHelper.cpp",
         "src/ProcDiskStatsCollector.cpp",
         "src/WatchdogPerfServiceBase.cpp",
@@ -212,7 +214,7 @@ cc_test {
         "tests/PackageInfoResolverTest.cpp",
     ],
     tidy_timeout_srcs: [
-        "tests/IoOveruseMonitorTest.cpp",
+        "tests/IoOveruseMonitorBaseTest.cpp",
     ],
     test_suites: [
         "general-tests",
@@ -220,13 +222,15 @@ cc_test {
     ],
     srcs: [
         "tests/IoOveruseConfigsTest.cpp",
-        "tests/IoOveruseMonitorTest.cpp",
+        "tests/IoOveruseMonitorBaseTest.cpp",
         "tests/OveruseConfigurationTestUtils.cpp",
         "tests/OveruseConfigurationXmlHelperTest.cpp",
         "tests/PackageInfoResolverTest.cpp",
         "tests/ProcDiskStatsCollectorTest.cpp",
         "tests/UidIoStatsCollectorTest.cpp",
         "tests/UidStatsCollectorBaseTest.cpp",
+        "tests/WatchdogBinderMediatorBaseTest.cpp",
+        "tests/WatchdogInternalHandlerBaseTest.cpp",
         "tests/WatchdogPerfServiceBaseTest.cpp",
         "tests/WatchdogServiceHelperBaseTest.cpp",
     ],
@@ -265,16 +269,4 @@ cc_library {
     export_include_dirs: [
         "src",
     ],
-}
-
-prebuilt_etc {
-    name: "pilot_system_resource_overuse_configuration.xml",
-    src: "data/system_resource_overuse_configuration.xml",
-    sub_dir: "automotive/watchdog/",
-}
-
-prebuilt_etc {
-    name: "pilot_third_party_resource_overuse_configuration.xml",
-    src: "data/third_party_resource_overuse_configuration.xml",
-    sub_dir: "automotive/watchdog/",
 }

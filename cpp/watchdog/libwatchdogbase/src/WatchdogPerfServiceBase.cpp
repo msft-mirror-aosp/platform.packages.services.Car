@@ -14,19 +14,22 @@
  * limitations under the License.
  */
 
+#ifdef CARWATCHDOGD_BINARY
 #define LOG_TAG "carwatchdogd"
+#else
+#define LOG_TAG "iowatchdogd"
+#endif
 #define DEBUG false  // STOPSHIP if true.
 
 #include "WatchdogPerfServiceBase.h"
 
+#include <IoWatchdogProperties.sysprop.h>
 #include <android-base/file.h>
 #include <android-base/parseint.h>
 #include <android-base/stringprintf.h>
 #include <android-base/strings.h>
 #include <log/log.h>
 #include <processgroup/sched_policy.h>
-
-#include <pthread.h>
 
 #include <iterator>
 #include <vector>
@@ -44,7 +47,6 @@ using ::android::base::Error;
 using ::android::base::Join;
 using ::android::base::ParseUint;
 using ::android::base::Result;
-using ::android::base::Split;
 using ::android::base::StringAppendF;
 using ::android::base::StringPrintf;
 using ::android::base::WriteStringToFd;
@@ -56,23 +58,11 @@ const std::chrono::seconds kDefaultPeriodicCollectionInterval = 20s;
 const std::chrono::seconds kDefaultPeriodicMonitorInterval = 5s;
 
 constexpr const char* kServiceName = "WatchdogPerfServiceBase";
-static const std::string kDumpMajorDelimiter = std::string(100, '-') + "\n";  // NOLINT
-constexpr const char* kHelpText =
-        "\n%s dump options:\n"
-        "%s: Starts custom performance data collection. Customize the collection behavior with "
-        "the following optional arguments:\n"
-        "\t%s <seconds>: Modifies the collection interval. Default behavior is to collect once "
-        "every %lld seconds.\n"
-        "\t%s <seconds>: Modifies the maximum collection duration. Default behavior is to collect "
-        "until %ld minutes before automatically stopping the custom collection and discarding "
-        "the collected data.\n"
-        "\t%s <package name>,<package name>,...: Comma-separated value containing package names. "
-        "When provided, the results are filtered only to the provided package names. Default "
-        "behavior is to list the results for the top N packages.\n"
-        "%s: Stops custom performance data collection and generates a dump of "
-        "the collection report.\n\n"
+constexpr const char* kCustomCollectionStopText =
+        "%s: Stops custom performance data collection and generates a dump of the collection "
+        "report.\n\n"
         "When no options are specified, the car watchdog report contains the performance data "
-        "collected during boot-time and over the last few minutes before the report generation.\n";
+        "collected over the last few minutes before the report generation.\n";
 
 Result<std::chrono::seconds> parseSecondsFlag(const char** args, uint32_t numArgs, size_t pos) {
     if (numArgs <= pos) {
@@ -152,18 +142,18 @@ std::string WatchdogPerfServiceBase::EventMetadata::toString() const {
     return buffer;
 }
 
-Result<void> WatchdogPerfServiceBase::registerIoOveruseMonitor(
-        sp<IoOveruseMonitorInterface> ioOveruseMonitor) {
-    if (ioOveruseMonitor == nullptr) {
-        return Error() << "Must provide a non-null IoOveruseMonitor";
+Result<void> WatchdogPerfServiceBase::registerIoOveruseMonitorBase(
+        sp<IoOveruseMonitorBaseInterface> ioOveruseMonitorBase) {
+    if (ioOveruseMonitorBase == nullptr) {
+        return Error() << "Must provide a non-null IoOveruseMonitorBase";
     }
-    if (const auto result = ioOveruseMonitor->init(); !result.ok()) {
-        return Error() << "Failed to initialize IoOveruseMonitor";
+    if (const auto result = ioOveruseMonitorBase->init(); !result.ok()) {
+        return Error() << "Failed to initialize IoOveruseMonitorBase";
     }
     Mutex::Autolock lock(mMutex);
-    mIoOveruseMonitor = ioOveruseMonitor;
+    mIoOveruseMonitorBase = ioOveruseMonitorBase;
     if (DEBUG) {
-        ALOGD("Successfully registered IoOveruseMonitor to %s", kServiceName);
+        ALOGD("Successfully registered IoOveruseMonitorBase to %s", kServiceName);
     }
     return {};
 }
@@ -186,53 +176,60 @@ void WatchdogPerfServiceBase::init() {
             .eventType = EventType::PERIODIC_MONITOR,
             .pollingIntervalNs = periodicMonitorInterval,
     };
-    mUidStatsCollectorBase->init();
     mProcDiskStatsCollector->init();
+    initInternalLocked();
+}
+
+void WatchdogPerfServiceBase::initInternalLocked() {
+    mUidStatsCollectorBase->init();
 }
 
 Result<void> WatchdogPerfServiceBase::start() {
-    if (mCurrCollectionEvent != EventType::INIT || mCollectionThread.joinable()) {
+    Mutex::Autolock lock(mMutex);
+    if (mCurrCollectionEvent != EventType::INIT) {
         return Error(INVALID_OPERATION) << "Cannot start " << kServiceName << " more than once";
     }
     if (mWatchdogServiceHelperBase == nullptr) {
-        return Error(INVALID_OPERATION) << "No watchdog service helper base is registered";
+        return Error(INVALID_OPERATION) << "No watchdog service helper is registered";
     }
-    if (mIoOveruseMonitor == nullptr) {
-        ALOGE("Terminating %s: IoOveruseMonitor is not registered", kServiceName);
+    if (!isDataProcessorRegisteredLocked()) {
+        ALOGE("Terminating %s: No data processor is registered", kServiceName);
         mCurrCollectionEvent = EventType::TERMINATED;
-        return Error() << "IoOveruseMonitor is not registered";
+        return Error() << "No data processor is registered";
     }
-    mCollectionThread = std::thread([&]() {
-        {
-            Mutex::Autolock lock(mMutex);
-            if (EventType expected = EventType::INIT; mCurrCollectionEvent != expected) {
-                ALOGE("Skipping performance data collection as the current collection event "
-                      "%s != %s",
-                      toString(mCurrCollectionEvent), toString(expected));
-                return;
-            }
-            mHandlerLooper->setLooper(Looper::prepare(/*opts=*/0));
-            switchToPeriodicLocked(/*startNow=*/true);
-        }
-        if (set_sched_policy(0, SP_BACKGROUND) != 0) {
-            ALOGW("Failed to set background scheduling priority to %s thread", kServiceName);
-        }
-        if (int result = pthread_setname_np(pthread_self(), "WatchdogPerfSvcBase"); result != 0) {
-            ALOGE("Failed to set %s thread name: %d", kServiceName, result);
-        }
-        ALOGI("Starting %s performance data collection", toString(mCurrCollectionEvent));
-        bool isCollectionActive = true;
-        /*
-         * Loop until the collection is not active -- performance collection runs on this thread in
-         * a handler.
-         */
-        while (isCollectionActive) {
-            mHandlerLooper->pollAll(/*timeoutMillis=*/-1);
-            Mutex::Autolock lock(mMutex);
-            isCollectionActive = mCurrCollectionEvent != EventType::TERMINATED;
-        }
-    });
+    startCollectionLocked();
     return {};
+}
+
+bool WatchdogPerfServiceBase::isDataProcessorRegisteredLocked() {
+    return mIoOveruseMonitorBase != nullptr;
+}
+
+void WatchdogPerfServiceBase::startCollectionLocked() {
+    if (EventType expected = EventType::INIT; mCurrCollectionEvent != expected) {
+        ALOGE("Skipping performance data collection as the current collection event "
+              "%s != %s",
+              toString(mCurrCollectionEvent), toString(expected));
+        return;
+    }
+    switchToPeriodicLocked(/*startNow=*/true);
+}
+
+void WatchdogPerfServiceBase::pollLooper() {
+    if (set_sched_policy(0, SP_BACKGROUND) != 0) {
+        ALOGW("Failed to set background scheduling priority to %s thread", kServiceName);
+    }
+    ALOGI("Starting %s performance data collection", toString(mCurrCollectionEvent));
+    bool isCollectionActive = true;
+    /*
+     * Loop until the collection is not active -- performance collection runs on this thread in
+     * a handler.
+     */
+    while (isCollectionActive) {
+        mHandlerLooper->pollAll(/*timeoutMillis=*/-1);
+        Mutex::Autolock lock(mMutex);
+        isCollectionActive = mCurrCollectionEvent != EventType::TERMINATED;
+    }
 }
 
 void WatchdogPerfServiceBase::terminate() {
@@ -256,16 +253,12 @@ void WatchdogPerfServiceBase::terminate() {
         mCurrCollectionEvent = EventType::TERMINATED;
         mUnsentResourceStats.clear();
     }
-    if (mCollectionThread.joinable()) {
-        mCollectionThread.join();
-        if (DEBUG) {
-            ALOGD("%s collection thread terminated", kServiceName);
-        }
-    }
 }
 
 void WatchdogPerfServiceBase::onDataProcessorTerminateLocked() {
-    mIoOveruseMonitor->terminate();
+    if (mIoOveruseMonitorBase != nullptr) {
+        mIoOveruseMonitorBase->terminate();
+    }
 }
 
 void WatchdogPerfServiceBase::setSystemState(SystemState systemState) {
@@ -288,7 +281,7 @@ void WatchdogPerfServiceBase::onCarWatchdogServiceRegistered() {
 }
 
 void WatchdogPerfServiceBase::onDataProcessorCarWatchdogServiceRegisteredLocked() {
-    mIoOveruseMonitor->onCarWatchdogServiceRegistered();
+    mIoOveruseMonitorBase->onCarWatchdogServiceRegistered();
 }
 
 Result<void> WatchdogPerfServiceBase::onCustomCollection(int fd, const char** args,
@@ -327,14 +320,15 @@ Result<void> WatchdogPerfServiceBase::onCustomCollection(int fd, const char** ar
                 continue;
             }
             if (EqualsIgnoreCase(args[i], kFilterPackagesFlag)) {
-                if (numArgs < i + 1) {
-                    return Error(BAD_VALUE)
-                            << "Must provide value for '" << kFilterPackagesFlag << "' flag";
+                // On derived implementation, the code flow should filter the custom collection
+                // results to only the passed packages. On base implementation, the code flow should
+                // continue.
+                const auto& result = onFilterPackagesFlag(args, /*valuePos=*/i + 1, numArgs);
+                if (!result.ok()) {
+                    return result.error();
                 }
-                std::vector<std::string> packages = Split(std::string(args[i + 1]), ",");
-                std::copy(packages.begin(), packages.end(),
-                          std::inserter(filterPackages, filterPackages.end()));
                 ++i;
+                filterPackages = std::move(*result);
                 continue;
             }
             return Error(BAD_VALUE) << "Unknown flag " << args[i]
@@ -375,9 +369,12 @@ Result<void> WatchdogPerfServiceBase::onDump(int fd) const {
         return Error(FAILED_TRANSACTION) << result.error();
     }
 
-    if (!WriteStringToFd(StringPrintf("\n%s%s report:\n%sSystem information:\n%s\n",
-                                      kDumpMajorDelimiter.c_str(), kServiceName,
-                                      kDumpMajorDelimiter.c_str(), std::string(33, '=').c_str()),
+    return onDumpInternalLocked(fd);
+}
+
+Result<void> WatchdogPerfServiceBase::onDumpInternalLocked(int fd) const {
+    if (!WriteStringToFd(StringPrintf("\n%s%s report:\n%s", kDumpMajorDelimiter.c_str(),
+                                      kServiceName, kDumpMajorDelimiter.c_str()),
                          fd) ||
         !WriteStringToFd(StringPrintf("\nPeriodic collection information:\n%s\n",
                                       std::string(32, '=').c_str()),
@@ -391,7 +388,7 @@ Result<void> WatchdogPerfServiceBase::onDump(int fd) const {
 }
 
 bool WatchdogPerfServiceBase::dumpHelpText(int fd) const {
-    return WriteStringToFd(StringPrintf(kHelpText, kServiceName, kStartCustomCollectionFlag,
+    return WriteStringToFd(StringPrintf(kDumpHelpTextBase, kServiceName, kStartCustomCollectionFlag,
                                         kIntervalFlag,
                                         std::chrono::duration_cast<std::chrono::seconds>(
                                                 kCustomCollectionInterval)
@@ -400,7 +397,10 @@ bool WatchdogPerfServiceBase::dumpHelpText(int fd) const {
                                         std::chrono::duration_cast<std::chrono::minutes>(
                                                 kCustomCollectionDuration)
                                                 .count(),
-                                        kFilterPackagesFlag, kEndCustomCollectionFlag),
+                                        /*No filter packages flag in base implementation*/ "",
+                                        StringPrintf(kCustomCollectionStopText,
+                                                     kEndCustomCollectionFlag)
+                                                .c_str()),
                            fd);
 }
 
@@ -524,6 +524,7 @@ void WatchdogPerfServiceBase::handleMessage(const Message& message) {
                 return;
             }
             mCustomCollection = {};
+            clearCustomCollectionCacheLocked();
             switchToPeriodicLocked(/*startNow=*/true);
             return;
         }
@@ -531,20 +532,25 @@ void WatchdogPerfServiceBase::handleMessage(const Message& message) {
             result = sendResourceStats();
             break;
         default:
-            result = Error() << "Unknown message: " << message.what;
+            result = handleMessageExtension(message);
     }
 
     if (!result.ok()) {
         Mutex::Autolock lock(mMutex);
         ALOGE("Terminating %s: %s", kServiceName, result.error().message().c_str());
         /*
-         * DO NOT CALL terminate() as it tries to join the collection thread but this code is
-         * executed on the collection thread. Thus it will result in a deadlock.
+         * DO NOT CALL terminate() as it tries to join the collection thread but in the
+         * derived implementation this code is executed on the collection thread. Thus
+         * it will result in a deadlock.
          */
         mCurrCollectionEvent = EventType::TERMINATED;
         mHandlerLooper->removeMessages(sp<WatchdogPerfServiceBase>::fromExisting(this));
         mHandlerLooper->wake();
     }
+}
+
+Result<void> WatchdogPerfServiceBase::handleMessageExtension(const Message& message) {
+    return Error() << "Unknown message: " << message.what;
 }
 
 Result<void> WatchdogPerfServiceBase::processCollectionEvent(
@@ -604,17 +610,17 @@ Result<void> WatchdogPerfServiceBase::collectLocked(
     switch (mCurrCollectionEvent) {
         case EventType::PERIODIC_COLLECTION:
         case EventType::CUSTOM_COLLECTION:
-            result =
-                    mIoOveruseMonitor->onPeriodicCollection(now,
-                                                            mSystemState ==
-                                                                    SystemState::GARAGE_MODE,
-                                                            mUidStatsCollectorBase, &resourceStats);
+            result = mIoOveruseMonitorBase->onPeriodicCollection(now,
+                                                                 mSystemState ==
+                                                                         SystemState::GARAGE_MODE,
+                                                                 mUidStatsCollectorBase,
+                                                                 &resourceStats);
             break;
         default:
             result = Error() << "Invalid collection event " << toString(mCurrCollectionEvent);
     }
     if (!result.ok()) {
-        return Error() << "IoOveruseMonitor failed on " << toString(mCurrCollectionEvent)
+        return Error() << "IoOveruseMonitorBase failed on " << toString(mCurrCollectionEvent)
                        << " collection: " << result.error();
     }
 
@@ -622,6 +628,10 @@ Result<void> WatchdogPerfServiceBase::collectLocked(
         cacheUnsentResourceStatsLocked(std::move(resourceStats));
     }
 
+    return handleUnsentResourceStatsLocked();
+}
+
+Result<void> WatchdogPerfServiceBase::handleUnsentResourceStatsLocked() {
     if (mUnsentResourceStats.empty() || !mWatchdogServiceHelperBase->isServiceConnected()) {
         if (DEBUG && !mUnsentResourceStats.empty() &&
             !mWatchdogServiceHelperBase->isServiceConnected()) {
@@ -707,10 +717,10 @@ Result<void> WatchdogPerfServiceBase::processMonitorEvent(
 
 Result<void> WatchdogPerfServiceBase::onDataProcessorPeriodicMonitorLocked(
         time_t now, const std::function<void()>& requestCollection, const char* eventTypeString) {
-    if (const auto result = mIoOveruseMonitor->onPeriodicMonitor(now, mProcDiskStatsCollector,
-                                                                 requestCollection);
+    if (const auto result = mIoOveruseMonitorBase->onPeriodicMonitor(now, mProcDiskStatsCollector,
+                                                                     requestCollection);
         !result.ok()) {
-        return Error() << "IoOveruseMonitor failed on " << eventTypeString << ": "
+        return Error() << "IoOveruseMonitorBase failed on " << eventTypeString << ": "
                        << result.error();
     }
     return {};

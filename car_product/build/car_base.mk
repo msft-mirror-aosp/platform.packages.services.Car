@@ -19,7 +19,7 @@
 
 ifeq ($(DISABLE_CAR_PRODUCT_CONFIG_OVERLAY),)
 PRODUCT_PACKAGES += \
-    CarFrameworkResConfigRRO \
+    OEMDesignTokenFrameworkResRRO \
     CarCertInstallerConfigRRO \
     CarSettingsProviderConfigRRO \
     CarTelecommConfigRRO
@@ -27,8 +27,6 @@ endif
 
 ifeq ($(DISABLE_CAR_PRODUCT_VISUAL_OVERLAY),)
 PRODUCT_PACKAGE_OVERLAYS += packages/services/Car/car_product/overlay-visual
-PRODUCT_PACKAGES += \
-    CarFrameworkResVisualRRO
 endif
 
 PRODUCT_PACKAGES += \
@@ -45,7 +43,6 @@ PRODUCT_PACKAGES += \
     LatinIME \
     Launcher2 \
     PacProcessor \
-    PrintSpooler \
     ProxyHandler \
     Settings \
     SharedStorageBackup \

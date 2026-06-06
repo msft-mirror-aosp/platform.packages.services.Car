@@ -107,17 +107,19 @@ std::shared_ptr<PackageInfoResolverInterface> PackageInfoResolver::getInstance()
 }
 
 void PackageInfoResolver::terminate() {
-    sInstance->mShouldTerminateLooper.store(true);
-    sInstance->mHandlerLooper->removeMessages(sInstance->mMessageHandler);
-    sInstance->mHandlerLooper->wake();
-    if (sInstance->mHandlerThread.joinable()) {
-        sInstance->mHandlerThread.join();
+    if (sInstance != nullptr) {
+        sInstance->mShouldTerminateLooper.store(true);
+        sInstance->mHandlerLooper->removeMessages(sInstance->mMessageHandler);
+        sInstance->mHandlerLooper->wake();
+        if (sInstance->mHandlerThread.joinable()) {
+            sInstance->mHandlerThread.join();
+        }
+        sInstance.reset();
     }
-    sInstance.reset();
 }
 
 Result<void> PackageInfoResolver::initWatchdogServiceHelper(
-        const sp<WatchdogServiceHelperInterface>& watchdogServiceHelper) {
+        const std::shared_ptr<WatchdogServiceHelperInterface>& watchdogServiceHelper) {
     std::unique_lock writeLock(mRWMutex);
     if (watchdogServiceHelper == nullptr) {
         return Error() << "Must provide a non-null watchdog service helper instance";

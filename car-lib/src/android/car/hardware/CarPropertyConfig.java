@@ -21,6 +21,7 @@ import static com.android.car.internal.util.DebugUtils.constantToString;
 import static com.android.car.internal.util.DebugUtils.toAreaIdString;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -87,7 +88,7 @@ public final class CarPropertyConfig<T> implements Parcelable {
         mIsPropertyIdSimulationPropId = isPropertyIdSimulationPropId;
     }
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"VEHICLE_PROPERTY_ACCESS"}, value = {
         VEHICLE_PROPERTY_ACCESS_NONE,
         VEHICLE_PROPERTY_ACCESS_READ,
@@ -106,7 +107,7 @@ public final class CarPropertyConfig<T> implements Parcelable {
     /** The property is readable and writable */
     public static final int VEHICLE_PROPERTY_ACCESS_READ_WRITE = 3;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"VEHICLE_PROPERTY_CHANGE_MODE"}, value = {
         VEHICLE_PROPERTY_CHANGE_MODE_STATIC,
         VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE,
@@ -189,8 +190,8 @@ public final class CarPropertyConfig<T> implements Parcelable {
      *
      * @return Some properties may require additional information passed over this
      * string. Most properties do not need to set this.
-     * @hide
      */
+    @Hide
     public String getConfigString() {
         return mConfigString;
     }
@@ -286,8 +287,8 @@ public final class CarPropertyConfig<T> implements Parcelable {
      * Returns the number of areaIds for the property.
      *
      * @return the number of areaIds for the property.
-     * @hide
      */
+    @Hide
     public int getAreaCount() {
         return mAreaIdConfigs.size();
     }
@@ -337,8 +338,6 @@ public final class CarPropertyConfig<T> implements Parcelable {
      *
      * @return {@code true} when returned from
      * {@link CarPropertySimulationManager#startRecordingVehicleProperties} {@code false} otherwise.
-     *
-     * @hide
      */
     @SystemApi
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_SIMULATION)
@@ -352,8 +351,8 @@ public final class CarPropertyConfig<T> implements Parcelable {
     /**
      * @return  the first areaId.
      * Throws {@link java.lang.IllegalStateException} if supported area count not equals to one.
-     * @hide
      */
+    @Hide
     public int getFirstAndOnlyAreaId() {
         if (mAreaIdConfigs.size() != 1) {
             throw new IllegalStateException("Expected one and only area in this property. PropId: "
@@ -373,8 +372,8 @@ public final class CarPropertyConfig<T> implements Parcelable {
 
     /**
      * Verify if the areaId passed as a parameter exists.
-     * @hide
      */
+    @Hide
     public boolean hasArea(int areaId) {
         return mAreaIdToAreaIdConfig.indexOfKey(areaId) >= 0;
     }
@@ -436,7 +435,7 @@ public final class CarPropertyConfig<T> implements Parcelable {
     }
 
     @Override
-    public void writeToParcel(Parcel dest, int flags) {
+    public void writeToParcel(@NonNull Parcel dest, int flags) {
         dest.writeInt(mAccess);
         dest.writeInt(mAreaType);
         dest.writeInt(mChangeMode);
@@ -488,7 +487,7 @@ public final class CarPropertyConfig<T> implements Parcelable {
         }
     };
 
-    /** @hide */
+    @Hide
     @Override
     public String toString() {
         String configString = "CarPropertyConfig{"
@@ -520,12 +519,12 @@ public final class CarPropertyConfig<T> implements Parcelable {
      * Represents min/max value of car property.
      *
      * @param <T> The property type
-     * @hide
      * @deprecated This API is deprecated in favor of {@link
      * android.car.hardware.property.AreaIdConfig} which allows properties to specify which enum
      * values are supported. This API will be marked as {@code @removed} in the next major release
      * and hard removed in the release after that.
      */
+    @Hide
     @Deprecated
     public static class AreaConfig<T> implements Parcelable {
         @Nullable private final T mMinValue;
@@ -574,7 +573,7 @@ public final class CarPropertyConfig<T> implements Parcelable {
         }
 
         @Override
-        public void writeToParcel(Parcel dest, int flags) {
+        public void writeToParcel(@NonNull Parcel dest, int flags) {
             dest.writeValue(mMinValue);
             dest.writeValue(mMaxValue);
         }
@@ -592,7 +591,6 @@ public final class CarPropertyConfig<T> implements Parcelable {
      * Prepare an instance of {@link CarPropertyConfig}
      *
      * @return Builder<T>
-     * @hide
      * @deprecated marked as deprecated because clients should not have direct access to the
      * CarPropertyConfig.Builder class
      */
@@ -608,8 +606,8 @@ public final class CarPropertyConfig<T> implements Parcelable {
      * Prepare an instance of {@link CarPropertyConfig}
      *
      * @return Builder<T>
-     * @hide
      */
+    @Hide
     public static <T> Builder<T> newBuilder(Class<T> type, int propertyId, int areaType) {
         return new Builder<>(areaType, propertyId, type);
     }
@@ -619,7 +617,6 @@ public final class CarPropertyConfig<T> implements Parcelable {
      * Builder for making new {@code CarPropertyConfig} objects.
      *
      * @param <T>
-     * @hide
      * @deprecated marked as deprecated because clients should not have direct access to the
      * CarPropertyConfig.Builder class
      */

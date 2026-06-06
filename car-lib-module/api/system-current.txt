@@ -1,4 +1,5 @@
-// Signature format: 2.0
+// Signature format: 6.0
+// - style=java
 package android.car {
 
   public abstract class AoapService extends android.app.Service {
@@ -14,9 +15,9 @@ package android.car {
   public final class Car {
     method @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public int disableFeature(@NonNull String);
     method @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public int enableFeature(@NonNull String);
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public java.util.List<java.lang.String> getAllEnabledFeatures();
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public java.util.List<java.lang.String> getAllPendingDisabledFeatures();
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public java.util.List<java.lang.String> getAllPendingEnabledFeatures();
+    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public java.util.List<String> getAllEnabledFeatures();
+    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public java.util.List<String> getAllPendingDisabledFeatures();
+    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_FEATURES) public java.util.List<String> getAllPendingEnabledFeatures();
     field public static final String ACCESS_PRIVATE_DISPLAY_ID = "android.car.permission.ACCESS_PRIVATE_DISPLAY_ID";
     field @Deprecated public static final String CABIN_SERVICE = "cabin";
     field public static final String CAR_ACTIVITY_SERVICE = "car_activity_service";
@@ -24,7 +25,7 @@ package android.car {
     field public static final String CAR_DEVICE_POLICY_SERVICE = "car_device_policy_service";
     field @FlaggedApi("android.car.feature.display_compatibility") public static final String CAR_DISPLAY_COMPAT_SERVICE = "car_display_compat_service";
     field public static final String CAR_DRIVING_STATE_SERVICE = "drivingstate";
-    field public static final String CAR_EVS_SERVICE = "car_evs_service";
+    field @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public static final String CAR_EVS_SERVICE = "car_evs_service";
     field public static final String CAR_EXTRA_CLUSTER_ACTIVITY_STATE = "android.car.cluster.ClusterActivityState";
     field public static final String CAR_INPUT_SERVICE = "android.car.input";
     field public static final String CAR_MEDIA_SERVICE = "car_media";
@@ -59,7 +60,7 @@ package android.car {
     field public static final String PERMISSION_COLLECT_CAR_WATCHDOG_METRICS = "android.car.permission.COLLECT_CAR_WATCHDOG_METRICS";
     field public static final String PERMISSION_CONTROL_APP_BLOCKING = "android.car.permission.CONTROL_APP_BLOCKING";
     field public static final String PERMISSION_CONTROL_CAR_APP_LAUNCH = "android.car.permission.CONTROL_CAR_APP_LAUNCH";
-    field public static final String PERMISSION_CONTROL_CAR_EVS_ACTIVITY = "android.car.permission.CONTROL_CAR_EVS_ACTIVITY";
+    field @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public static final String PERMISSION_CONTROL_CAR_EVS_ACTIVITY = "android.car.permission.CONTROL_CAR_EVS_ACTIVITY";
     field public static final String PERMISSION_CONTROL_CAR_FEATURES = "android.car.permission.CONTROL_CAR_FEATURES";
     field @Deprecated public static final String PERMISSION_CONTROL_CAR_OCCUPANT_AWARENESS_SYSTEM = "android.car.permission.CONTROL_CAR_OCCUPANT_AWARENESS_SYSTEM";
     field public static final String PERMISSION_CONTROL_CAR_POWER_POLICY = "android.car.permission.CONTROL_CAR_POWER_POLICY";
@@ -75,18 +76,19 @@ package android.car {
     field public static final String PERMISSION_MANAGE_THREAD_PRIORITY = "android.car.permission.MANAGE_THREAD_PRIORITY";
     field public static final String PERMISSION_MIRROR_DISPLAY = "android.car.permission.MIRROR_DISPLAY";
     field @Deprecated public static final String PERMISSION_MOCK_VEHICLE_HAL = "android.car.permission.CAR_MOCK_VEHICLE_HAL";
-    field public static final String PERMISSION_MONITOR_CAR_EVS_STATUS = "android.car.permission.MONITOR_CAR_EVS_STATUS";
+    field @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public static final String PERMISSION_MONITOR_CAR_EVS_STATUS = "android.car.permission.MONITOR_CAR_EVS_STATUS";
     field public static final String PERMISSION_READ_CAR_OCCUPANT_AWARENESS_STATE = "android.car.permission.READ_CAR_OCCUPANT_AWARENESS_STATE";
     field public static final String PERMISSION_READ_CAR_VENDOR_PERMISSION_INFO = "android.car.permission.READ_CAR_VENDOR_PERMISSION_INFO";
     field public static final String PERMISSION_READ_PERSIST_TETHERING_SETTINGS = "android.car.permission.READ_PERSIST_TETHERING_SETTINGS";
+    field @FlaggedApi("android.car.feature.car_property_vendor_error_code_permission") public static final String PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE = "android.car.permission.READ_PROPERTY_VENDOR_ERROR_CODE";
     field @FlaggedApi("android.car.feature.car_property_status_detailed_not_available") public static final String PERMISSION_READ_PROPERTY_VENDOR_STATUS = "android.car.permission.READ_PROPERTY_VENDOR_STATUS";
     field public static final String PERMISSION_RECEIVE_CAR_AUDIO_DUCKING_EVENTS = "android.car.permission.RECEIVE_CAR_AUDIO_DUCKING_EVENTS";
     field @FlaggedApi("android.car.feature.car_property_simulation") public static final String PERMISSION_RECORD_VEHICLE_PROPERTIES = "android.car.permission.RECORD_VEHICLE_PROPERTIES";
     field public static final String PERMISSION_REGISTER_CAR_SYSTEM_UI_PROXY = "android.car.permission.REGISTER_CAR_SYSTEM_UI_PROXY";
-    field public static final String PERMISSION_REQUEST_CAR_EVS_ACTIVITY = "android.car.permission.REQUEST_CAR_EVS_ACTIVITY";
+    field @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public static final String PERMISSION_REQUEST_CAR_EVS_ACTIVITY = "android.car.permission.REQUEST_CAR_EVS_ACTIVITY";
     field public static final String PERMISSION_STORAGE_MONITORING = "android.car.permission.STORAGE_MONITORING";
     field public static final String PERMISSION_TEMPLATE_RENDERER = "android.car.permission.TEMPLATE_RENDERER";
-    field public static final String PERMISSION_USE_CAR_EVS_CAMERA = "android.car.permission.USE_CAR_EVS_CAMERA";
+    field @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public static final String PERMISSION_USE_CAR_EVS_CAMERA = "android.car.permission.USE_CAR_EVS_CAMERA";
     field public static final String PERMISSION_USE_CAR_TELEMETRY_SERVICE = "android.car.permission.USE_CAR_TELEMETRY_SERVICE";
     field public static final String PERMISSION_USE_CAR_WATCHDOG = "android.car.permission.USE_CAR_WATCHDOG";
     field public static final String PERMISSION_VENDOR_EXTENSION = "android.car.permission.CAR_VENDOR_EXTENSION";
@@ -101,7 +103,7 @@ package android.car {
   }
 
   public final class CarAppFocusManager {
-    method @FlaggedApi("android.car.feature.cluster_health_monitoring") @NonNull @RequiresPermission(allOf={android.Manifest.permission.QUERY_ALL_PACKAGES, android.Manifest.permission.INTERACT_ACROSS_USERS}, conditional=true) public java.util.List<java.lang.String> getAppTypeOwner(int);
+    method @FlaggedApi("android.car.feature.cluster_health_monitoring") @NonNull @RequiresPermission(allOf={android.Manifest.permission.QUERY_ALL_PACKAGES, android.Manifest.permission.INTERACT_ACROSS_USERS}, conditional=true) public java.util.List<String> getAppTypeOwner(int);
   }
 
   public final class CarBugreportManager {
@@ -134,9 +136,9 @@ package android.car {
   }
 
   public final class CarProjectionManager {
-    method @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public void addKeyEventHandler(@NonNull java.util.Set<java.lang.Integer>, @NonNull android.car.CarProjectionManager.ProjectionKeyEventHandler);
-    method @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public void addKeyEventHandler(@NonNull java.util.Set<java.lang.Integer>, @Nullable java.util.concurrent.Executor, @NonNull android.car.CarProjectionManager.ProjectionKeyEventHandler);
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public java.util.List<java.lang.Integer> getAvailableWifiChannels(int);
+    method @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public void addKeyEventHandler(@NonNull java.util.Set<Integer>, @NonNull android.car.CarProjectionManager.ProjectionKeyEventHandler);
+    method @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public void addKeyEventHandler(@NonNull java.util.Set<Integer>, @Nullable java.util.concurrent.Executor, @NonNull android.car.CarProjectionManager.ProjectionKeyEventHandler);
+    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public java.util.List<Integer> getAvailableWifiChannels(int);
     method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public android.os.Bundle getProjectionOptions();
     method @FlaggedApi("android.car.feature.projection_query_bt_profile_inhibit") @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public boolean isBluetoothProfileInhibited(@NonNull android.bluetooth.BluetoothDevice, int);
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_PROJECTION) public void registerProjectionListener(@NonNull android.car.CarProjectionManager.CarProjectionListener, int);
@@ -171,8 +173,8 @@ package android.car {
   public abstract static class CarProjectionManager.ProjectionAccessPointCallback {
     ctor public CarProjectionManager.ProjectionAccessPointCallback();
     method public void onFailed(int);
-    method @Deprecated public void onStarted(@Nullable android.net.wifi.WifiConfiguration);
     method public void onStarted(@NonNull android.net.wifi.SoftApConfiguration);
+    method @Deprecated public void onStarted(@Nullable android.net.wifi.WifiConfiguration);
     method public void onStopped();
     field public static final int ERROR_GENERIC = 2; // 0x2
     field public static final int ERROR_INCOMPATIBLE_MODE = 3; // 0x3
@@ -210,14 +212,14 @@ package android.car {
   }
 
   public interface ResultCallback<V> {
-    method public void onResult(V);
+    method public void onResult(@NonNull V);
   }
 
   public final class SyncResultCallback<V> implements android.car.ResultCallback<V> {
     ctor public SyncResultCallback();
-    method @Nullable public V get() throws java.lang.InterruptedException;
-    method @Nullable public V get(long, @Nullable java.util.concurrent.TimeUnit) throws java.lang.InterruptedException, java.util.concurrent.TimeoutException;
-    method public void onResult(V);
+    method @Nullable public V get() throws InterruptedException;
+    method @Nullable public V get(long, @Nullable java.util.concurrent.TimeUnit) throws InterruptedException, java.util.concurrent.TimeoutException;
+    method public void onResult(@Nullable V);
   }
 
   public final class VehicleAreaDoor {
@@ -497,10 +499,10 @@ package android.car.cluster.renderer {
 package android.car.content.pm {
 
   public final class AppBlockingPackageInfo implements android.os.Parcelable {
-    ctor public AppBlockingPackageInfo(String, int, int, int, @Nullable android.content.pm.Signature[], @Nullable String[]);
     ctor public AppBlockingPackageInfo(android.os.Parcel);
+    ctor public AppBlockingPackageInfo(String, int, int, int, @Nullable android.content.pm.Signature[], @Nullable String[]);
     method public int describeContents();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.content.pm.AppBlockingPackageInfo> CREATOR;
     field public static final int FLAG_SYSTEM_APP = 1; // 0x1
     field public static final int FLAG_WHOLE_ACTIVITY = 2; // 0x2
@@ -516,7 +518,7 @@ package android.car.content.pm {
     ctor public CarAppBlockingPolicy(android.car.content.pm.AppBlockingPackageInfo[], android.car.content.pm.AppBlockingPackageInfo[]);
     ctor public CarAppBlockingPolicy(android.os.Parcel);
     method public int describeContents();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.content.pm.CarAppBlockingPolicy> CREATOR;
     field public final android.car.content.pm.AppBlockingPackageInfo[] blacklists;
     field public final android.car.content.pm.AppBlockingPackageInfo[] whitelists;
@@ -531,7 +533,7 @@ package android.car.content.pm {
 
   public final class CarPackageManager {
     method @Deprecated @NonNull @RequiresPermission(android.Manifest.permission.QUERY_ALL_PACKAGES) public android.car.CarVersion getTargetCarVersion(@NonNull String) throws android.content.pm.PackageManager.NameNotFoundException;
-    method public boolean isActivityBackedBySafeActivity(android.content.ComponentName);
+    method public boolean isActivityBackedBySafeActivity(@NonNull android.content.ComponentName);
     method @FlaggedApi("android.car.feature.display_compatibility") @RequiresPermission(allOf={android.car.Car.PERMISSION_MANAGE_DISPLAY_COMPATIBILITY, android.Manifest.permission.QUERY_ALL_PACKAGES}) public boolean requiresDisplayCompat(@NonNull String) throws android.content.pm.PackageManager.NameNotFoundException;
     method @Deprecated public void setAppBlockingPolicy(String, android.car.content.pm.CarAppBlockingPolicy, int);
     field @Deprecated public static final int FLAG_SET_POLICY_ADD = 2; // 0x2
@@ -550,18 +552,18 @@ package android.car.diagnostic {
     method @android.car.diagnostic.CarDiagnosticEvent.FuelType.Type @Nullable public Integer getFuelType();
     method @Nullable public android.car.diagnostic.CarDiagnosticEvent.CommonIgnitionMonitors getIgnitionMonitors();
     method @android.car.diagnostic.CarDiagnosticEvent.SecondaryAirStatus.Status @Nullable public Integer getSecondaryAirStatus();
-    method public float getSystemFloatSensor(int, float);
     method @Nullable public Float getSystemFloatSensor(int);
-    method public int getSystemIntegerSensor(int, int);
+    method public float getSystemFloatSensor(int, float);
     method @Nullable public Integer getSystemIntegerSensor(int);
-    method public float getVendorFloatSensor(int, float);
+    method public int getSystemIntegerSensor(int, int);
     method @Nullable public Float getVendorFloatSensor(int);
-    method public int getVendorIntegerSensor(int, int);
+    method public float getVendorFloatSensor(int, float);
     method @Nullable public Integer getVendorIntegerSensor(int);
+    method public int getVendorIntegerSensor(int, int);
     method public boolean isFreezeFrame();
     method public boolean isLiveFrame();
     method public void writeToJson(android.util.JsonWriter) throws java.io.IOException;
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.diagnostic.CarDiagnosticEvent> CREATOR;
     field public final String dtc;
     field public final int frameType;
@@ -573,7 +575,7 @@ package android.car.diagnostic {
     method public android.car.diagnostic.CarDiagnosticEvent build();
     method public static android.car.diagnostic.CarDiagnosticEvent.Builder newFreezeFrameBuilder();
     method public static android.car.diagnostic.CarDiagnosticEvent.Builder newLiveFrameBuilder();
-    method public android.car.diagnostic.CarDiagnosticEvent.Builder setDtc(String);
+    method public android.car.diagnostic.CarDiagnosticEvent.Builder setDtc(@NonNull String);
     method public android.car.diagnostic.CarDiagnosticEvent.Builder setFloatValue(int, float);
     method public android.car.diagnostic.CarDiagnosticEvent.Builder setIntValue(int, int);
     method public android.car.diagnostic.CarDiagnosticEvent.Builder setTimeStamp(long);
@@ -677,8 +679,8 @@ package android.car.diagnostic {
     method @RequiresPermission(anyOf={android.car.Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL, android.car.Car.PERMISSION_CAR_DIAGNOSTIC_CLEAR}) public boolean isLiveFrameSupported();
     method @RequiresPermission(anyOf={android.car.Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL, android.car.Car.PERMISSION_CAR_DIAGNOSTIC_CLEAR}) public boolean isSelectiveClearFreezeFramesSupported();
     method public void onCarDisconnected();
-    method @RequiresPermission(android.car.Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL) public boolean registerListener(android.car.diagnostic.CarDiagnosticManager.OnDiagnosticEventListener, @android.car.diagnostic.CarDiagnosticManager.FrameType int, int);
-    method @RequiresPermission(anyOf={android.car.Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL, android.car.Car.PERMISSION_CAR_DIAGNOSTIC_CLEAR}) public void unregisterListener(android.car.diagnostic.CarDiagnosticManager.OnDiagnosticEventListener);
+    method @RequiresPermission(android.car.Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL) public boolean registerListener(@NonNull android.car.diagnostic.CarDiagnosticManager.OnDiagnosticEventListener, @android.car.diagnostic.CarDiagnosticManager.FrameType int, int);
+    method @RequiresPermission(anyOf={android.car.Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL, android.car.Car.PERMISSION_CAR_DIAGNOSTIC_CLEAR}) public void unregisterListener(@NonNull android.car.diagnostic.CarDiagnosticManager.OnDiagnosticEventListener);
     field public static final int FRAME_TYPE_FREEZE = 1; // 0x1
     field public static final int FRAME_TYPE_LIVE = 0; // 0x0
   }
@@ -687,7 +689,7 @@ package android.car.diagnostic {
   }
 
   public static interface CarDiagnosticManager.OnDiagnosticEventListener {
-    method public void onDiagnosticEvent(android.car.diagnostic.CarDiagnosticEvent);
+    method public void onDiagnosticEvent(@NonNull android.car.diagnostic.CarDiagnosticEvent);
   }
 
   public final class FloatSensorIndex {
@@ -810,7 +812,7 @@ package android.car.drivingstate {
   public final class CarDrivingStateEvent implements android.os.Parcelable {
     ctor public CarDrivingStateEvent(int, long);
     method public int describeContents();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.drivingstate.CarDrivingStateEvent> CREATOR;
     field public static final int DRIVING_STATE_IDLING = 1; // 0x1
     field public static final int DRIVING_STATE_MOVING = 2; // 0x2
@@ -827,7 +829,7 @@ package android.car.drivingstate {
   }
 
   public static interface CarDrivingStateManager.CarDrivingStateEventListener {
-    method public void onDrivingStateChanged(android.car.drivingstate.CarDrivingStateEvent);
+    method public void onDrivingStateChanged(@NonNull android.car.drivingstate.CarDrivingStateEvent);
   }
 
   public final class CarUxRestrictionsConfiguration implements android.os.Parcelable {
@@ -847,8 +849,8 @@ package android.car.drivingstate {
     method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION) public String getRestrictionMode();
     method @Nullable @RequiresPermission(android.car.Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION) public java.util.List<android.car.drivingstate.CarUxRestrictionsConfiguration> getStagedConfigs();
     method public void onCarDisconnected();
-    method @RequiresPermission(android.car.Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION) public boolean saveUxRestrictionsConfigurationForNextBoot(@NonNull java.util.List<android.car.drivingstate.CarUxRestrictionsConfiguration>);
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION) public boolean saveUxRestrictionsConfigurationForNextBoot(@NonNull android.car.drivingstate.CarUxRestrictionsConfiguration);
+    method @RequiresPermission(android.car.Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION) public boolean saveUxRestrictionsConfigurationForNextBoot(@NonNull java.util.List<android.car.drivingstate.CarUxRestrictionsConfiguration>);
     method @Deprecated public void setListener(int, @NonNull android.car.drivingstate.CarUxRestrictionsManager.OnUxRestrictionsChangedListener);
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION) public boolean setRestrictionMode(@NonNull String);
     field public static final String UX_RESTRICTION_MODE_BASELINE = "baseline";
@@ -858,76 +860,76 @@ package android.car.drivingstate {
 
 package android.car.evs {
 
-  public final class CarEvsBufferDescriptor implements java.lang.AutoCloseable android.os.Parcelable {
-    ctor public CarEvsBufferDescriptor(int, @NonNull android.hardware.HardwareBuffer);
-    ctor @FlaggedApi("android.car.feature.car_evs_stream_management") public CarEvsBufferDescriptor(int, int, @NonNull android.hardware.HardwareBuffer);
-    method public void close();
-    method public int describeContents();
-    method @NonNull public android.hardware.HardwareBuffer getHardwareBuffer();
-    method public int getId();
-    method @FlaggedApi("android.car.feature.car_evs_stream_management") public int getType();
-    method public void writeToParcel(@NonNull android.os.Parcel, int);
-    field @NonNull public static final android.os.Parcelable.Creator<android.car.evs.CarEvsBufferDescriptor> CREATOR;
+  @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public final class CarEvsBufferDescriptor implements AutoCloseable android.os.Parcelable {
+    ctor @Deprecated public CarEvsBufferDescriptor(int, @NonNull android.hardware.HardwareBuffer);
+    ctor @Deprecated public CarEvsBufferDescriptor(int, int, @NonNull android.hardware.HardwareBuffer);
+    method @Deprecated public void close();
+    method @Deprecated public int describeContents();
+    method @Deprecated @NonNull public android.hardware.HardwareBuffer getHardwareBuffer();
+    method @Deprecated public int getId();
+    method @Deprecated public int getType();
+    method @Deprecated public void writeToParcel(@NonNull android.os.Parcel, int);
+    field @Deprecated @NonNull public static final android.os.Parcelable.Creator<android.car.evs.CarEvsBufferDescriptor> CREATOR;
   }
 
-  public final class CarEvsManager {
-    method @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public void clearStatusListener();
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_EVS_ACTIVITY) public android.os.IBinder generateSessionToken();
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public android.car.evs.CarEvsStatus getCurrentStatus();
-    method @FlaggedApi("android.car.feature.car_evs_query_service_status") @Nullable @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public android.car.evs.CarEvsStatus getCurrentStatus(int);
-    method @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public boolean isSupported(int);
-    method @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public void returnFrameBuffer(@NonNull android.car.evs.CarEvsBufferDescriptor);
-    method @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public void setStatusListener(@NonNull java.util.concurrent.Executor, @NonNull android.car.evs.CarEvsManager.CarEvsStatusListener);
-    method @RequiresPermission(android.car.Car.PERMISSION_REQUEST_CAR_EVS_ACTIVITY) public int startActivity(int);
-    method @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public int startVideoStream(int, @Nullable android.os.IBinder, @NonNull java.util.concurrent.Executor, @NonNull android.car.evs.CarEvsManager.CarEvsStreamCallback);
-    method @RequiresPermission(android.car.Car.PERMISSION_REQUEST_CAR_EVS_ACTIVITY) public void stopActivity();
-    method @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public void stopVideoStream();
-    method @FlaggedApi("android.car.feature.car_evs_stream_management") @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public void stopVideoStream(int);
-    field public static final int ERROR_BUSY = -2; // 0xfffffffe
-    field public static final int ERROR_NONE = 0; // 0x0
-    field public static final int ERROR_UNAVAILABLE = -1; // 0xffffffff
-    field public static final String EXTRA_SESSION_TOKEN = "android.car.evs.extra.SESSION_TOKEN";
-    field public static final int SERVICE_STATE_ACTIVE = 3; // 0x3
-    field public static final int SERVICE_STATE_INACTIVE = 1; // 0x1
-    field public static final int SERVICE_STATE_REQUESTED = 2; // 0x2
-    field public static final int SERVICE_STATE_UNAVAILABLE = 0; // 0x0
-    field public static final int SERVICE_TYPE_DRIVERVIEW = 5; // 0x5
-    field public static final int SERVICE_TYPE_FRONTVIEW = 2; // 0x2
-    field public static final int SERVICE_TYPE_FRONT_PASSENGERSVIEW = 6; // 0x6
-    field public static final int SERVICE_TYPE_LEFTVIEW = 3; // 0x3
-    field public static final int SERVICE_TYPE_REARVIEW = 0; // 0x0
-    field public static final int SERVICE_TYPE_REAR_PASSENGERSVIEW = 7; // 0x7
-    field public static final int SERVICE_TYPE_RIGHTVIEW = 4; // 0x4
-    field public static final int SERVICE_TYPE_SURROUNDVIEW = 1; // 0x1
-    field @FlaggedApi("android.car.feature.car_evs_stream_management") public static final int SERVICE_TYPE_UNKNOWN = -1; // 0xffffffff
-    field public static final int SERVICE_TYPE_USER_DEFINED = 1000; // 0x3e8
-    field public static final int STREAM_EVENT_FRAME_DROPPED = 3; // 0x3
-    field public static final int STREAM_EVENT_NONE = 0; // 0x0
-    field public static final int STREAM_EVENT_OTHER_ERRORS = 7; // 0x7
-    field public static final int STREAM_EVENT_PARAMETER_CHANGED = 5; // 0x5
-    field public static final int STREAM_EVENT_PRIMARY_OWNER_CHANGED = 6; // 0x6
-    field public static final int STREAM_EVENT_STREAM_STARTED = 1; // 0x1
-    field public static final int STREAM_EVENT_STREAM_STOPPED = 2; // 0x2
-    field public static final int STREAM_EVENT_TIMEOUT = 4; // 0x4
+  @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public final class CarEvsManager {
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public void clearStatusListener();
+    method @Deprecated @NonNull @RequiresPermission(android.car.Car.PERMISSION_CONTROL_CAR_EVS_ACTIVITY) public android.os.IBinder generateSessionToken();
+    method @Deprecated @NonNull @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public android.car.evs.CarEvsStatus getCurrentStatus();
+    method @Deprecated @Nullable @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public android.car.evs.CarEvsStatus getCurrentStatus(int);
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public boolean isSupported(int);
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public void returnFrameBuffer(@NonNull android.car.evs.CarEvsBufferDescriptor);
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_MONITOR_CAR_EVS_STATUS) public void setStatusListener(@NonNull java.util.concurrent.Executor, @NonNull android.car.evs.CarEvsManager.CarEvsStatusListener);
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_REQUEST_CAR_EVS_ACTIVITY) public int startActivity(int);
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public int startVideoStream(int, @Nullable android.os.IBinder, @NonNull java.util.concurrent.Executor, @NonNull android.car.evs.CarEvsManager.CarEvsStreamCallback);
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_REQUEST_CAR_EVS_ACTIVITY) public void stopActivity();
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public void stopVideoStream();
+    method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_USE_CAR_EVS_CAMERA) public void stopVideoStream(int);
+    field @Deprecated public static final int ERROR_BUSY = -2; // 0xfffffffe
+    field @Deprecated public static final int ERROR_NONE = 0; // 0x0
+    field @Deprecated public static final int ERROR_UNAVAILABLE = -1; // 0xffffffff
+    field @Deprecated public static final String EXTRA_SESSION_TOKEN = "android.car.evs.extra.SESSION_TOKEN";
+    field @Deprecated public static final int SERVICE_STATE_ACTIVE = 3; // 0x3
+    field @Deprecated public static final int SERVICE_STATE_INACTIVE = 1; // 0x1
+    field @Deprecated public static final int SERVICE_STATE_REQUESTED = 2; // 0x2
+    field @Deprecated public static final int SERVICE_STATE_UNAVAILABLE = 0; // 0x0
+    field @Deprecated public static final int SERVICE_TYPE_DRIVERVIEW = 5; // 0x5
+    field @Deprecated public static final int SERVICE_TYPE_FRONTVIEW = 2; // 0x2
+    field @Deprecated public static final int SERVICE_TYPE_FRONT_PASSENGERSVIEW = 6; // 0x6
+    field @Deprecated public static final int SERVICE_TYPE_LEFTVIEW = 3; // 0x3
+    field @Deprecated public static final int SERVICE_TYPE_REARVIEW = 0; // 0x0
+    field @Deprecated public static final int SERVICE_TYPE_REAR_PASSENGERSVIEW = 7; // 0x7
+    field @Deprecated public static final int SERVICE_TYPE_RIGHTVIEW = 4; // 0x4
+    field @Deprecated public static final int SERVICE_TYPE_SURROUNDVIEW = 1; // 0x1
+    field @Deprecated public static final int SERVICE_TYPE_UNKNOWN = -1; // 0xffffffff
+    field @Deprecated public static final int SERVICE_TYPE_USER_DEFINED = 1000; // 0x3e8
+    field @Deprecated public static final int STREAM_EVENT_FRAME_DROPPED = 3; // 0x3
+    field @Deprecated public static final int STREAM_EVENT_NONE = 0; // 0x0
+    field @Deprecated public static final int STREAM_EVENT_OTHER_ERRORS = 7; // 0x7
+    field @Deprecated public static final int STREAM_EVENT_PARAMETER_CHANGED = 5; // 0x5
+    field @Deprecated public static final int STREAM_EVENT_PRIMARY_OWNER_CHANGED = 6; // 0x6
+    field @Deprecated public static final int STREAM_EVENT_STREAM_STARTED = 1; // 0x1
+    field @Deprecated public static final int STREAM_EVENT_STREAM_STOPPED = 2; // 0x2
+    field @Deprecated public static final int STREAM_EVENT_TIMEOUT = 4; // 0x4
   }
 
-  public static interface CarEvsManager.CarEvsStatusListener {
-    method public void onStatusChanged(@NonNull android.car.evs.CarEvsStatus);
+  @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public static interface CarEvsManager.CarEvsStatusListener {
+    method @Deprecated public void onStatusChanged(@NonNull android.car.evs.CarEvsStatus);
   }
 
-  public static interface CarEvsManager.CarEvsStreamCallback {
-    method public default void onNewFrame(@NonNull android.car.evs.CarEvsBufferDescriptor);
+  @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public static interface CarEvsManager.CarEvsStreamCallback {
+    method @Deprecated public default void onNewFrame(@NonNull android.car.evs.CarEvsBufferDescriptor);
     method @Deprecated public default void onStreamEvent(int);
-    method @FlaggedApi("android.car.feature.car_evs_stream_management") public default void onStreamEvent(int, int);
+    method @Deprecated public default void onStreamEvent(int, int);
   }
 
-  public final class CarEvsStatus implements android.os.Parcelable {
-    ctor public CarEvsStatus(int, int);
-    method public int describeContents();
-    method public int getServiceType();
-    method public int getState();
-    method public void writeToParcel(@NonNull android.os.Parcel, int);
-    field @NonNull public static final android.os.Parcelable.Creator<android.car.evs.CarEvsStatus> CREATOR;
+  @Deprecated @FlaggedApi("android.car.feature.car_evs_deprecation") public final class CarEvsStatus implements android.os.Parcelable {
+    ctor @Deprecated public CarEvsStatus(int, int);
+    method @Deprecated public int describeContents();
+    method @Deprecated public int getServiceType();
+    method @Deprecated public int getState();
+    method @Deprecated public void writeToParcel(@NonNull android.os.Parcel, int);
+    field @Deprecated @NonNull public static final android.os.Parcelable.Creator<android.car.evs.CarEvsStatus> CREATOR;
   }
 
 }
@@ -955,7 +957,7 @@ package android.car.hardware {
     method @Deprecated public android.car.hardware.CarPropertyConfig<T> build();
     method @Deprecated public android.car.hardware.CarPropertyConfig.Builder<T> setAccess(int);
     method @Deprecated public android.car.hardware.CarPropertyConfig.Builder<T> setChangeMode(int);
-    method @Deprecated public android.car.hardware.CarPropertyConfig.Builder<T> setConfigArray(java.util.ArrayList<java.lang.Integer>);
+    method @Deprecated public android.car.hardware.CarPropertyConfig.Builder<T> setConfigArray(java.util.ArrayList<Integer>);
     method @Deprecated public android.car.hardware.CarPropertyConfig.Builder<T> setConfigString(String);
     method @Deprecated public android.car.hardware.CarPropertyConfig.Builder<T> setMaxSampleRate(float);
     method @Deprecated public android.car.hardware.CarPropertyConfig.Builder<T> setMinSampleRate(float);
@@ -963,7 +965,7 @@ package android.car.hardware {
   }
 
   public final class CarPropertyValue<T> implements android.os.Parcelable {
-    method @FlaggedApi("android.car.feature.car_property_status_detailed_not_available") public int getPropertyVendorStatus();
+    method @FlaggedApi("android.car.feature.car_property_status_detailed_not_available") @RequiresPermission(android.car.Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS) public int getPropertyVendorStatus();
     method @FlaggedApi("android.car.feature.car_property_simulation") public boolean isPropertyIdSimulationPropId();
   }
 
@@ -1143,16 +1145,16 @@ package android.car.hardware.property {
     method @Deprecated @NonNull public android.car.hardware.property.AreaIdConfig.Builder<T> setSupportedEnumValues(@NonNull java.util.List<T>);
   }
 
-  public class CarInternalErrorException extends java.lang.RuntimeException {
-    method public int getVendorErrorCode();
+  public class CarInternalErrorException extends RuntimeException {
+    method @RequiresPermission(android.car.Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE) public int getVendorErrorCode();
   }
 
   public static final class CarPropertyManager.PropertyAsyncError {
-    method public int getVendorErrorCode();
+    method @RequiresPermission(android.car.Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE) public int getVendorErrorCode();
   }
 
-  public class PropertyNotAvailableException extends java.lang.IllegalStateException {
-    method public int getVendorErrorCode();
+  public class PropertyNotAvailableException extends IllegalStateException {
+    method @RequiresPermission(android.car.Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE) public int getVendorErrorCode();
   }
 
   public final class VehicleVendorPermission {
@@ -1260,7 +1262,7 @@ package android.car.media {
   }
 
   public interface AudioZonesMirrorStatusCallback {
-    method public void onAudioZonesMirrorStatusChanged(@NonNull java.util.List<java.lang.Integer>, int);
+    method public void onAudioZonesMirrorStatusChanged(@NonNull java.util.List<Integer>, int);
   }
 
   public final class CarAudioManager {
@@ -1273,11 +1275,11 @@ package android.car.media {
     method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public android.car.media.CarAudioPatchHandle createAudioPatch(String, int, int);
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public void disableAudioMirror(long);
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public void disableAudioMirrorForZone(int);
-    method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public long enableMirrorForAudioZones(@NonNull java.util.List<java.lang.Integer>);
-    method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public void extendAudioMirrorRequest(long, @NonNull java.util.List<java.lang.Integer>);
+    method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public long enableMirrorForAudioZones(@NonNull java.util.List<Integer>);
+    method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public void extendAudioMirrorRequest(long, @NonNull java.util.List<Integer>);
     method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME) public java.util.List<android.media.AudioAttributes> getAudioAttributesForVolumeGroup(@NonNull android.car.media.CarVolumeGroupInfo);
     method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<android.car.media.CarAudioZoneConfigInfo> getAudioZoneConfigInfos(int);
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<java.lang.Integer> getAudioZoneIds();
+    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<Integer> getAudioZoneIds();
     method @FlaggedApi("android.car.feature.audio_fade_balance_getter_apis") @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME) public float getBalanceTowardRight();
     method @Nullable @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public android.car.media.CarAudioZoneConfigInfo getCurrentAudioZoneConfigInfo(int);
     method @Deprecated @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public String[] getExternalSources();
@@ -1289,8 +1291,8 @@ package android.car.media {
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME) public int getGroupVolume(int);
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME) public int getGroupVolume(int, int);
     method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<android.media.AudioDeviceInfo> getInputDevicesForZoneId(int);
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<java.lang.Integer> getMirrorAudioZonesForAudioZone(int);
-    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<java.lang.Integer> getMirrorAudioZonesForMirrorRequest(long);
+    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<Integer> getMirrorAudioZonesForAudioZone(int);
+    method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public java.util.List<Integer> getMirrorAudioZonesForMirrorRequest(long);
     method @Nullable @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public android.media.AudioDeviceInfo getOutputDeviceForUsage(int, int);
     method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME) public int[] getUsagesForVolumeGroupId(int);
     method @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME) public int[] getUsagesForVolumeGroupId(int, int);
@@ -1336,7 +1338,7 @@ package android.car.media {
 
   public final class CarAudioPatchHandle implements android.os.Parcelable {
     method public int describeContents();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.media.CarAudioPatchHandle> CREATOR;
   }
 
@@ -1369,14 +1371,14 @@ package android.car.media {
   }
 
   public final class CarVolumeGroupEvent implements android.os.Parcelable {
-    method public static int convertExtraInfoToFlags(@NonNull java.util.List<java.lang.Integer>);
-    method @NonNull public static java.util.List<java.lang.Integer> convertFlagsToExtraInfo(int, int);
+    method public static int convertExtraInfoToFlags(@NonNull java.util.List<Integer>);
+    method @NonNull public static java.util.List<Integer> convertFlagsToExtraInfo(int, int);
     method public int describeContents();
     method @NonNull public static String eventTypeToString(int);
-    method @NonNull public static String extraInfosToString(@NonNull java.util.List<java.lang.Integer>);
+    method @NonNull public static String extraInfosToString(@NonNull java.util.List<Integer>);
     method @NonNull public java.util.List<android.car.media.CarVolumeGroupInfo> getCarVolumeGroupInfos();
     method public int getEventTypes();
-    method @NonNull public java.util.List<java.lang.Integer> getExtraInfos();
+    method @NonNull public java.util.List<Integer> getExtraInfos();
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.car.media.CarVolumeGroupEvent> CREATOR;
     field public static final int EVENT_TYPE_ATTENUATION_CHANGED = 32; // 0x20
@@ -1407,12 +1409,12 @@ package android.car.media {
 
   public static final class CarVolumeGroupEvent.Builder {
     ctor public CarVolumeGroupEvent.Builder(@NonNull java.util.List<android.car.media.CarVolumeGroupInfo>, int);
-    ctor public CarVolumeGroupEvent.Builder(@NonNull java.util.List<android.car.media.CarVolumeGroupInfo>, int, @NonNull java.util.List<java.lang.Integer>);
+    ctor public CarVolumeGroupEvent.Builder(@NonNull java.util.List<android.car.media.CarVolumeGroupInfo>, int, @NonNull java.util.List<Integer>);
     method @NonNull public android.car.media.CarVolumeGroupEvent.Builder addCarVolumeGroupInfo(@NonNull android.car.media.CarVolumeGroupInfo);
     method @NonNull public android.car.media.CarVolumeGroupEvent.Builder addEventType(int);
     method @NonNull public android.car.media.CarVolumeGroupEvent.Builder addExtraInfo(int);
     method @NonNull public android.car.media.CarVolumeGroupEvent build();
-    method @NonNull public android.car.media.CarVolumeGroupEvent.Builder setExtraInfos(@NonNull java.util.List<java.lang.Integer>);
+    method @NonNull public android.car.media.CarVolumeGroupEvent.Builder setExtraInfos(@NonNull java.util.List<Integer>);
   }
 
   public interface CarVolumeGroupEventCallback {
@@ -1421,7 +1423,7 @@ package android.car.media {
 
   public final class CarVolumeGroupInfo implements android.os.Parcelable {
     method public int describeContents();
-    method @FlaggedApi("android.car.feature.audio_send_restrictions_to_oem_volume_service") @NonNull public java.util.List<java.lang.Integer> getActiveExtraInfos();
+    method @FlaggedApi("android.car.feature.audio_send_restrictions_to_oem_volume_service") @NonNull public java.util.List<Integer> getActiveExtraInfos();
     method @FlaggedApi("android.car.feature.audio_send_restrictions_to_oem_volume_service") public int getAttenuatedGainIndex();
     method @NonNull public java.util.List<android.media.AudioAttributes> getAudioAttributes();
     method @FlaggedApi("android.car.feature.car_audio_dynamic_devices") @NonNull public java.util.List<android.media.AudioDeviceAttributes> getAudioDeviceAttributes();
@@ -1447,10 +1449,10 @@ package android.car.media {
   }
 
   public static final class CarVolumeGroupInfo.Builder {
-    ctor public CarVolumeGroupInfo.Builder(@NonNull String, int, int);
     ctor public CarVolumeGroupInfo.Builder(@NonNull android.car.media.CarVolumeGroupInfo);
+    ctor public CarVolumeGroupInfo.Builder(@NonNull String, int, int);
     method @NonNull public android.car.media.CarVolumeGroupInfo build();
-    method @FlaggedApi("android.car.feature.audio_send_restrictions_to_oem_volume_service") @NonNull public android.car.media.CarVolumeGroupInfo.Builder setActiveExtraInfos(@NonNull java.util.List<java.lang.Integer>);
+    method @FlaggedApi("android.car.feature.audio_send_restrictions_to_oem_volume_service") @NonNull public android.car.media.CarVolumeGroupInfo.Builder setActiveExtraInfos(@NonNull java.util.List<Integer>);
     method @NonNull public android.car.media.CarVolumeGroupInfo.Builder setAttenuated(boolean);
     method @FlaggedApi("android.car.feature.audio_send_restrictions_to_oem_volume_service") @NonNull public android.car.media.CarVolumeGroupInfo.Builder setAttenuatedGainIndex(int);
     method @NonNull public android.car.media.CarVolumeGroupInfo.Builder setAudioAttributes(@NonNull java.util.List<android.media.AudioAttributes>);
@@ -1495,7 +1497,7 @@ package android.car.navigation {
     method public int getMinIntervalMillis();
     method public int getType();
     method public boolean supportsCustomImages();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final int CLUSTER_TYPE_CUSTOM_IMAGES_SUPPORTED = 1; // 0x1
     field public static final int CLUSTER_TYPE_IMAGE_CODES_ONLY = 2; // 0x2
     field public static final android.os.Parcelable.Creator<android.car.navigation.CarNavigationInstrumentCluster> CREATOR;
@@ -1504,7 +1506,7 @@ package android.car.navigation {
   public final class CarNavigationStatusManager {
     method @RequiresPermission(android.car.Car.PERMISSION_CAR_NAVIGATION_MANAGER) public android.car.navigation.CarNavigationInstrumentCluster getInstrumentClusterInfo();
     method @Deprecated @RequiresPermission(android.car.Car.PERMISSION_CAR_NAVIGATION_MANAGER) public void sendEvent(int, android.os.Bundle);
-    method @RequiresPermission(android.car.Car.PERMISSION_CAR_NAVIGATION_MANAGER) public void sendNavigationStateChange(android.os.Bundle);
+    method @RequiresPermission(android.car.Car.PERMISSION_CAR_NAVIGATION_MANAGER) public void sendNavigationStateChange(@NonNull android.os.Bundle);
   }
 
 }
@@ -1516,7 +1518,7 @@ package android.car.occupantconnection {
     method public final void acceptConnection(@NonNull android.car.CarOccupantZoneManager.OccupantZoneInfo);
     method public void dump(@Nullable java.io.FileDescriptor, @NonNull java.io.PrintWriter, @Nullable String[]);
     method public final boolean forwardPayload(@NonNull android.car.CarOccupantZoneManager.OccupantZoneInfo, @NonNull String, @NonNull android.car.occupantconnection.Payload);
-    method @NonNull public final java.util.Set<java.lang.String> getAllReceiverEndpoints();
+    method @NonNull public final java.util.Set<String> getAllReceiverEndpoints();
     method public boolean isSenderAuthorized(@NonNull android.content.pm.SigningInfo);
     method public boolean isSenderCompatible(long);
     method @Nullable public final android.os.IBinder onBind(@NonNull android.content.Intent);
@@ -1558,13 +1560,13 @@ package android.car.occupantconnection {
     method public void onPayloadReceived(@NonNull android.car.CarOccupantZoneManager.OccupantZoneInfo, @NonNull android.car.occupantconnection.Payload);
   }
 
-  public static final class CarOccupantConnectionManager.PayloadTransferException extends java.lang.Exception {
+  public static final class CarOccupantConnectionManager.PayloadTransferException extends Exception {
     ctor public CarOccupantConnectionManager.PayloadTransferException();
   }
 
   public final class Payload implements java.io.Closeable android.os.Parcelable {
-    ctor public Payload(@NonNull byte[]);
     ctor public Payload(@NonNull android.os.IBinder);
+    ctor public Payload(@NonNull byte[]);
     method public void close();
     method public int describeContents();
     method public void deserialize(@NonNull android.os.Parcel);
@@ -1574,6 +1576,7 @@ package android.car.occupantconnection {
     method public void serializeNullPayload(@NonNull android.os.Parcel);
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.car.occupantconnection.Payload> CREATOR;
+    field public static final int MAX_DIRECT_PAYLOAD_SIZE = 4096; // 0x1000
   }
 
 }
@@ -1655,7 +1658,7 @@ package android.car.oem {
 
   public final class OemCarAudioFocusResult implements android.os.Parcelable {
     method public int describeContents();
-    method @FlaggedApi("android.car.feature.car_audio_fade_manager_configuration") @NonNull public java.util.Map<android.media.AudioAttributes,android.car.oem.CarAudioFadeConfiguration> getAudioAttributesToCarAudioFadeConfigurationMap();
+    method @FlaggedApi("android.car.feature.car_audio_fade_manager_configuration") @NonNull public java.util.Map<android.media.AudioAttributes, android.car.oem.CarAudioFadeConfiguration> getAudioAttributesToCarAudioFadeConfigurationMap();
     method @Nullable public android.car.oem.AudioFocusEntry getAudioFocusEntry();
     method public int getAudioFocusResult();
     method @FlaggedApi("android.car.feature.car_audio_fade_manager_configuration") @Nullable public android.car.oem.CarAudioFadeConfiguration getCarAudioFadeConfigurationForAudioAttributes(@NonNull android.media.AudioAttributes);
@@ -1671,7 +1674,7 @@ package android.car.oem {
     method @NonNull public android.car.oem.OemCarAudioFocusResult.Builder addNewlyBlockedAudioFocusEntry(@NonNull android.car.oem.AudioFocusEntry);
     method @NonNull public android.car.oem.OemCarAudioFocusResult.Builder addNewlyLostAudioFocusEntry(@NonNull android.car.oem.AudioFocusEntry);
     method @NonNull public android.car.oem.OemCarAudioFocusResult build();
-    method @FlaggedApi("android.car.feature.car_audio_fade_manager_configuration") @NonNull public android.car.oem.OemCarAudioFocusResult.Builder setAudioAttributesToCarAudioFadeConfigurationMap(@NonNull java.util.Map<android.media.AudioAttributes,android.car.oem.CarAudioFadeConfiguration>);
+    method @FlaggedApi("android.car.feature.car_audio_fade_manager_configuration") @NonNull public android.car.oem.OemCarAudioFocusResult.Builder setAudioAttributesToCarAudioFadeConfigurationMap(@NonNull java.util.Map<android.media.AudioAttributes, android.car.oem.CarAudioFadeConfiguration>);
     method @NonNull public android.car.oem.OemCarAudioFocusResult.Builder setAudioFocusEntry(@NonNull android.car.oem.AudioFocusEntry);
     method @NonNull public android.car.oem.OemCarAudioFocusResult.Builder setAudioFocusResult(int);
     method @NonNull public android.car.oem.OemCarAudioFocusResult.Builder setNewlyBlockedAudioFocusEntries(@NonNull java.util.List<android.car.oem.AudioFocusEntry>);
@@ -1752,7 +1755,7 @@ package android.car.os {
     method @RequiresPermission(android.car.Car.PERMISSION_MANAGE_THREAD_PRIORITY) public void setThreadPriority(@NonNull android.car.os.ThreadPolicyWithPriority) throws android.car.os.CarPerformanceManager.SetSchedulerFailedException;
   }
 
-  public static final class CarPerformanceManager.SetSchedulerFailedException extends java.lang.Exception {
+  public static final class CarPerformanceManager.SetSchedulerFailedException extends Exception {
   }
 
   public final class ThreadPolicyWithPriority implements android.os.Parcelable {
@@ -1789,7 +1792,7 @@ package android.car.projection {
   }
 
   public final class ProjectionStatus implements android.os.Parcelable {
-    method @NonNull public static android.car.projection.ProjectionStatus.Builder builder(String, int);
+    method @NonNull public static android.car.projection.ProjectionStatus.Builder builder(@NonNull String, int);
     method public int describeContents();
     method @NonNull public java.util.List<android.car.projection.ProjectionStatus.MobileDevice> getConnectedMobileDevices();
     method @NonNull public android.os.Bundle getExtras();
@@ -1797,7 +1800,7 @@ package android.car.projection {
     method public int getState();
     method public int getTransport();
     method public boolean isActive();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.projection.ProjectionStatus> CREATOR;
     field public static final int PROJECTION_STATE_ACTIVE_BACKGROUND = 3; // 0x3
     field public static final int PROJECTION_STATE_ACTIVE_FOREGROUND = 2; // 0x2
@@ -1811,28 +1814,28 @@ package android.car.projection {
   }
 
   public static final class ProjectionStatus.Builder {
-    method @NonNull public android.car.projection.ProjectionStatus.Builder addMobileDevice(android.car.projection.ProjectionStatus.MobileDevice);
+    method @NonNull public android.car.projection.ProjectionStatus.Builder addMobileDevice(@NonNull android.car.projection.ProjectionStatus.MobileDevice);
     method public android.car.projection.ProjectionStatus build();
-    method @NonNull public android.car.projection.ProjectionStatus.Builder setExtras(android.os.Bundle);
+    method @NonNull public android.car.projection.ProjectionStatus.Builder setExtras(@NonNull android.os.Bundle);
     method @NonNull public android.car.projection.ProjectionStatus.Builder setProjectionTransport(int);
   }
 
   public static final class ProjectionStatus.MobileDevice implements android.os.Parcelable {
-    method @NonNull public static android.car.projection.ProjectionStatus.MobileDevice.Builder builder(int, String);
+    method @NonNull public static android.car.projection.ProjectionStatus.MobileDevice.Builder builder(int, @NonNull String);
     method public int describeContents();
-    method @NonNull public java.util.List<java.lang.Integer> getAvailableTransports();
+    method @NonNull public java.util.List<Integer> getAvailableTransports();
     method @NonNull public android.os.Bundle getExtras();
     method public int getId();
     method @NonNull public String getName();
     method public boolean isProjecting();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.projection.ProjectionStatus.MobileDevice> CREATOR;
   }
 
   public static final class ProjectionStatus.MobileDevice.Builder {
     method @NonNull public android.car.projection.ProjectionStatus.MobileDevice.Builder addTransport(int);
     method @NonNull public android.car.projection.ProjectionStatus.MobileDevice build();
-    method @NonNull public android.car.projection.ProjectionStatus.MobileDevice.Builder setExtras(android.os.Bundle);
+    method @NonNull public android.car.projection.ProjectionStatus.MobileDevice.Builder setExtras(@NonNull android.os.Bundle);
     method @NonNull public android.car.projection.ProjectionStatus.MobileDevice.Builder setProjecting(boolean);
   }
 
@@ -1861,7 +1864,7 @@ package android.car.remoteaccess {
     method @FlaggedApi("android.car.feature.serverless_remote_access") @RequiresPermission(android.car.Car.PERMISSION_CONTROL_REMOTE_ACCESS) public void unscheduleTask(@NonNull String) throws android.car.remoteaccess.CarRemoteAccessManager.InVehicleTaskSchedulerException;
   }
 
-  @FlaggedApi("android.car.feature.serverless_remote_access") public static final class CarRemoteAccessManager.InVehicleTaskSchedulerException extends java.lang.Exception {
+  @FlaggedApi("android.car.feature.serverless_remote_access") public static final class CarRemoteAccessManager.InVehicleTaskSchedulerException extends Exception {
   }
 
   @FlaggedApi("android.car.feature.serverless_remote_access") public static final class CarRemoteAccessManager.ScheduleInfo {
@@ -1938,8 +1941,8 @@ package android.car.storagemonitoring {
   }
 
   @Deprecated public final class IoStats implements android.os.Parcelable {
-    ctor @Deprecated public IoStats(java.util.List<android.car.storagemonitoring.IoStatsEntry>, long);
     ctor @Deprecated public IoStats(android.os.Parcel);
+    ctor @Deprecated public IoStats(java.util.List<android.car.storagemonitoring.IoStatsEntry>, long);
     method @Deprecated public int describeContents();
     method @Deprecated public android.car.storagemonitoring.IoStatsEntry.Metrics getBackgroundTotals();
     method @Deprecated public android.car.storagemonitoring.IoStatsEntry.Metrics getForegroundTotals();
@@ -1952,9 +1955,9 @@ package android.car.storagemonitoring {
   }
 
   @Deprecated public final class IoStatsEntry implements android.os.Parcelable {
-    ctor @Deprecated public IoStatsEntry(int, long, android.car.storagemonitoring.IoStatsEntry.Metrics, android.car.storagemonitoring.IoStatsEntry.Metrics);
-    ctor @Deprecated public IoStatsEntry(android.os.Parcel);
     ctor @Deprecated public IoStatsEntry(android.car.storagemonitoring.UidIoRecord, long);
+    ctor @Deprecated public IoStatsEntry(android.os.Parcel);
+    ctor @Deprecated public IoStatsEntry(int, long, android.car.storagemonitoring.IoStatsEntry.Metrics, android.car.storagemonitoring.IoStatsEntry.Metrics);
     method @Deprecated public int describeContents();
     method @Deprecated public void writeToParcel(android.os.Parcel, int);
     field @Deprecated public static final android.os.Parcelable.Creator<android.car.storagemonitoring.IoStatsEntry> CREATOR;
@@ -1965,8 +1968,8 @@ package android.car.storagemonitoring {
   }
 
   @Deprecated public static final class IoStatsEntry.Metrics implements android.os.Parcelable {
-    ctor @Deprecated public IoStatsEntry.Metrics(long, long, long, long, long);
     ctor @Deprecated public IoStatsEntry.Metrics(android.os.Parcel);
+    ctor @Deprecated public IoStatsEntry.Metrics(long, long, long, long, long);
     method @Deprecated public int describeContents();
     method @Deprecated public void writeToParcel(android.os.Parcel, int);
     field @Deprecated public static final android.os.Parcelable.Creator<android.car.storagemonitoring.IoStatsEntry.Metrics> CREATOR;
@@ -1978,10 +1981,10 @@ package android.car.storagemonitoring {
   }
 
   public final class LifetimeWriteInfo implements android.os.Parcelable {
-    ctor public LifetimeWriteInfo(String, String, long);
     ctor public LifetimeWriteInfo(android.os.Parcel);
+    ctor public LifetimeWriteInfo(String, String, long);
     method public int describeContents();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.storagemonitoring.LifetimeWriteInfo> CREATOR;
     field public final String fstype;
     field public final String partition;
@@ -2004,10 +2007,10 @@ package android.car.storagemonitoring {
   }
 
   public final class WearEstimate implements android.os.Parcelable {
-    ctor public WearEstimate(int, int);
     ctor public WearEstimate(android.os.Parcel);
+    ctor public WearEstimate(int, int);
     method public int describeContents();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.storagemonitoring.WearEstimate> CREATOR;
     field public static final int UNKNOWN = -1; // 0xffffffff
     field @IntRange(from=0xffffffff, to=100) public final int typeA;
@@ -2018,7 +2021,7 @@ package android.car.storagemonitoring {
     ctor public WearEstimateChange(android.car.storagemonitoring.WearEstimate, android.car.storagemonitoring.WearEstimate, long, java.time.Instant, boolean);
     ctor public WearEstimateChange(android.os.Parcel);
     method public int describeContents();
-    method public void writeToParcel(android.os.Parcel, int);
+    method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final android.os.Parcelable.Creator<android.car.storagemonitoring.WearEstimateChange> CREATOR;
     field @NonNull public final java.time.Instant dateAtChange;
     field public final boolean isAcceptableDegradation;
@@ -2238,8 +2241,8 @@ package android.car.user {
   public final class UserStopResponse implements android.os.Parcelable {
     method public int describeContents();
     method public int getStatus();
-    method public static boolean isSuccess(int);
     method public boolean isSuccess();
+    method public static boolean isSuccess(int);
     method @NonNull public static String statusToString(int);
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.car.user.UserStopResponse> CREATOR;
@@ -2314,18 +2317,18 @@ package android.car.view {
 package android.car.vms {
 
   public final class VmsAssociatedLayer implements android.os.Parcelable {
-    ctor public VmsAssociatedLayer(@NonNull android.car.vms.VmsLayer, @NonNull java.util.Set<java.lang.Integer>);
+    ctor public VmsAssociatedLayer(@NonNull android.car.vms.VmsLayer, @NonNull java.util.Set<Integer>);
     method public int describeContents();
-    method @NonNull public java.util.Set<java.lang.Integer> getProviderIds();
-    method @Deprecated @NonNull public java.util.Set<java.lang.Integer> getPublisherIds();
+    method @NonNull public java.util.Set<Integer> getProviderIds();
+    method @Deprecated @NonNull public java.util.Set<Integer> getPublisherIds();
     method @NonNull public android.car.vms.VmsLayer getVmsLayer();
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.car.vms.VmsAssociatedLayer> CREATOR;
   }
 
   public final class VmsAvailableLayers implements android.os.Parcelable {
-    ctor @Deprecated public VmsAvailableLayers(@NonNull java.util.Set<android.car.vms.VmsAssociatedLayer>, int);
     ctor public VmsAvailableLayers(int, @NonNull java.util.Set<android.car.vms.VmsAssociatedLayer>);
+    ctor @Deprecated public VmsAvailableLayers(@NonNull java.util.Set<android.car.vms.VmsAssociatedLayer>, int);
     method public int describeContents();
     method @NonNull public java.util.Set<android.car.vms.VmsAssociatedLayer> getAssociatedLayers();
     method @Deprecated public int getSequence();
@@ -2490,23 +2493,23 @@ package android.car.watchdog {
 
   public final class IoOveruseConfiguration implements android.os.Parcelable {
     method public int describeContents();
-    method @NonNull public java.util.Map<java.lang.String,android.car.watchdog.PerStateBytes> getAppCategorySpecificThresholds();
+    method @NonNull public java.util.Map<String, android.car.watchdog.PerStateBytes> getAppCategorySpecificThresholds();
     method @NonNull public android.car.watchdog.PerStateBytes getComponentLevelThresholds();
-    method @NonNull public java.util.Map<java.lang.String,android.car.watchdog.PerStateBytes> getPackageSpecificThresholds();
+    method @NonNull public java.util.Map<String, android.car.watchdog.PerStateBytes> getPackageSpecificThresholds();
     method @NonNull public java.util.List<android.car.watchdog.IoOveruseAlertThreshold> getSystemWideThresholds();
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field @NonNull public static final android.os.Parcelable.Creator<android.car.watchdog.IoOveruseConfiguration> CREATOR;
   }
 
   public static final class IoOveruseConfiguration.Builder {
-    ctor public IoOveruseConfiguration.Builder(@NonNull android.car.watchdog.PerStateBytes, @NonNull java.util.Map<java.lang.String,android.car.watchdog.PerStateBytes>, @NonNull java.util.Map<java.lang.String,android.car.watchdog.PerStateBytes>, @NonNull java.util.List<android.car.watchdog.IoOveruseAlertThreshold>);
+    ctor public IoOveruseConfiguration.Builder(@NonNull android.car.watchdog.PerStateBytes, @NonNull java.util.Map<String, android.car.watchdog.PerStateBytes>, @NonNull java.util.Map<String, android.car.watchdog.PerStateBytes>, @NonNull java.util.List<android.car.watchdog.IoOveruseAlertThreshold>);
     method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder addAppCategorySpecificThresholds(@NonNull String, @NonNull android.car.watchdog.PerStateBytes);
     method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder addPackageSpecificThresholds(@NonNull String, @NonNull android.car.watchdog.PerStateBytes);
     method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder addSystemWideThresholds(@NonNull android.car.watchdog.IoOveruseAlertThreshold);
     method @NonNull public android.car.watchdog.IoOveruseConfiguration build();
-    method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder setAppCategorySpecificThresholds(@NonNull java.util.Map<java.lang.String,android.car.watchdog.PerStateBytes>);
+    method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder setAppCategorySpecificThresholds(@NonNull java.util.Map<String, android.car.watchdog.PerStateBytes>);
     method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder setComponentLevelThresholds(@NonNull android.car.watchdog.PerStateBytes);
-    method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder setPackageSpecificThresholds(@NonNull java.util.Map<java.lang.String,android.car.watchdog.PerStateBytes>);
+    method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder setPackageSpecificThresholds(@NonNull java.util.Map<String, android.car.watchdog.PerStateBytes>);
     method @NonNull public android.car.watchdog.IoOveruseConfiguration.Builder setSystemWideThresholds(@NonNull java.util.List<android.car.watchdog.IoOveruseAlertThreshold>);
   }
 
@@ -2526,9 +2529,9 @@ package android.car.watchdog {
     method public int describeContents();
     method public int getComponentType();
     method @Nullable public android.car.watchdog.IoOveruseConfiguration getIoOveruseConfiguration();
-    method @NonNull public java.util.Map<java.lang.String,java.lang.String> getPackagesToAppCategoryTypes();
-    method @NonNull public java.util.List<java.lang.String> getSafeToKillPackages();
-    method @NonNull public java.util.List<java.lang.String> getVendorPackagePrefixes();
+    method @NonNull public java.util.Map<String, String> getPackagesToAppCategoryTypes();
+    method @NonNull public java.util.List<String> getSafeToKillPackages();
+    method @NonNull public java.util.List<String> getVendorPackagePrefixes();
     method public void writeToParcel(@NonNull android.os.Parcel, int);
     field public static final String APPLICATION_CATEGORY_TYPE_MAPS = "android.car.watchdog.app.category.MAPS";
     field public static final String APPLICATION_CATEGORY_TYPE_MEDIA = "android.car.watchdog.app.category.MEDIA";
@@ -2539,16 +2542,16 @@ package android.car.watchdog {
   }
 
   public static final class ResourceOveruseConfiguration.Builder {
-    ctor public ResourceOveruseConfiguration.Builder(int, @NonNull java.util.List<java.lang.String>, @NonNull java.util.List<java.lang.String>, @NonNull java.util.Map<java.lang.String,java.lang.String>);
+    ctor public ResourceOveruseConfiguration.Builder(int, @NonNull java.util.List<String>, @NonNull java.util.List<String>, @NonNull java.util.Map<String, String>);
     method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder addPackagesToAppCategoryTypes(@NonNull String, @NonNull String);
     method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder addSafeToKillPackages(@NonNull String);
     method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder addVendorPackagePrefixes(@NonNull String);
     method @NonNull public android.car.watchdog.ResourceOveruseConfiguration build();
     method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setComponentType(int);
     method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setIoOveruseConfiguration(@NonNull android.car.watchdog.IoOveruseConfiguration);
-    method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setPackagesToAppCategoryTypes(@NonNull java.util.Map<java.lang.String,java.lang.String>);
-    method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setSafeToKillPackages(@NonNull java.util.List<java.lang.String>);
-    method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setVendorPackagePrefixes(@NonNull java.util.List<java.lang.String>);
+    method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setPackagesToAppCategoryTypes(@NonNull java.util.Map<String, String>);
+    method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setSafeToKillPackages(@NonNull java.util.List<String>);
+    method @NonNull public android.car.watchdog.ResourceOveruseConfiguration.Builder setVendorPackagePrefixes(@NonNull java.util.List<String>);
   }
 
 }

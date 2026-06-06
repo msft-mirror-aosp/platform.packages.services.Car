@@ -149,7 +149,7 @@ public final class CarRemoteAccessService extends ICarRemoteAccessService.Stub
     private final Context mContext;
     private final PackageManager mPackageManager;
     private final HandlerThread mHandlerThread =
-            CarServiceUtils.getHandlerThread(HANDLER_THREAD_NAME);
+            CarServiceUtils.acquireHandlerThread(HANDLER_THREAD_NAME);
     private final RemoteTaskClientServiceHandler mHandler =
             new RemoteTaskClientServiceHandler(mHandlerThread.getLooper(), this);
     private long mAllowedTimeForRemoteTaskClientInitMs =
@@ -421,7 +421,6 @@ public final class CarRemoteAccessService extends ICarRemoteAccessService.Stub
         mShutdownTimeInMs = SystemClock.uptimeMillis() + mAllowedSystemUptimeMs;
         mRemoteAccessStorage = remoteAccessStorage != null ? remoteAccessStorage :
                 new RemoteAccessStorage(context, systemInterface, inMemoryStorage);
-        // TODO(b/263807920): CarService restart should be handled.
         systemInterface.scheduleActionForBootCompleted(() -> searchForRemoteTaskClientPackages(),
                 PACKAGE_SEARCH_DELAY, PACKAGE_SEARCH_DELAY_RAND_RANGE);
         mNotifyApStateChangeMaxRetry = getNotifyApStateChangeMaxRetry();

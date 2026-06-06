@@ -18,11 +18,13 @@ package android.car;
 
 import static android.car.CarLibLog.TAG_CAR;
 import static android.car.feature.Flags.FLAG_ANDROID_B_VEHICLE_PROPERTIES;
+import static android.car.feature.Flags.FLAG_CAR_EVS_DEPRECATION;
 import static android.car.feature.Flags.FLAG_CLUSTER_HEALTH_MONITORING;
 import static android.car.feature.Flags.FLAG_VEHICLE_PROPERTY_25Q2_3P_PERMISSIONS;
 import static android.car.feature.Flags.FLAG_VEHICLE_PROPERTY_REMOVE_SYSTEM_API_TAGS;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -163,15 +165,10 @@ public final class Car implements ICarBase {
 
     private static final PlatformVersion PLATFORM_VERSION;
 
-    /**
-     * @hide
-     */
     @TestApi
     public static final String PROPERTY_EMULATED_PLATFORM_VERSION_MAJOR =
             "com.android.car.internal.debug.platform_major_version";
-    /**
-     * @hide
-     */
+
     @TestApi
     public static final String PROPERTY_EMULATED_PLATFORM_VERSION_MINOR =
             "com.android.car.internal.debug.platform_minor_version";
@@ -199,9 +196,8 @@ public final class Car implements ICarBase {
 
     /**
      * Binder service name of car service registered to service manager.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String CAR_SERVICE_BINDER_SERVICE_NAME = "car_service";
 
@@ -269,8 +265,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link CarOccupantConnectionManager}.
-     *
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -278,8 +272,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link CarRemoteDeviceManager}.
-     *
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -291,8 +283,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link CarUserManager}
-     *
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -300,17 +290,14 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for ExperimentalCarKeyguardService
-     *
-     * @hide
      */
+    @Hide
     @OptionalFeature
     public static final String EXPERIMENTAL_CAR_KEYGUARD_SERVICE =
             "experimental_car_keyguard_service";
 
     /**
      * Service name for {@link CarDevicePolicyManager}
-     *
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -320,8 +307,8 @@ public final class Car implements ICarBase {
      * Service name for {@link CarInstrumentClusterManager}
      *
      * @deprecated CarInstrumentClusterManager is being deprecated
-     * @hide
      */
+    @Hide
     @OptionalFeature
     @Deprecated
     public static final String CAR_INSTRUMENT_CLUSTER_SERVICE = "cluster_service";
@@ -330,7 +317,6 @@ public final class Car implements ICarBase {
      * Service name for {@link CarCabinManager}.
      *
      * @deprecated {@link CarCabinManager} is deprecated. Use {@link CarPropertyManager} instead.
-     * @hide
      */
     @MandatoryFeature
     @Deprecated
@@ -339,7 +325,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.diagnostic.CarDiagnosticManager}.
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -348,7 +333,6 @@ public final class Car implements ICarBase {
     /**
      * Service name for {@link CarHvacManager}
      * @deprecated {@link CarHvacManager} is deprecated. Use {@link CarPropertyManager} instead.
-     * @hide
      */
     @MandatoryFeature
     @Deprecated
@@ -363,7 +347,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.CarProjectionManager}
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -380,7 +363,6 @@ public final class Car implements ICarBase {
      *
      * @deprecated {@link CarVendorExtensionManager} is deprecated.
      * Use {@link CarPropertyManager} instead.
-     * @hide
      */
     @MandatoryFeature
     @Deprecated
@@ -389,8 +371,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link VmsClientManager}
-     *
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -400,7 +380,6 @@ public final class Car implements ICarBase {
      * Service name for {@link VmsSubscriberManager}
      *
      * @deprecated {@link VmsSubscriberManager} is deprecated. Use {@link VmsClientManager} instead.
-     * @hide
      */
     @OptionalFeature
     @Deprecated
@@ -409,7 +388,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link CarDrivingStateManager}
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -422,7 +400,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.occupantawareness.OccupantAwarenessManager}
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -430,7 +407,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.media.CarMediaManager}
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -438,7 +414,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.CarBugreportManager}
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -446,7 +421,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.storagemonitoring.CarStorageMonitoringManager}
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -460,8 +434,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.os.CarPerformanceManager}
-     *
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -469,7 +441,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.input.CarInputManager}
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -477,15 +448,14 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.cluster.ClusterHomeManager}
-     * @hide
      */
+    @Hide
     @OptionalFeature
     public static final String CLUSTER_HOME_SERVICE = "cluster_home_service";
 
     /**
      * Service for testing. This is system app only feature.
      * Service name for {@link CarTestManager}, to be used in {@link #getCarManager(String)}.
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -493,17 +463,21 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.evs.CarEvsManager}
-     *
-     * @hide
+     * @deprecated EVS functionality and APIs are deprecated. Applications should use the standard
+     *     Android <a href="https://developer.android.com/media/camera/camera2">Camera2 API
+     *     (android.hardware.camera2)</a> for camera access and management. Use either the Camera2
+     *     NDK APIs (<a
+     *     href="https://developer.android.com/ndk/reference/group/camera#acameramanager">ACameraManager</a>)
+     *     or Camera2 Java APIs ({@link android.hardware.camera2.CameraManager}) instead.
      */
     @OptionalFeature
     @SystemApi
+    @FlaggedApi(FLAG_CAR_EVS_DEPRECATION)
+    @Deprecated
     public static final String CAR_EVS_SERVICE = "car_evs_service";
 
     /**
      * Service name for {@link android.car.telemetry.CarTelemetryManager}
-     *
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -511,8 +485,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.app.CarActivityManager}
-     *
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -520,8 +492,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.remoteaccess.CarRemoteAccessManager}
-     *
-     * @hide
      */
     @OptionalFeature
     @SystemApi
@@ -529,8 +499,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.wifi.CarWifiManager}
-     *
-     * @hide
      */
     @MandatoryFeature
     @SystemApi
@@ -728,8 +696,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to receive full audio ducking events from car audio
      * focus handler.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_RECEIVE_CAR_AUDIO_DUCKING_EVENTS =
@@ -744,8 +710,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to start activities in the instrument cluster
      * through {@link CarInstrumentClusterManager}
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_INSTRUMENT_CLUSTER_CONTROL =
@@ -754,8 +718,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to listen for the instrument cluster's navigation
      * state changes.
-     *
-     * @hide
      */
     @FlaggedApi(FLAG_CLUSTER_HEALTH_MONITORING)
     @SystemApi
@@ -765,9 +727,8 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission required by applications in order to be launched in the
      * instrument cluster display.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String PERMISSION_CAR_DISPLAY_IN_CLUSTER =
             "android.car.permission.CAR_DISPLAY_IN_CLUSTER";
@@ -786,7 +747,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to read information of vendor properties'
      * permissions.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_READ_CAR_VENDOR_PERMISSION_INFO =
@@ -800,7 +760,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to access car specific communication channel.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_VENDOR_EXTENSION =
@@ -808,7 +767,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_APP_BLOCKING =
@@ -936,7 +894,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged|VendorPrivileged permission necessary to access restrictive car power
      * management APIs.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_POWER = "android.car.permission.CAR_POWER";
@@ -950,7 +907,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged|VendorPrivileged permission necessary to apply a new power policy.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_CAR_POWER_POLICY =
@@ -958,7 +914,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged|VendorPrivileged permission necessary to adjust the shutdown process.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_SHUTDOWN_PROCESS =
@@ -966,14 +921,12 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to access Car PROJECTION system APIs.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_PROJECTION = "android.car.permission.CAR_PROJECTION";
 
     /**
      * Signature|Privileged permission necessary to access projection status.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_PROJECTION_STATUS =
@@ -981,7 +934,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to mock vehicle hal for testing.
-     * @hide
      * @deprecated mocking vehicle HAL in car service is no longer supported.
      */
     @Deprecated
@@ -991,7 +943,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to access CarTestService.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_TEST_SERVICE =
@@ -1014,25 +965,20 @@ public final class Car implements ICarBase {
 
     /**
      * Signature permission necessary to access VMS client service.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String PERMISSION_BIND_VMS_CLIENT =
             "android.car.permission.BIND_VMS_CLIENT";
 
     /**
      * Signature|Privileged permissions necessary to access VMS publisher APIs.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_VMS_PUBLISHER = "android.car.permission.VMS_PUBLISHER";
 
     /**
      * Signature|Privileged permissions necessary to access VMS subscriber APIs.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_VMS_SUBSCRIBER = "android.car.permission.VMS_SUBSCRIBER";
@@ -1047,8 +993,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permissions necessary to read diagnostic information, including
      * vendor-specific bits.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_DIAGNOSTIC_READ_ALL =
@@ -1056,8 +1000,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permissions necessary to clear diagnostic information.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_DIAGNOSTIC_CLEAR =
@@ -1066,8 +1008,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to configure UX restrictions through
      * {@link CarUxRestrictionsManager}.
-     *
-     * @hide
      */
     @VisibleForHiddenApiCheck
     @SystemApi
@@ -1077,8 +1017,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to listen to occupant awareness state
      * {@link OccupantAwarenessManager}.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_READ_CAR_OCCUPANT_AWARENESS_STATE =
@@ -1086,8 +1024,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to access private display id.
-     *
-     * @hide
      */
     @SystemApi
     public static final String ACCESS_PRIVATE_DISPLAY_ID =
@@ -1095,8 +1031,6 @@ public final class Car implements ICarBase {
 
     /**
      * @deprecated Signature|Privileged permission that is not used by any service.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_CAR_OCCUPANT_AWARENESS_SYSTEM =
@@ -1104,8 +1038,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permissions necessary to clear diagnostic information.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_STORAGE_MONITORING =
@@ -1114,8 +1046,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to dynamically enable / disable optional car
      * features.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_CAR_FEATURES =
@@ -1123,8 +1053,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to be car watchdog clients.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_USE_CAR_WATCHDOG =
@@ -1132,8 +1060,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to monitor Car input events.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CAR_MONITOR_INPUT =
@@ -1142,45 +1068,67 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to request CarEvsService to launch the special
      * activity to show the camera preview.
-     *
-     * @hide
+     * @deprecated EVS functionality and APIs are deprecated. Applications should use the standard
+     *     Android <a href="https://developer.android.com/media/camera/camera2">Camera2 API
+     *     (android.hardware.camera2)</a> for camera access and management. Use either the Camera2
+     *     NDK APIs (<a
+     *     href="https://developer.android.com/ndk/reference/group/camera#acameramanager">ACameraManager</a>)
+     *     or Camera2 Java APIs ({@link android.hardware.camera2.CameraManager}) instead.
      */
     @SystemApi
+    @FlaggedApi(FLAG_CAR_EVS_DEPRECATION)
+    @Deprecated
     public static final String PERMISSION_REQUEST_CAR_EVS_ACTIVITY =
             "android.car.permission.REQUEST_CAR_EVS_ACTIVITY";
 
     /**
      * Signature|Privileged permission necessary to control the special activity to show the camera
      * preview.
-     *
-     * @hide
+     * @deprecated EVS functionality and APIs are deprecated. Applications should use the standard
+     *     Android <a href="https://developer.android.com/media/camera/camera2">Camera2 API
+     *     (android.hardware.camera2)</a> for camera access and management. Use either the Camera2
+     *     NDK APIs (<a
+     *     href="https://developer.android.com/ndk/reference/group/camera#acameramanager">ACameraManager</a>)
+     *     or Camera2 Java APIs ({@link android.hardware.camera2.CameraManager}) instead.
      */
     @SystemApi
+    @FlaggedApi(FLAG_CAR_EVS_DEPRECATION)
+    @Deprecated
     public static final String PERMISSION_CONTROL_CAR_EVS_ACTIVITY =
             "android.car.permission.CONTROL_CAR_EVS_ACTIVITY";
 
     /**
      * Signature|Privileged permission necessary to use the camera streams via CarEvsService.
-     *
-     * @hide
+     * @deprecated EVS functionality and APIs are deprecated. Applications should use the standard
+     *     Android <a href="https://developer.android.com/media/camera/camera2">Camera2 API
+     *     (android.hardware.camera2)</a> for camera access and management. Use either the Camera2
+     *     NDK APIs (<a
+     *     href="https://developer.android.com/ndk/reference/group/camera#acameramanager">ACameraManager</a>)
+     *     or Camera2 Java APIs ({@link android.hardware.camera2.CameraManager}) instead.
      */
     @SystemApi
+    @FlaggedApi(FLAG_CAR_EVS_DEPRECATION)
+    @Deprecated
     public static final String PERMISSION_USE_CAR_EVS_CAMERA =
             "android.car.permission.USE_CAR_EVS_CAMERA";
 
     /**
      * Signature|Privileged permission necessary to monitor the status of CarEvsService.
-     *
-     * @hide
+     * @deprecated EVS functionality and APIs are deprecated. Applications should use the standard
+     *     Android <a href="https://developer.android.com/media/camera/camera2">Camera2 API
+     *     (android.hardware.camera2)</a> for camera access and management. Use either the Camera2
+     *     NDK APIs (<a
+     *     href="https://developer.android.com/ndk/reference/group/camera#acameramanager">ACameraManager</a>)
+     *     or Camera2 Java APIs ({@link android.hardware.camera2.CameraManager}) instead.
      */
     @SystemApi
+    @FlaggedApi(FLAG_CAR_EVS_DEPRECATION)
+    @Deprecated
     public static final String PERMISSION_MONITOR_CAR_EVS_STATUS =
             "android.car.permission.MONITOR_CAR_EVS_STATUS";
 
     /**
      * Signature|Privileged permission necessary to use the CarTelemetryService.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_USE_CAR_TELEMETRY_SERVICE =
@@ -1197,8 +1145,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to be able to render template-based UI metadata on
      * behalf of another application.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_TEMPLATE_RENDERER =
@@ -1206,8 +1152,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to set or retrieve car watchdog configurations.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_CAR_WATCHDOG_CONFIG =
@@ -1215,8 +1159,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to collect metrics from car watchdog.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_COLLECT_CAR_WATCHDOG_METRICS =
@@ -1224,16 +1166,13 @@ public final class Car implements ICarBase {
 
     /**
      * Permission necessary to fetch car CPU information.
-     *
-     * @hide
      */
+    @Hide
     public static final String PERMISSION_COLLECT_CAR_CPU_INFO =
             "android.car.permission.COLLECT_CAR_CPU_INFO";
 
     /**
      * Signature|Privileged permission necessary to control launching applications in Car.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_CAR_APP_LAUNCH =
@@ -1242,8 +1181,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to setting and getting thread scheduling policy and
      * priority.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_MANAGE_THREAD_PRIORITY =
@@ -1252,8 +1189,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to modify occupant zone settings. Will be used in
      * {@link CarOccupantZoneManager}.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_MANAGE_OCCUPANT_ZONE =
@@ -1267,8 +1202,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to control remote access.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_CONTROL_REMOTE_ACCESS =
@@ -1320,8 +1253,6 @@ public final class Car implements ICarBase {
      * Signature|Privileged permission necessary to monitor the states of other occupant zones in
      * the car and peer apps (apps that have the same package name as the caller) installed in those
      * zones, and manage the power of those zones.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_MANAGE_REMOTE_DEVICE =
@@ -1331,8 +1262,6 @@ public final class Car implements ICarBase {
      * Signature|Privileged permission necessary to establish connection and communicate to peer
      * apps (apps that have the same package name as the caller) installed in other occupant zones
      * in the car.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_MANAGE_OCCUPANT_CONNECTION =
@@ -1341,8 +1270,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission to access the mirrored Surface using the Token generated by
      * {@link CarActivityManager#createTaskMirroringToken(int)}.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_ACCESS_MIRRORRED_SURFACE =
@@ -1351,8 +1278,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission to create the mirroring token for the Display.
      * See {@link CarActivityManager#createDisplayMirroringToken(int)} (int)}.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_MIRROR_DISPLAY =
@@ -1382,8 +1307,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to register a {@link SystemUIProxy} that can be
      * used by other apps to manage the system ui and create task views.
-     *
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_REGISTER_CAR_SYSTEM_UI_PROXY =
@@ -1392,7 +1315,6 @@ public final class Car implements ICarBase {
     /**
      * Signature|Privileged permission necessary to communicate with the car system ui for creating
      * task views or getting notified about system ui changes.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_MANAGE_CAR_SYSTEM_UI =
@@ -1401,7 +1323,6 @@ public final class Car implements ICarBase {
     /**
      * Permission necessary to manage packages that requires launching in automotive compatibility
      * mode.
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY)
     @SystemApi
@@ -1460,7 +1381,6 @@ public final class Car implements ICarBase {
 
     /**
      * Permission necessary to read persist tethering settings.
-     * @hide
      */
     @SystemApi
     public static final String PERMISSION_READ_PERSIST_TETHERING_SETTINGS =
@@ -1468,7 +1388,6 @@ public final class Car implements ICarBase {
 
     /**
      * Permission necessary to bind with app card providers.
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_CAR_APP_CARD)
     @SystemApi
@@ -1477,7 +1396,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature permission necessary to record vehicle properties.
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_SIMULATION)
     @SystemApi
@@ -1486,7 +1404,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature permission necessary to inject vehicle properties for testing purposes.
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_SIMULATION)
     @SystemApi
@@ -1495,7 +1412,6 @@ public final class Car implements ICarBase {
 
     /**
      * Signature|Privileged permission necessary to read property vendor status.
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_STATUS_DETAILED_NOT_AVAILABLE)
     @SystemApi
@@ -1503,19 +1419,26 @@ public final class Car implements ICarBase {
             "android.car.permission.READ_PROPERTY_VENDOR_STATUS";
 
     /**
+     * Signature|Privileged permission necessary to read property vendor error code.
+     */
+    @FlaggedApi(Flags.FLAG_CAR_PROPERTY_VENDOR_ERROR_CODE_PERMISSION)
+    @SystemApi
+    public static final String PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE =
+            "android.car.permission.READ_PROPERTY_VENDOR_ERROR_CODE";
+
+    /**
      * Intent for connecting to the template renderer. Services that handle this intent must also
      * hold {@link #PERMISSION_TEMPLATE_RENDERER}. Applications would not bind to this service
      * directly, but instead they would use
      * <a href="https://developer.android.com/reference/com/google/android/libraries/car/app/packages">
      * Android for Cars App Library</a>.
-     *
-     * @hide
      */
+    @Hide
     @SdkConstant(SdkConstantType.SERVICE_ACTION)
     public static final String CAR_TEMPLATE_HOST_RENDERER_SERVICE =
             "android.car.template.host.RendererService";
 
-    /** @hide */
+    @Hide
     @IntDef({CONNECTION_TYPE_EMBEDDED})
     @Retention(RetentionPolicy.SOURCE)
     public @interface ConnectionType {}
@@ -1555,8 +1478,6 @@ public final class Car implements ICarBase {
      * Intent for being recognized as a remote task client service.
      *
      * <p>Services that use this intent must have a {@code PERMISSION_CONTROL_REMOTE_ACCESS}.
-     *
-     * @hide
      */
     @SystemApi
     public static final String CAR_REMOTEACCESS_REMOTE_TASK_CLIENT_SERVICE =
@@ -1565,14 +1486,13 @@ public final class Car implements ICarBase {
     /**
      * Intent for binding the implementation of {@link
      * android.car.occupantconnection.AbstractReceiverService} in the app.
-     *
-     * @hide
      */
+    @Hide
     @SdkConstant(SdkConstantType.SERVICE_ACTION)
     public static final String CAR_INTENT_ACTION_RECEIVER_SERVICE =
             "android.car.intent.action.RECEIVER_SERVICE";
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String CAR_SERVICE_INTERFACE_NAME = CommonConstants.CAR_SERVICE_INTERFACE;
 
@@ -1584,9 +1504,8 @@ public final class Car implements ICarBase {
      * Category used by navigation applications to indicate which activity should be launched on
      * the instrument cluster when such application holds
      * {@link CarAppFocusManager#APP_FOCUS_TYPE_NAVIGATION} focus.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForHiddenApiCheck
     public static final String CAR_CATEGORY_NAVIGATION = "android.car.cluster.NAVIGATION";
 
@@ -1594,16 +1513,11 @@ public final class Car implements ICarBase {
      * When an activity is launched in the cluster, it will receive {@link ClusterActivityState} in
      * the intent's extra under this key, containing instrument cluster information such as
      * unobscured area, visibility, etc.
-     *
-     * @hide
      */
     @SystemApi
     public static final String CAR_EXTRA_CLUSTER_ACTIVITY_STATE =
             "android.car.cluster.ClusterActivityState";
 
-    /**
-     * @hide
-     */
     @OptionalFeature
     @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY)
     @SystemApi
@@ -1611,7 +1525,6 @@ public final class Car implements ICarBase {
 
     /**
      * Service name for {@link android.car.hardware.property.CarPropertySimulationManager}
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_CAR_PROPERTY_SIMULATION)
     @SystemApi
@@ -1666,7 +1579,7 @@ public final class Car implements ICarBase {
     private static final int STATE_CONNECTING = 1;
     private static final int STATE_CONNECTED = 2;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "STATE_", value = {
             STATE_DISCONNECTED,
@@ -1678,31 +1591,30 @@ public final class Car implements ICarBase {
 
     /**
      * The enabling request was successful and requires reboot to take effect.
-     * @hide
      */
     @SystemApi
     public static final int FEATURE_REQUEST_SUCCESS = 0;
+
     /**
      * The requested feature is already enabled or disabled as requested. No need to reboot the
      * system.
-     * @hide
      */
     @SystemApi
     public static final int FEATURE_REQUEST_ALREADY_IN_THE_STATE = 1;
+
     /**
      * The requested feature is mandatory cannot be enabled or disabled. It is always enabled.
-     * @hide
      */
     @SystemApi
     public static final int FEATURE_REQUEST_MANDATORY = 2;
+
     /**
      * The requested feature is not available and cannot be enabled or disabled.
-     * @hide
      */
     @SystemApi
     public static final int FEATURE_REQUEST_NOT_EXISTING = 3;
 
-    /** @hide */
+    @Hide
     @Retention(RetentionPolicy.SOURCE)
     @IntDef(prefix = "FEATURE_REQUEST_", value = {
             FEATURE_REQUEST_SUCCESS,
@@ -1880,9 +1792,8 @@ public final class Car implements ICarBase {
 
     /**
      * The dependencies used by this class.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public record Deps(ServiceManager serviceManager, Process process,
             long carServiceBindRetryIntervalMs, long carServiceBindMaxRetry,
@@ -2079,7 +1990,7 @@ public final class Car implements ICarBase {
      * @return Car object if operation succeeded, otherwise null.
      */
     @Nullable
-    public static Car createCar(Context context) {
+    public static Car createCar(@NonNull Context context) {
         return new CarBuilder().createCar(context);
     }
 
@@ -2099,7 +2010,7 @@ public final class Car implements ICarBase {
      * @return Car object if operation succeeded, otherwise null.
      */
     @Nullable
-    public static Car createCar(Context context, @Nullable Handler handler) {
+    public static Car createCar(@NonNull Context context, @Nullable Handler handler) {
         return new CarBuilder().createCar(context, handler);
     }
 
@@ -2152,9 +2063,8 @@ public final class Car implements ICarBase {
 
     /**
      * A wrapper around {@code createCar} functions that allows injecting deps for testing.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public static final class CarBuilder {
         private Deps mDeps = SYSTEM_DEPS;
@@ -2203,7 +2113,7 @@ public final class Car implements ICarBase {
          * See {@link Car#createCar}.
          */
         @Nullable
-        public Car createCar(Context context) {
+        public Car createCar(@NonNull Context context) {
             return createCar(context, (Handler) null);
         }
 
@@ -2211,7 +2121,7 @@ public final class Car implements ICarBase {
          * See {@link Car#createCar}.
          */
         @Nullable
-        public Car createCar(Context context, @Nullable Handler handler) {
+        public Car createCar(@NonNull Context context, @Nullable Handler handler) {
             assertNonNullContext(context);
 
             if (Flags.createCarUseNotifications()) {
@@ -2656,8 +2566,8 @@ public final class Car implements ICarBase {
 
     /**
      * Car constructor when ICar binder is already available. The binder can be null.
-     * @hide
      */
+    @Hide
     public Car(Context context, @Nullable ICar service, @Nullable Handler handler) {
         this(context, service, null /*serviceConnectionListener*/, null /*statusChangeListener*/,
                 handler, SYSTEM_DEPS);
@@ -2783,7 +2693,7 @@ public final class Car implements ICarBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public ServiceConnection getServiceConnectionListener() {
         return mServiceConnectionListener;
@@ -2802,10 +2712,11 @@ public final class Car implements ICarBase {
      * initialization if the client calls this early during the boot process.
      *
      * @param serviceName Name of service that should be created like {@link #SENSOR_SERVICE}.
-     * @return Matching service manager or null if there is no such service.
+     * @return Matching service manager or {@code null} if there is no such service. Note that this
+     * can return {@code null} at runtime if the CarService process crashes or is disconnected.
      */
     @Nullable
-    public Object getCarManager(String serviceName) {
+    public Object getCarManager(@NonNull String serviceName) {
         CarManagerBase manager;
         synchronized (mLock) {
             if (mService == null) {
@@ -2847,7 +2758,8 @@ public final class Car implements ICarBase {
      * initialization if the client calls this early during the boot process.
      *
      * @param serviceClass The class of the desired service.
-     * @return Matching service manager or {@code null} if there is no such service.
+     * @return Matching service manager or {@code null} if there is no such service. Note that this
+     * can return {@code null} at runtime if the CarService process crashes or is disconnected.
      */
     @Nullable
     public <T> T getCarManager(@NonNull Class<T> serviceClass) {
@@ -2890,8 +2802,6 @@ public final class Car implements ICarBase {
      * change take effects after reboot.
      *
      * @return true if the feature is enabled or was enabled before.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(PERMISSION_CONTROL_CAR_FEATURES)
@@ -2916,8 +2826,6 @@ public final class Car implements ICarBase {
      * change take effects after reboot.
      *
      * @return true if the request succeeds or if it was already disabled.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(PERMISSION_CONTROL_CAR_FEATURES)
@@ -2940,8 +2848,6 @@ public final class Car implements ICarBase {
     /**
      * Returns all =enabled features at the moment including mandatory, optional, and
      * experimental features.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(PERMISSION_CONTROL_CAR_FEATURES)
@@ -2963,8 +2869,6 @@ public final class Car implements ICarBase {
     /**
      * Returns the list of disabled features which are not effective yet. Those features will be
      * disabled when system restarts later.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(PERMISSION_CONTROL_CAR_FEATURES)
@@ -2986,8 +2890,6 @@ public final class Car implements ICarBase {
     /**
      * Returns the list of enabled features which are not effective yet. Those features will be
      * enabled when system restarts later.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(PERMISSION_CONTROL_CAR_FEATURES)
@@ -3006,26 +2908,26 @@ public final class Car implements ICarBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public Context getContext() {
         return mContext;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public Handler getEventHandler() {
         return mEventHandler;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForTesting
     public <T> T handleRemoteExceptionFromCarService(RemoteException e, T returnValue) {
         handleRemoteExceptionFromCarService(e);
         return returnValue;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public void handleRemoteExceptionFromCarService(RemoteException e) {
         if (e instanceof TransactionTooLargeException) {
@@ -3066,7 +2968,7 @@ public final class Car implements ICarBase {
         mDeps.process().killProcess(mDeps.process().myPid());
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public static <T> T handleRemoteExceptionFromCarService(Service service, RemoteException e,
             T returnValue) {
@@ -3074,7 +2976,7 @@ public final class Car implements ICarBase {
         return returnValue;
     }
 
-    /** @hide */
+    @Hide
     @VisibleForHiddenApiCheck
     public static  void handleRemoteExceptionFromCarService(Service service, RemoteException e) {
         if (e instanceof TransactionTooLargeException) {

@@ -27,6 +27,7 @@ import static com.android.car.internal.property.VehiclePropertyIdDebugUtils.isDe
 import static com.android.car.internal.property.VehiclePropertyIdDebugUtils.toName;
 
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.RequiresPermission;
 import android.car.hardware.CarHvacFanDirection;
 import android.car.hardware.CarPropertyConfig;
@@ -1085,7 +1086,7 @@ public final class VehiclePropertyIds {
     @RequiresPermission.Write(@RequiresPermission(Car.PERMISSION_ADJUST_RANGE_REMAINING))
     public static final int RANGE_REMAINING = 291504904;
     /**
-     * EV battery average temperature
+     * EV battery average temperature in Celsius.
      *
      * <p>Exposes the temperature of the battery in an EV. If multiple batteries exist in the EV, or
      * multiple temperature sensors exist, this property will be set to a meaningful weighted
@@ -5590,6 +5591,20 @@ public final class VehiclePropertyIds {
     /**
      * Headlights State.
      *
+     * <p>This property represents the combined state of the low beam and Daytime Running Lights
+     * (DRL).
+     *
+     * The state is determined as follows:
+     * <ul>
+     *   <li>{@link android.car.VehicleLightState#ON}: Low beams are on (DRL state doesn't matter).
+     *   <li>{@link android.car.VehicleLightState#DAYTIME_RUNNING}: Low beams are off and DRL is on.
+     *   <li>{@link android.car.VehicleLightState#OFF}: Both low beams and DRL are off.
+     * </ul>
+     *
+     * <p>This property does not include the state of high beams or fog lights. Use
+     * {@link #HIGH_BEAM_LIGHTS_STATE} for high beam state and {@link #FOG_LIGHTS_STATE} or
+     * {{@link #FRONT_FOG_LIGHTS_STATE}, {@link #REAR_FOG_LIGHTS_STATE}} for fog light state.
+     *
      * <p>For the global area ID(0),
      * {@link android.car.hardware.property.AreaIdConfig#hasSupportedValuesList()} will be
      * {@code true}. {@link android.car.hardware.property.CarPropertyManager#getSupportedValuesList}
@@ -6045,9 +6060,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int INITIAL_USER_INFO = 299896583;
 
     /**
@@ -6063,9 +6077,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int SWITCH_USER = 299896584;
 
     /**
@@ -6081,9 +6094,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CREATE_USER = 299896585;
 
     /**
@@ -6099,9 +6111,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_STATIC}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int REMOVE_USER = 299896586;
 
     /**
@@ -6117,9 +6128,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION = 299896587;
 
     /**
@@ -6135,9 +6145,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code String} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int POWER_POLICY_REQ = 286265121;
 
     /**
@@ -6153,9 +6162,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code String} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int POWER_POLICY_GROUP_REQ = 286265122;
 
     /**
@@ -6171,9 +6179,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code String} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CURRENT_POWER_POLICY = 286265123;
 
     /**
@@ -6189,9 +6196,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Long} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int WATCHDOG_ALIVE = 290459441;
 
     /**
@@ -6207,9 +6213,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int WATCHDOG_TERMINATED_PROCESS = 299896626;
 
     /**
@@ -6225,9 +6230,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Long} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int VHAL_HEARTBEAT = 290459443;
 
     /**
@@ -6243,9 +6247,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Integer} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_SWITCH_UI = 289410868;
 
     /**
@@ -6261,9 +6264,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Integer[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_DISPLAY_STATE = 289476405;
 
     /**
@@ -6279,9 +6281,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_REPORT_STATE = 299896630;
 
     /**
@@ -6297,9 +6298,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Integer} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_REQUEST_DISPLAY = 289410871;
 
     /**
@@ -6315,9 +6315,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code byte[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_NAVIGATION_STATE = 292556600;
 
     /**
@@ -6333,9 +6332,8 @@ public final class VehiclePropertyIds {
      *  <li>{@link android.car.hardware.CarPropertyConfig#VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE}
      *  <li>{@code Object[]} property type
      * </ul>
-     *
-     * @hide
      */
+    @Hide
     public static final int CLUSTER_HEARTBEAT = 299896651;
 
     /**
@@ -6792,9 +6790,9 @@ public final class VehiclePropertyIds {
     public static final int TRAILER_PRESENT = 289410885;
 
     /**
-     * EU's General security regulation compliance requirement.
+     * EU's General safety regulation compliance requirement.
      *
-     * <p>Returns whether general security regulation compliance is required, if
+     * <p>Returns whether general safety regulation compliance is required, if
      * so, what type of requirement. See {@link GsrComplianceType} for possible enums.
      *
      * <p>Property Config:

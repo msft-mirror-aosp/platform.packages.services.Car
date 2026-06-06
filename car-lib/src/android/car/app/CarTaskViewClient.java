@@ -27,8 +27,6 @@ import android.view.SurfaceControl;
 /**
  * Represents the client part of the task view as seen by the server. This wraps the AIDL based
  * communication with the client apps.
- *
- * @hide
  */
 @SystemApi
 public final class CarTaskViewClient {

@@ -9,6 +9,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.drawable.Icon;
 import android.media.session.MediaSession;
 import android.os.Bundle;
@@ -34,6 +35,7 @@ import com.google.android.car.kitchensink.KitchenSinkActivity;
 import com.google.android.car.kitchensink.R;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
@@ -111,6 +113,12 @@ public class NotificationFragment extends Fragment {
         initTestMessagesButton(view);
         initProgressButton(view);
         initProgressColorizedButton(view);
+        initProgressButtonWithActions(view);
+        initProgressIndeterminateButton(view);
+        initProgressIndeterminateColorizedButton(view);
+        initProgressIndeterminateButtonWithAction(view);
+        initProgressStyleButton(view);
+        initLiveUpdateButton(view);
         initNavigationButton(view);
         initMediaButton(view);
         initCallButton(view);
@@ -158,7 +166,7 @@ public class NotificationFragment extends Fragment {
                     .setContentTitle("Car Emergency")
                     .setContentText("Shows heads-up; Shows on top of the list; Does not group")
                     .setCategory(Notification.CATEGORY_CAR_EMERGENCY)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .build();
             mManager.notify(mCurrentNotificationId++, notification);
         });
@@ -174,7 +182,7 @@ public class NotificationFragment extends Fragment {
                     .setCategory(Notification.CATEGORY_CAR_WARNING)
                     .setColor(mContext.getColor(android.R.color.holo_orange_dark))
                     .setColorized(true)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .build();
             mManager.notify(mCurrentNotificationId++, notification);
         });
@@ -187,7 +195,7 @@ public class NotificationFragment extends Fragment {
                     .setCategory(Notification.CATEGORY_CAR_INFORMATION)
                     .setColor(mContext.getColor(android.R.color.holo_orange_light))
                     .setColorized(true)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .build();
             mManager.notify(mCurrentNotificationId++, notification);
         });
@@ -248,7 +256,7 @@ public class NotificationFragment extends Fragment {
                 v -> {
                     Notification.Builder builder = new Notification
                             .Builder(mContext, importance.getSelectedItem().toString())
-                            .setSmallIcon(R.drawable.car_ic_mode);
+                            .setSmallIcon(R.drawable.android_logo);
 
                     if (!category.getSelectedItem().toString().equals("None")) {
                         builder.setCategory(category.getSelectedItem().toString());
@@ -327,7 +335,7 @@ public class NotificationFragment extends Fragment {
                                 + "looooooong text. "
                                 + "Loooooooooooooooooooooong. "
                                 + "Loooooooooooooooooooooooooooooooooooooooooooooooooong.")
-                .setSmallIcon(R.drawable.car_ic_mode)
+                .setSmallIcon(R.drawable.android_logo)
                 .addAction(
                         new Notification.Action.Builder(
                                 null, "Long Action (no-op)", pendingIntent).build())
@@ -350,7 +358,7 @@ public class NotificationFragment extends Fragment {
             Notification notification = new Notification
                     .Builder(mContext, IMPORTANCE_DEFAULT_ID)
                     .setContentTitle("No heads-up; Importance Default; Groups")
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .build();
             mManager.notify(mCurrentNotificationId++, notification);
         });
@@ -362,7 +370,7 @@ public class NotificationFragment extends Fragment {
             Notification notification = new Notification.Builder(mContext, IMPORTANCE_LOW_ID)
                     .setContentTitle("Importance Low")
                     .setContentText("No heads-up; Below Importance Default; Groups")
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .build();
             mManager.notify(mCurrentNotificationId++, notification);
         });
@@ -374,7 +382,7 @@ public class NotificationFragment extends Fragment {
             Notification notification = new Notification.Builder(mContext, IMPORTANCE_MIN_ID)
                     .setContentTitle("Importance Min")
                     .setContentText("No heads-up; Below Importance Low; Groups")
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .build();
             mManager.notify(mCurrentNotificationId++, notification);
         });
@@ -394,7 +402,7 @@ public class NotificationFragment extends Fragment {
     private void initIncomingButton(View view) {
         view.findViewById(R.id.incoming_notificationbuilder_button).setOnClickListener(v -> {
             Notification notification = new Notification.Builder(mContext, IMPORTANCE_HIGH_ID)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setContentTitle("Unknown number")
                     .setContentText("Incoming call")
                     .setOngoing(true)
@@ -425,7 +433,7 @@ public class NotificationFragment extends Fragment {
                     intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
 
             Notification notification = new Notification.Builder(mContext, IMPORTANCE_HIGH_ID)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setContentTitle("Incoming call")
                     .setContentText("Incoming call from Chuck Norris")
                     .setStyle(notificationStyle)
@@ -441,11 +449,12 @@ public class NotificationFragment extends Fragment {
     private void initOngoingButton(View view) {
         view.findViewById(R.id.ongoing_button).setOnClickListener(v -> {
 
+            // Dismissible due to com.android.systemui.car.promoted_notifications Flag
             Notification notification = new Notification
                     .Builder(mContext, IMPORTANCE_DEFAULT_ID)
                     .setContentTitle("Persistent/Ongoing Notification")
-                    .setContentText("Cannot be dismissed; No heads-up; Importance default; Groups")
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setContentText("Dismissible; No heads-up; Importance default; Groups")
+                    .setSmallIcon(R.drawable.android_logo)
                     .setOngoing(true)
                     .build();
             mManager.notify(mCurrentNotificationId++, notification);
@@ -509,7 +518,7 @@ public class NotificationFragment extends Fragment {
                     .setContentText("Customizable Group chat (Text)")
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setStyle(messagingStyle)
                     .setAutoCancel(true)
                     .setColor(mContext.getColor(android.R.color.holo_green_light))
@@ -578,7 +587,7 @@ public class NotificationFragment extends Fragment {
                     .setContentText("Group chat")
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setStyle(messagingStyle)
                     .setAutoCancel(true)
                     .setColor(mContext.getColor(android.R.color.holo_green_light))
@@ -635,7 +644,7 @@ public class NotificationFragment extends Fragment {
                     .setContentText("Same Group chat (Text)")
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setStyle(messagingStyle)
                     .setAutoCancel(true)
                     .addAction(
@@ -670,7 +679,7 @@ public class NotificationFragment extends Fragment {
                     .setContentText("hi")
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setAutoCancel(true)
                     .setColor(mContext.getColor(android.R.color.holo_green_light))
                     .addAction(
@@ -712,7 +721,7 @@ public class NotificationFragment extends Fragment {
                     .setContentText("hi")
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setAutoCancel(true)
                     .setColor(mContext.getColor(android.R.color.holo_green_light))
                     .addAction(
@@ -761,7 +770,7 @@ public class NotificationFragment extends Fragment {
                             + "mute pending intent is provided by posting app")
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setAutoCancel(true)
                     .setColor(mContext.getColor(android.R.color.holo_green_light))
                     .addAction(
@@ -806,7 +815,7 @@ public class NotificationFragment extends Fragment {
                     .setContentText("hi")
                     .setShowWhen(true)
                     .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setAutoCancel(true)
                     .setColor(mContext.getColor(android.R.color.holo_green_light))
                     .addAction(
@@ -847,22 +856,41 @@ public class NotificationFragment extends Fragment {
         view.findViewById(R.id.progress_button).setOnClickListener(v -> {
             int id = mCurrentNotificationId++;
 
-            Notification notification = new Notification
-                    .Builder(mContext, IMPORTANCE_DEFAULT_ID)
+            Notification.Builder builder = getProgressBaseNotification()
                     .setContentTitle("Progress")
-                    .setOngoing(/* ongoing= */ true)
-                    .setContentText(
-                            "Doesn't show heads-up; Importance Default; Groups; Ongoing (cannot "
-                                    + "be dismissed)")
+                    .setProgress(/* max= */ 100, /* progress= */ 0, /* indeterminate= */ false);
+            mManager.notify(id, builder.build());
+
+            Runnable runnable = getProgressNotifUpdateRunnable(id, /* progress= */ 0,
+                    /* indeterminate= */ false, builder);
+            mUpdateRunnables.put(id, runnable);
+            mHandler.post(runnable);
+        });
+    }
+
+    private void initProgressButtonWithActions(View view) {
+        Intent intent = new Intent(mContext, KitchenSinkActivity.class);
+        PendingIntent pendingIntent = PendingIntent.getActivity(mContext, 0, intent,
+                PendingIntent.FLAG_IMMUTABLE);
+        Notification.Action action1 = new Notification.Action.Builder(
+                R.drawable.architecture, "architecture", pendingIntent)
+                .build();
+        Notification.Action action2 = new Notification.Action.Builder(
+                Icon.createWithResource(this.getContext(), R.drawable.archive),
+                "archive", pendingIntent).build();
+        view.findViewById(R.id.progress_button_actions).setOnClickListener(v -> {
+            int id = mCurrentNotificationId++;
+
+            Notification.Builder builder = getProgressBaseNotification()
+                    .setContentTitle("Progress (w/ 2 Actions)")
                     .setProgress(/* max= */ 100, /* progress= */ 0, /* indeterminate= */ false)
-                    .setContentInfo("0%")
-                    .setSmallIcon(R.drawable.car_ic_mode)
-                    .build();
-            mManager.notify(id, notification);
+                    .addAction(action1)
+                    .addAction(action2);
+            mManager.notify(id, builder.build());
 
             int progress = 0;
-            Runnable runnable = getProgressNotifUpdateRunnable(id, progress, /* isColorized= */
-                    false);
+            Runnable runnable = getProgressNotifUpdateRunnable(id, progress,
+                    /* indeterminate= */ false, builder);
             mUpdateRunnables.put(id, runnable);
             mHandler.post(runnable);
         });
@@ -872,50 +900,212 @@ public class NotificationFragment extends Fragment {
         view.findViewById(R.id.progress_button_colorized).setOnClickListener(v -> {
             int id = mCurrentNotificationId++;
 
-            Notification notification = new Notification
-                    .Builder(mContext, IMPORTANCE_DEFAULT_ID)
+            Notification.Builder builder = getProgressBaseNotification()
                     .setContentTitle("Progress (Colorized)")
-                    .setOngoing(/* ongoing= */ true)
-                    .setContentText(
-                            "Doesn't show heads-up; Importance Default; Groups; Ongoing (cannot "
-                                    + "be dismissed)")
                     .setProgress(/* max= */ 100, /* progress= */ 0, /* indeterminate= */ false)
-                    .setColor(mContext.getColor(android.R.color.holo_purple))
-                    .setContentInfo("0%")
-                    .setSmallIcon(R.drawable.car_ic_mode)
-                    .build();
-            mManager.notify(id, notification);
+                    .setColor(mContext.getColor(android.R.color.holo_purple));
+            mManager.notify(id, builder.build());
 
             int progress = 0;
-            Runnable runnable = getProgressNotifUpdateRunnable(id, progress, /* isColorized= */
-                    true);
+            Runnable runnable = getProgressNotifUpdateRunnable(id, progress,
+                    /* indeterminate= */ false, builder);
             mUpdateRunnables.put(id, runnable);
             mHandler.post(runnable);
         });
     }
 
-    private Runnable getProgressNotifUpdateRunnable(int id, int progress, boolean isColorized) {
+    private void initProgressIndeterminateButton(View view) {
+        view.findViewById(R.id.progress_button_indeterminate).setOnClickListener(v -> {
+            int id = mCurrentNotificationId++;
+
+            Notification.Builder builder = getProgressBaseNotification()
+                    .setContentTitle("Progress (Indeterminate)")
+                    .setProgress(/* max= */ 100, /* progress= */ 0, /* indeterminate= */ true);
+            mManager.notify(id, builder.build());
+
+            Runnable runnable = getProgressNotifUpdateRunnable(id, /* progress= */ 0,
+                    /* indeterminate= */ true, builder);
+            mUpdateRunnables.put(id, runnable);
+            mHandler.post(runnable);
+        });
+    }
+
+    private void initProgressIndeterminateColorizedButton(View view) {
+        view.findViewById(R.id.progress_button_colorized_indeterminate).setOnClickListener(v -> {
+            int id = mCurrentNotificationId++;
+
+            Notification.Builder builder = getProgressBaseNotification()
+                    .setContentTitle("Progress (Indeterminate Colorized)")
+                    .setProgress(/* max= */ 100, /* progress= */ 0, /* indeterminate= */ true)
+                    .setColor(mContext.getColor(android.R.color.holo_purple));
+            mManager.notify(id, builder.build());
+
+            Runnable runnable = getProgressNotifUpdateRunnable(id, /* progress= */ 0,
+                    /* indeterminate= */ true, builder);
+            mUpdateRunnables.put(id, runnable);
+            mHandler.post(runnable);
+        });
+    }
+
+    private void initProgressIndeterminateButtonWithAction(View view) {
+        Intent intent = new Intent(mContext, KitchenSinkActivity.class);
+        PendingIntent pendingIntent = PendingIntent.getActivity(mContext, 0, intent,
+                PendingIntent.FLAG_IMMUTABLE);
+        Notification.Action action = new Notification.Action.Builder(
+                R.drawable.architecture, "architecture", pendingIntent)
+                .build();
+        view.findViewById(R.id.progress_button_indeterminate_action).setOnClickListener(v -> {
+            int id = mCurrentNotificationId++;
+
+            Notification.Builder builder = getProgressBaseNotification()
+                    .setContentTitle("Progress (Indeterminate w/ Action)")
+                    .setProgress(/* max= */ 100, /* progress= */ 0, /* indeterminate= */ true)
+                    .addAction(action);
+            mManager.notify(id, builder.build());
+
+            Runnable runnable = getProgressNotifUpdateRunnable(id, /* progress= */ 0,
+                    /* indeterminate= */ true, builder);
+            mUpdateRunnables.put(id, runnable);
+            mHandler.post(runnable);
+        });
+    }
+
+    private Runnable getProgressNotifUpdateRunnable(int id, int progress, boolean indeterminate,
+            Notification.Builder builder) {
         Runnable runnable = () -> {
-            Notification.Builder builder = new Notification
-                    .Builder(mContext, IMPORTANCE_DEFAULT_ID)
-                    .setContentTitle("Progress")
-                    .setContentText("Doesn't show heads-up; Importance Default; Groups")
-                    .setProgress(/* max= */ 100, progress, /* indeterminate= */ false)
-                    .setOngoing(/* ongoing= */ true)
-                    .setContentInfo(progress + "%")
-                    .setSmallIcon(R.drawable.car_ic_mode);
-            if (isColorized) {
-                builder.setColor(mContext.getColor(android.R.color.holo_purple));
-            }
+            builder.setProgress(/* max= */ 100, progress, indeterminate)
+                    .setContentInfo(progress + "%");
             Notification updateNotification = builder.build();
             mManager.notify(id, updateNotification);
             if (progress + 5 <= 100) {
-                mHandler.postDelayed(getProgressNotifUpdateRunnable(id, progress + 5, isColorized),
-                        /* delayMillis= */ 1000);
+                mHandler.postDelayed(
+                        getProgressNotifUpdateRunnable(id, progress + 5, indeterminate,
+                                builder), /* delayMillis= */ 1000);
             }
         };
         mUpdateRunnables.put(id, runnable);
         return runnable;
+    }
+
+    private Notification.Builder getProgressBaseNotification() {
+        return new Notification.Builder(mContext, IMPORTANCE_DEFAULT_ID)
+                .setOngoing(/* ongoing= */ true)
+                .setContentText(
+                        "Doesn't show heads-up; Importance Default; Groups; Ongoing (cannot "
+                                + "be dismissed)")
+                .setContentInfo("0%")
+                .setSmallIcon(R.drawable.android_logo);
+    }
+
+    private void initProgressStyleButton(View view) {
+        view.findViewById(R.id.progress_style_button).setOnClickListener(v -> {
+            int id = mCurrentNotificationId++;
+            Notification.ProgressStyle style = new Notification.ProgressStyle()
+                    .addProgressSegment(
+                            new Notification.ProgressStyle.Segment(30).setColor(Color.RED))
+                    .addProgressSegment(
+                            new Notification.ProgressStyle.Segment(40).setColor(Color.BLUE))
+                    .addProgressSegment(
+                            new Notification.ProgressStyle.Segment(30).setColor(Color.GREEN))
+                    .addProgressPoint(
+                            new Notification.ProgressStyle.Point(10).setColor(Color.BLACK))
+                    .addProgressPoint(
+                            new Notification.ProgressStyle.Point(50).setColor(Color.BLACK))
+                    .addProgressPoint(
+                            new Notification.ProgressStyle.Point(90).setColor(Color.BLACK))
+                    .setProgressTrackerIcon(
+                            Icon.createWithResource(view.getContext(), R.drawable.car_ic_mode))
+                    .setProgressStartIcon(
+                            Icon.createWithResource(view.getContext(), R.drawable.avatar1))
+                    .setProgressEndIcon(
+                            Icon.createWithResource(view.getContext(), R.drawable.avatar2))
+                    .setProgress(0);
+
+            Notification n = new Notification.Builder(mContext, IMPORTANCE_DEFAULT_ID)
+                    .setContentTitle("Progress Style")
+                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setStyle(style)
+                    .build();
+            mManager.notify(id, n);
+
+            Runnable r = getProgressStyleUpdateRunnable(id, 0, style);
+            mUpdateRunnables.put(id, r);
+            mHandler.post(r);
+        });
+    }
+
+    private Runnable getProgressStyleUpdateRunnable(int id, int progress,
+            Notification.ProgressStyle style) {
+        return () -> {
+            style.setProgress(progress);
+
+            Notification.Builder builder = new Notification
+                    .Builder(mContext, IMPORTANCE_DEFAULT_ID)
+                    .setContentTitle("Progress Style")
+                    .setSmallIcon(R.drawable.android_logo)
+                    .setStyle(style);
+
+            mManager.notify(id, builder.build());
+
+            if (progress + 5 <= 100) {
+                Runnable nextRunnable = getProgressStyleUpdateRunnable(id, progress + 5, style);
+                mUpdateRunnables.put(id, nextRunnable);
+                mHandler.postDelayed(nextRunnable, 1000);
+            }
+        };
+    }
+
+    private void initLiveUpdateButton(View view) {
+        view.findViewById(R.id.promoted_ongoing).setOnClickListener(v -> {
+            int id = mCurrentNotificationId++;
+
+            // Dismissible due to com.android.systemui.car.promoted_notifications Flag
+            Notification notification = getLiveUpdateBaseNotification()
+                    .setContentTitle("Promoted Ongoing - Init")
+                    .setContentText("Promoted ongoing - dismissible once done, heads up")
+                    .setShortCriticalText("Init")
+                    .setProgress(/* max= */ 100, /* progress= */ 0, /* indeterminate= */ false)
+                    .build();
+            mManager.notify(id, notification);
+
+            int progress = 0;
+            Runnable runnable = getLiveUpdateRunnable(id, progress);
+            mUpdateRunnables.put(id, runnable);
+            mHandler.post(runnable);
+        });
+    }
+
+    private Runnable getLiveUpdateRunnable(int id, int progress) {
+        List<String> criticalList = Arrays.asList("Preparing", "Starting", "Processing", "Done");
+        String criticalText = criticalList.get(Math.min(Math.floorDiv(progress, 25), 3));
+        Runnable runnable = () -> {
+            Notification.Builder builder = getLiveUpdateBaseNotification()
+                    .setContentTitle("Promoted Ongoing (Dimissable) - " + criticalText)
+                    .setContentText("Promoted ongoing - dismissible, "
+                            + "retriggers in NC every update, heads up")
+                    .setShortCriticalText(criticalText)
+                    .setProgress(/* max= */ 100, progress, /* indeterminate= */ false);
+            if (progress >= 100) {
+                builder.setOngoing(false).setRequestPromotedOngoing(false);
+            }
+            Notification updateNotification = builder.build();
+            mManager.notify(id, updateNotification);
+            if (progress < 100) {
+                mHandler.postDelayed(getLiveUpdateRunnable(id, progress + 5),
+                        /* delayMillis= */ 2000);
+            }
+        };
+        mUpdateRunnables.put(id, runnable);
+        return runnable;
+    }
+
+    private Notification.Builder getLiveUpdateBaseNotification() {
+        return new Notification.Builder(mContext, IMPORTANCE_HIGH_ID)
+                .setSmallIcon(R.drawable.android_logo)
+                .setOngoing(true)
+                .setRequestPromotedOngoing(true)
+                // Set so the HUN does not keep re-triggered even after being dismissed to NC
+                .setOnlyAlertOnce(true);
     }
 
     private void initNavigationButton(View view) {
@@ -935,7 +1125,7 @@ public class NotificationFragment extends Fragment {
                             .setColor(mContext.getColor(android.R.color.holo_green_dark))
                             .setColorized(true)
                             .setSubText(mDistance + " ft")
-                            .setSmallIcon(R.drawable.car_ic_mode)
+                            .setSmallIcon(R.drawable.android_logo)
                             .setOnlyAlertOnce(true)
                             .build();
                     mManager.notify(id1, updateNotification);
@@ -964,7 +1154,7 @@ public class NotificationFragment extends Fragment {
                             .setColor(mContext.getColor(android.R.color.holo_green_dark))
                             .setColorized(true)
                             .setSubText(mDistance + " miles")
-                            .setSmallIcon(R.drawable.car_ic_mode)
+                            .setSmallIcon(R.drawable.android_logo)
                             .setOnlyAlertOnce(true)
                             .build();
                     mManager.notify(id2, updateNotification);
@@ -1021,7 +1211,7 @@ public class NotificationFragment extends Fragment {
                     .setContentText("Shows persistent heads-up")
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
-                    .setSmallIcon(R.drawable.car_ic_mode)
+                    .setSmallIcon(R.drawable.android_logo)
                     .setFullScreenIntent(pendingIntent, true)
                     .setColor(mContext.getColor(android.R.color.holo_red_light))
                     .setColorized(true)
@@ -1059,7 +1249,7 @@ public class NotificationFragment extends Fragment {
                 Notification notification = new Notification
                         .Builder(mContext, IMPORTANCE_HIGH_ID)
                         .setContentTitle("Group child " + i)
-                        .setSmallIcon(R.drawable.car_ic_mode)
+                        .setSmallIcon(R.drawable.android_logo)
                         .setGroup(groupKey)
                         .setSortKey(Integer.toString(6 - i))
                         .build();
@@ -1077,7 +1267,7 @@ public class NotificationFragment extends Fragment {
                 Notification notification = new Notification
                         .Builder(mContext, IMPORTANCE_DEFAULT_ID)
                         .setContentTitle("This notification should not group " + i)
-                        .setSmallIcon(R.drawable.car_ic_mode)
+                        .setSmallIcon(R.drawable.android_logo)
                         .setGroup(groupKey)
                         .setSortKey(Integer.toString(i))
                         .build();
@@ -1096,7 +1286,7 @@ public class NotificationFragment extends Fragment {
                 .setContentTitle("Notification with custom button icon")
                 .setContentText(
                         "Icons should be shown in the action buttons")
-                .setSmallIcon(R.drawable.car_ic_mode)
+                .setSmallIcon(R.drawable.android_logo)
                 .addAction(
                         new Notification.Action.Builder(
                                 R.drawable.architecture, "architecture", pendingIntent)
@@ -1127,7 +1317,7 @@ public class NotificationFragment extends Fragment {
         Notification notification = new Notification
                 .Builder(mContext, IMPORTANCE_HIGH_ID)
                 .setContentTitle("Self Canceling notification")
-                .setSmallIcon(R.drawable.car_ic_mode)
+                .setSmallIcon(R.drawable.android_logo)
                 .setContentIntent(pendingIntent)
                 .addAction(new Notification.Action.Builder(
                         null, "Click to cancel this notification", pendingIntent

@@ -71,24 +71,24 @@
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toEndOf="@+id/date">
-                    <com.android.systemui.car.statusicon.StatusIconView
+                    <com.android.systemui.car.statusicon.base.StatusIconView
                         android:layout_width="@dimen/car_quick_controls_entry_points_icon_width"
                         android:layout_height="match_parent"
                         android:layout_marginHorizontal="@dimen/car_padding_1"
                         android:layout_gravity="center"
-                        systemui:controller="com.android.systemui.car.statusicon.ui.LocationStatusIconController"/>
-                    <com.android.systemui.car.statusicon.StatusIconView
+                        systemui:controller="com.android.systemui.car.statusicon.location.LocationStatusIconController"/>
+                    <com.android.systemui.car.statusicon.base.StatusIconView
                         android:layout_width="@dimen/car_quick_controls_entry_points_icon_width"
                         android:layout_height="match_parent"
                         android:layout_marginHorizontal="@dimen/car_padding_1"
                         android:layout_gravity="center"
-                        systemui:controller="com.android.systemui.car.statusicon.ui.MobileSignalStatusIconController"/>
-                    <com.android.systemui.car.statusicon.StatusIconView
+                        systemui:controller="com.android.systemui.car.statusicon.mobile.MobileSignalStatusIconController"/>
+                    <com.android.systemui.car.statusicon.base.StatusIconView
                         android:layout_width="@dimen/car_quick_controls_entry_points_icon_width"
                         android:layout_height="match_parent"
                         android:layout_marginHorizontal="@dimen/car_padding_1"
                         android:layout_gravity="center"
-                        systemui:controller="com.android.systemui.car.statusicon.ui.WifiSignalStatusIconController"/>
+                        systemui:controller="com.android.systemui.car.statusicon.wifi.WifiSignalStatusIconController"/>
                 </LinearLayout>
             </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -105,17 +105,17 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
-                    <com.android.systemui.car.qc.SystemUIQCView
+                    <com.android.systemui.car.qc.base.SystemUIQCView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center"
                         app:remoteQCProvider="content://com.android.car.settings.qc/hotspot_row"/>
-                    <com.android.systemui.car.qc.SystemUIQCView
+                    <com.android.systemui.car.qc.base.SystemUIQCView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center"
                         app:remoteQCProvider="content://com.android.car.settings.qc/brightness_slider"/>
-                    <com.android.systemui.car.qc.SystemUIQCView
+                    <com.android.systemui.car.qc.base.SystemUIQCView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center"
@@ -134,16 +134,16 @@
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintEnd_toEndOf="parent">
-                <com.android.systemui.car.qc.QCFooterView
+                <com.android.systemui.car.qc.footer.base.QCFooterView
                     android:id="@+id/user_button"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     style="@style/QCFooterButtonViewStyle"
-                    app:controller="com.android.systemui.car.qc.QCUserPickerButtonController"
+                    app:controller="com.android.systemui.car.qc.footer.userpicker.QCUserPickerButtonController"
                     app:layout_constraintHorizontal_weight="9"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintEnd_toStartOf="@+id/settings_button">
-                    <com.android.systemui.car.systembar.element.layout.CarSystemBarImageView
+                    <com.android.systemui.car.flexibleui.layout.CarSystemBarImageView
                         android:id="@+id/user_icon"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
@@ -152,8 +152,8 @@
                         app:layout_constraintDimensionRatio="1:1"
                         app:layout_constraintStart_toStartOf="parent"
                         app:layout_constraintEnd_toStartOf="@+id/user_name_text"
-                        app:controller="com.android.systemui.car.systembar.UserNameImageViewController"/>
-                    <com.android.systemui.car.systembar.element.layout.CarSystemBarTextView
+                        app:controller="com.android.systemui.car.systembar.usernamepanel.UserNameImageViewController"/>
+                    <com.android.systemui.car.flexibleui.layout.CarSystemBarTextView
                         android:id="@+id/user_name_text"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
@@ -165,7 +165,7 @@
                         app:layout_constraintHorizontal_weight="1"
                         app:layout_constraintStart_toEndOf="@id/user_icon"
                         app:layout_constraintEnd_toStartOf="@+id/chevron_right"
-                        app:controller="com.android.systemui.car.systembar.UserNameTextViewController"/>
+                        app:controller="com.android.systemui.car.systembar.usernamepanel.UserNameTextViewController"/>
                     <ImageView
                         android:id="@+id/chevron_right"
                         android:layout_width="0dp"
@@ -176,9 +176,9 @@
                         app:layout_constraintDimensionRatio="1:1"
                         app:layout_constraintStart_toEndOf="@id/user_name_text"
                         app:layout_constraintEnd_toEndOf="parent"/>
-                </com.android.systemui.car.qc.QCFooterView>
+                </com.android.systemui.car.qc.footer.base.QCFooterView>
 
-                <com.android.systemui.car.qc.QCFooterView
+                <com.android.systemui.car.qc.footer.base.QCFooterView
                     android:id="@+id/settings_button"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
@@ -192,13 +192,13 @@
                         android:layout_height="match_parent"
                         android:src="@drawable/car_ic_settings_icon"
                         android:scaleType="fitCenter"/>
-                </com.android.systemui.car.qc.QCFooterView>
+                </com.android.systemui.car.qc.footer.base.QCFooterView>
 
-                <com.android.systemui.car.qc.QCFooterView
+                <com.android.systemui.car.qc.footer.base.QCFooterView
                     android:id="@+id/logout_button"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    app:controller="com.android.systemui.car.qc.QCLogoutButtonController"
+                    app:controller="com.android.systemui.car.qc.footer.logout.QCLogoutButtonController"
                     app:layout_constraintHorizontal_weight="2"
                     app:layout_constraintStart_toEndOf="@id/settings_button"
                     app:layout_constraintEnd_toStartOf="@+id/screen_off_button"
@@ -208,13 +208,13 @@
                         android:layout_height="match_parent"
                         android:src="@drawable/car_ic_logout"
                         android:scaleType="fitCenter"/>
-                </com.android.systemui.car.qc.QCFooterView>
+                </com.android.systemui.car.qc.footer.base.QCFooterView>
 
-                <com.android.systemui.car.qc.QCFooterView
+                <com.android.systemui.car.qc.footer.base.QCFooterView
                     android:id="@+id/screen_off_button"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    app:controller="com.android.systemui.car.qc.QCScreenOffButtonController"
+                    app:controller="com.android.systemui.car.qc.footer.screenoff.QCScreenOffButtonController"
                     app:layout_constraintHorizontal_weight="2"
                     app:layout_constraintStart_toEndOf="@id/logout_button"
                     app:layout_constraintEnd_toEndOf="parent"
@@ -224,7 +224,7 @@
                         android:layout_height="match_parent"
                         android:src="@drawable/car_ic_power"
                         android:scaleType="fitCenter"/>
-                </com.android.systemui.car.qc.QCFooterView>
+                </com.android.systemui.car.qc.footer.base.QCFooterView>
             </androidx.constraintlayout.widget.ConstraintLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
     </com.android.car.ui.FocusArea>

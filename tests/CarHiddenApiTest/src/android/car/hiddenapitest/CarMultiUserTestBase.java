@@ -76,7 +76,7 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
 
     private static final String NEW_USER_NAME_PREFIX = "CarApiTest.";
 
-    private static final int sMaxNumberUsersBefore = UserManager.getMaxSupportedUsers();
+    private static final int sMaxNumberUsersBefore = UserManager.getMaxSwitchableUsers();
     private static boolean sChangedMaxNumberUsers;
 
     protected CarOccupantZoneManager mCarOccupantZoneManager;
@@ -202,7 +202,7 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
     protected static void setupMaxNumberOfUsers(int requiredUsers) {
         if (sMaxNumberUsersBefore < requiredUsers) {
             sChangedMaxNumberUsers = true;
-            Log.i(TAG, "Increasing maximizing number of users from " + sMaxNumberUsersBefore
+            Log.i(TAG, "Increasing max switchable users from " + sMaxNumberUsersBefore
                     + " to " + requiredUsers);
             setMaxSupportedUsers(requiredUsers);
         }
@@ -210,7 +210,7 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
 
     protected static void restoreMaxNumberOfUsers() {
         if (sChangedMaxNumberUsers) {
-            Log.i(TAG, "Restoring maximum number of users to " + sMaxNumberUsersBefore);
+            Log.i(TAG, "Restoring max switchable users to " + sMaxNumberUsersBefore);
             setMaxSupportedUsers(sMaxNumberUsersBefore);
         }
     }

@@ -17,6 +17,7 @@
 package com.android.car;
 
 import static android.car.hardware.CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS;
+import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 import static com.android.car.internal.common.CommonConstants.EMPTY_INT_ARRAY;
@@ -74,6 +75,7 @@ import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.InputSanitizationUtils;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
 import com.android.car.internal.property.PropIdAreaId;
+import com.android.car.internal.property.PropertyStatusUtils;
 import com.android.car.internal.property.RawPropertyValue;
 import com.android.car.internal.property.SubscriptionManager;
 import com.android.car.internal.util.ArrayUtils;
@@ -192,7 +194,7 @@ public class CarPropertyService extends ICarProperty.Stub
     private final SparseArray<SparseArray<CarPropertyServiceClient>> mSetOpClientByAreaIdByPropId =
             new SparseArray<>();
     private final String mClassName = getClass().getSimpleName();
-    private final HandlerThread mHandlerThread = CarServiceUtils.getHandlerThread(mClassName);
+    private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(mClassName);
     private final Handler mHandler = new Handler(mHandlerThread.getLooper());
     // Use SparseArray instead of map to save memory.
     @GuardedBy("mLock")
@@ -474,13 +476,37 @@ public class CarPropertyService extends ICarProperty.Stub
             return client;
         }
         client = new CarPropertyServiceClient(carPropertyEventListener,
-                this::unregisterListenerBinderForProps);
+                this::unregisterListenerBinderForProps,
+                canReadVendorStatus());
         if (client.isDead()) {
             Slogf.w(TAG, "the ICarPropertyEventListener is already dead");
             return null;
         }
         mClientMap.put(listenerBinder, client);
         return client;
+    }
+
+    /**
+     * Gets whether the current context can read vendor property status.
+     *
+     * This must be called within a binder call context.
+     */
+    private boolean canReadVendorStatus() {
+        return mFeatureFlags.carPropertyStatusDetailedNotAvailable()
+                && mContext.checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS)
+                == PERMISSION_GRANTED;
+    }
+
+    /**
+     * Gets whether the current context can read the vendor error code.
+     *
+     * <p>This must be called within a binder call context.
+     */
+    private boolean canReadVendorErrorCode() {
+        return !mFeatureFlags.carPropertyVendorErrorCodePermission()
+                || mContext.checkCallingOrSelfPermission(
+                                Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE)
+                        == PERMISSION_GRANTED;
     }
 
     @Override
@@ -647,24 +673,40 @@ public class CarPropertyService extends ICarProperty.Stub
             int areaId = propIdAreaId.areaId;
             CarPropertyValue carPropertyValue = null;
             try {
-                carPropertyValue = getProperty(propertyId, areaId);
+                carPropertyValue = getProperty(propertyId, areaId, canReadVendorStatus());
             } catch (ServiceSpecificException e) {
                 Slogf.w(TAG, "Get initial carPropertyValue for registerCallback failed -"
                                 + " property ID: %s, area ID %s, exception: %s",
                         VehiclePropertyIds.toString(propertyId), toAreaIdString(propertyId, areaId),
                         e);
-                int errorCode = CarPropertyErrorCodes.getVhalSystemErrorCode(e.errorCode);
-                long timestampNanos = SystemClock.elapsedRealtimeNanos();
+                int systemErrorCode = CarPropertyErrorCodes.getVhalSystemErrorCode(e.errorCode);
                 CarPropertyConfig<?> carPropertyConfig = getCarPropertyConfig(propertyId);
                 Object defaultValue = CarPropertyHelper.getDefaultValue(
                         carPropertyConfig.getPropertyType());
-                if (CarPropertyErrorCodes.isNotAvailableVehicleHalStatusCode(errorCode)) {
-                    carPropertyValue = new CarPropertyValue<>(propertyId, areaId,
-                            CarPropertyValue.STATUS_UNAVAILABLE, timestampNanos, defaultValue);
+                CarPropertyValue.Builder<?> builder =
+                        new CarPropertyValue.Builder(propertyId, areaId)
+                                .setTimestampNanos(SystemClock.elapsedRealtimeNanos())
+                                .setValue(defaultValue);
+                if (CarPropertyErrorCodes.isNotAvailableVehicleHalStatusCode(systemErrorCode)) {
+                    if (mFeatureFlags.carPropertyStatusDetailedNotAvailable()) {
+                        builder.setSystemStatus(
+                                PropertyStatusUtils.getNotAvailablePropertyStatusFromStatusCode(
+                                        systemErrorCode));
+                    } else {
+                        builder.setSystemStatus(CarPropertyValue.STATUS_UNAVAILABLE);
+                    }
                 } else {
-                    carPropertyValue = new CarPropertyValue<>(propertyId, areaId,
-                            CarPropertyValue.STATUS_ERROR, timestampNanos, defaultValue);
+                    builder.setSystemStatus(CarPropertyValue.STATUS_ERROR);
                 }
+                if (mFeatureFlags.carPropertyStatusDetailedNotAvailable()) {
+                    // Vendor StatusCode and VehiclePropertyStatus values map one-to-one as defined
+                    // in VHAL interface.
+                    // CarPropertyServiceClient has logic to filter out the vendor status if the
+                    // client does not have permission to read the vendor status.
+                    builder.setVendorStatus(
+                            CarPropertyErrorCodes.getVhalVendorErrorCode(e.errorCode));
+                }
+                carPropertyValue = builder.build();
             } catch (Exception e) {
                 // Do nothing.
                 Slogf.e(TAG, "Get initial carPropertyValue for registerCallback failed -"
@@ -837,16 +879,9 @@ public class CarPropertyService extends ICarProperty.Stub
 
     @Nullable
     private <V> V runSyncOperationCheckLimit(Callable<V> c) {
-        synchronized (mLock) {
-            if (mSyncGetSetPropertyOpCount >= SYNC_GET_SET_PROPERTY_OP_LIMIT) {
-                mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
-                throw new ServiceSpecificException(SYNC_OP_LIMIT_TRY_AGAIN);
-            }
-            mSyncGetSetPropertyOpCount += 1;
-            mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
-            if (DBG) {
-                Slogf.d(TAG, "mSyncGetSetPropertyOpCount: %d", mSyncGetSetPropertyOpCount);
-            }
+        boolean isHandlerThread = Thread.currentThread() == mHandlerThread;
+        if (!isHandlerThread) {
+            tryIncrementSyncOpCount();
         }
         try {
             Trace.traceBegin(TRACE_TAG, "call sync operation");
@@ -858,17 +893,48 @@ public class CarPropertyService extends ICarProperty.Stub
             return null;
         } finally {
             Trace.traceEnd(TRACE_TAG);
-            synchronized (mLock) {
-                mSyncGetSetPropertyOpCount -= 1;
-                if (DBG) {
-                    Slogf.d(TAG, "mSyncGetSetPropertyOpCount: %d", mSyncGetSetPropertyOpCount);
-                }
+            if (!isHandlerThread) {
+                decrementSyncOpCount();
+            }
+        }
+    }
+
+    private void tryIncrementSyncOpCount() throws ServiceSpecificException {
+        synchronized (mLock) {
+            if (mSyncGetSetPropertyOpCount >= SYNC_GET_SET_PROPERTY_OP_LIMIT) {
+                mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
+                throw new ServiceSpecificException(SYNC_OP_LIMIT_TRY_AGAIN);
+            }
+            mSyncGetSetPropertyOpCount += 1;
+            mConcurrentSyncOperationHistogram.logSample(mSyncGetSetPropertyOpCount);
+            if (DBG) {
+                Slogf.d(
+                        TAG,
+                        "Increment mSyncGetSetPropertyOpCount: %d",
+                        mSyncGetSetPropertyOpCount);
+            }
+        }
+    }
+
+    private void decrementSyncOpCount() {
+        synchronized (mLock) {
+            mSyncGetSetPropertyOpCount -= 1;
+            if (DBG) {
+                Slogf.d(
+                        TAG,
+                        "Decrement mSyncGetSetPropertyOpCount: %d",
+                        mSyncGetSetPropertyOpCount);
             }
         }
     }
 
     @Override
     public CarPropertyValue getProperty(int propertyId, int areaId)
+            throws IllegalArgumentException, ServiceSpecificException {
+        return getProperty(propertyId, areaId, canReadVendorErrorCode());
+    }
+
+    private CarPropertyValue getProperty(int propertyId, int areaId, boolean canReadVendorErrorCode)
             throws IllegalArgumentException, ServiceSpecificException {
         validateGetParameters(propertyId, areaId);
         Trace.traceBegin(TRACE_TAG, "CarPropertyValue#getProperty");
@@ -877,6 +943,11 @@ public class CarPropertyService extends ICarProperty.Stub
             return runSyncOperationCheckLimit(() -> {
                 return mPropertyHalService.getProperty(propertyId, areaId);
             });
+        } catch (ServiceSpecificException e) {
+            if (!canReadVendorErrorCode) {
+                throwWithFilteredVendorErrorCode(e);
+            }
+            throw e;
         } finally {
             if (DBG) {
                 Slogf.d(TAG, "Latency of getPropertySync is: %f", (float) (System
@@ -940,17 +1011,28 @@ public class CarPropertyService extends ICarProperty.Stub
         validateSetParameters(carPropertyValue);
         long currentTimeMs = System.currentTimeMillis();
 
-        runSyncOperationCheckLimit(() -> {
-            mPropertyHalService.setProperty(carPropertyValue);
-            return null;
-        });
+        try {
+            runSyncOperationCheckLimit(
+                    () -> {
+                        mPropertyHalService.setProperty(carPropertyValue);
+                        return null;
+                    });
+        } catch (ServiceSpecificException e) {
+            if (!canReadVendorErrorCode()) {
+                throwWithFilteredVendorErrorCode(e);
+            }
+            throw e;
+        }
 
         IBinder listenerBinder = iCarPropertyEventListener.asBinder();
         synchronized (mLock) {
             CarPropertyServiceClient client = mClientMap.get(listenerBinder);
             if (client == null) {
+                // For the subscription client to listen to property update events, we do not
+                // care about vendor property status.
                 client = new CarPropertyServiceClient(iCarPropertyEventListener,
-                        this::unregisterListenerBinderForProps);
+                        this::unregisterListenerBinderForProps,
+                        /* canReadVendorStatus= */ false);
             }
             if (client.isDead()) {
                 Slogf.w(TAG, "the ICarPropertyEventListener is already dead");
@@ -1113,8 +1195,12 @@ public class CarPropertyService extends ICarProperty.Stub
             validateGetParameters(getPropertyServiceRequests.get(i).getPropertyId(),
                     getPropertyServiceRequests.get(i).getAreaId());
         }
-        mPropertyHalService.getCarPropertyValuesAsync(getPropertyServiceRequests,
-                asyncPropertyResultCallback, timeoutInMs, currentTime);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                getPropertyServiceRequests,
+                asyncPropertyResultCallback,
+                timeoutInMs,
+                currentTime,
+                canReadVendorErrorCode());
         if (DBG) {
             Slogf.d(TAG, "Latency of getPropertyAsync is: %f", (float) (System
                     .currentTimeMillis() - currentTime));
@@ -1163,8 +1249,12 @@ public class CarPropertyService extends ICarProperty.Stub
                 validateGetParameters(propertyId, areaId);
             }
         }
-        mPropertyHalService.setCarPropertyValuesAsync(setPropertyServiceRequestList,
-                asyncPropertyResultCallback, timeoutInMs, currentTime);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                setPropertyServiceRequestList,
+                asyncPropertyResultCallback,
+                timeoutInMs,
+                currentTime,
+                canReadVendorErrorCode());
         if (DBG) {
             Slogf.d(TAG, "Latency of setPropertyAsync is: %f", (float) (System
                     .currentTimeMillis() - currentTime));
@@ -1630,5 +1720,18 @@ public class CarPropertyService extends ICarProperty.Stub
         }
         // We don't check for other type of properties.
         return true;
+    }
+
+    private static void throwWithFilteredVendorErrorCode(ServiceSpecificException e)
+            throws ServiceSpecificException {
+        // ErrorCode SYNC_OP_LIMIT_TRY_AGAIN is CarService specific and does not exist in VHAL.
+        if (e.errorCode == SYNC_OP_LIMIT_TRY_AGAIN) {
+            throw e;
+        }
+        int vhalErrorCode = CarPropertyErrorCodes.getVhalSystemErrorCode(e.errorCode);
+        ServiceSpecificException filteredException =
+                new ServiceSpecificException(vhalErrorCode, e.getMessage());
+        filteredException.setStackTrace(e.getStackTrace());
+        throw filteredException;
     }
 }

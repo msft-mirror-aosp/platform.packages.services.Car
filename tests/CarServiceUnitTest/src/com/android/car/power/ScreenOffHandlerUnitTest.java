@@ -896,7 +896,7 @@ public final class ScreenOffHandlerUnitTest extends AbstractExtendedMockitoTestC
 
     private Display createMockDisplay(int displayId, int displayPort) {
         Display display = mock(Display.class);
-        DisplayAddress.Physical displayAddress = mock(DisplayAddress.Physical.class);
+        DisplayAddress.StablePhysical displayAddress = mock(DisplayAddress.StablePhysical.class);
         when(displayAddress.getPort()).thenReturn(displayPort);
         when(display.getDisplayId()).thenReturn(displayId);
         when(display.getAddress()).thenReturn(displayAddress);
@@ -974,8 +974,39 @@ public final class ScreenOffHandlerUnitTest extends AbstractExtendedMockitoTestC
         }
 
         private int getDisplayPort(Display display) {
-            DisplayAddress.Physical address = (DisplayAddress.Physical) display.getAddress();
+            DisplayAddress.StablePhysical address =
+                    (DisplayAddress.StablePhysical) display.getAddress();
             return address.getPort();
+        }
+    }
+
+    @Test
+    public void testInit_autoPowerSavingDisabled_setsDisplayStateOnAtBoot() throws Exception {
+        when(mResources.getBoolean(R.bool.config_enablePassengerDisplayPowerSaving))
+                .thenReturn(false);
+
+        List<OccupantZoneInfo> occupantZoneInfos = mCarOccupantZoneService.getAllOccupantZones();
+
+        List<Integer> displayIds = new ArrayList<>();
+
+        int displayIdCounter = 10;
+        for (OccupantZoneInfo info : occupantZoneInfos) {
+            int mainDisplayId = displayIdCounter++;
+            int secondaryDisplayId = displayIdCounter++;
+            displayIds.add(mainDisplayId);
+            displayIds.add(secondaryDisplayId);
+            when(mCarOccupantZoneService.getAllDisplaysForOccupantZone(info.zoneId))
+                    .thenReturn(new int[] { mainDisplayId, secondaryDisplayId });
+        }
+
+        ScreenOffHandler handler = new ScreenOffHandler(mContext, mSystemInterface,
+                mTestLooper.getLooper(), mClock::now);
+        handler.init();
+        bootComplete();
+        mTestLooper.dispatchAll();
+
+        for (int displayId : displayIds) {
+            verify(mSystemInterface).setDisplayState(displayId, true);
         }
     }
 

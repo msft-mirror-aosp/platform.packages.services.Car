@@ -31,6 +31,7 @@ cc_defaults {
     static_libs: [
         "android.car.feature-aconfig-cpp",
         "libvhalclient",
+        "libwatchdog_properties",
     ],
     defaults: [
         "aconfig_lib_cc_shared_link.defaults",
@@ -47,7 +48,7 @@ cc_library {
         "libwatchdogbase_io_overuse_monitor_defaults",
     ],
     srcs: [
-        "src/IoOveruseMonitorWrapper.cpp",
+        "src/IoOveruseMonitor.cpp",
         "src/PerformanceProfiler.cpp",
         "src/PressureMonitor.cpp",
         "src/ProcStatCollector.cpp",
@@ -93,7 +94,6 @@ cc_test {
         "tests/WatchdogServiceHelperTest.cpp",
     ],
     srcs: [
-        "tests/IoOveruseMonitorWrapperTest.cpp",
         "tests/PerformanceProfilerTest.cpp",
         "tests/PressureMonitorTest.cpp",
         "tests/ProcPidDir.cpp",
@@ -212,9 +212,10 @@ vintf_fragment {
     src: "pilot_carwatchdogd.xml",
 }
 
+// TODO(b/446201877): Rename to carwatchdogd
 cc_binary {
-    // TODO(b/402205801): Add a feature flag to build carwatchdogd
     name: "pilot_carwatchdogd",
+    stem: "carwatchdogd",
     defaults: [
         "pilot_carwatchdogd_defaults",
         "libpilotwatchdog_service_manager_defaults",
@@ -222,6 +223,11 @@ cc_binary {
     srcs: [
         "src/main.cpp",
     ],
+    enabled: select(release_flag("RELEASE_CAR_FRAMEWORK_WATCHDOG_FLASHMEMORY_REFACTOR"), {
+        true: true,
+        default: false,
+    }),
+    init_rc: ["pilot_carwatchdogd.rc"],
     shared_libs: [
         "android.hardware.automotive.vehicle@2.0",
     ],
@@ -230,7 +236,7 @@ cc_binary {
     ],
     vintf_fragment_modules: ["pilot_carwatchdogd.xml"],
     required: [
-        "pilot_system_resource_overuse_configuration.xml",
-        "pilot_third_party_resource_overuse_configuration.xml",
+        "system_resource_overuse_configuration.xml",
+        "third_party_resource_overuse_configuration.xml",
     ],
 }

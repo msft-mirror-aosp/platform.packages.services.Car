@@ -32,6 +32,7 @@ import static android.car.hardware.property.VehicleHalStatusCode.STATUS_NOT_AVAI
 import static android.car.hardware.property.VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SAFETY;
 import static android.car.hardware.property.VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_HIGH;
 import static android.car.hardware.property.VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_LOW;
+import static android.car.hardware.property.VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED;
 import static android.car.hardware.property.VehicleHalStatusCode.STATUS_TRY_AGAIN;
 
 import static com.android.car.hal.property.HalPropertyDebugUtils.toAreaIdString;
@@ -244,6 +245,7 @@ public class PropertyHalService extends HalServiceBase {
         private final @AsyncRequestType int mRequestType;
         private final VehicleStubCallback mVehicleStubCallback;
         private final long mAsyncRequestStartTime;
+        private final boolean mCanReadVendorErrorCode;
         private boolean mSetRequestSent;
         private long mUpdateTimestampNanos;
         private boolean mValueUpdated;
@@ -258,12 +260,13 @@ public class PropertyHalService extends HalServiceBase {
         AsyncPropRequestInfo(@AsyncRequestType int requestType,
                 AsyncPropertyServiceRequest propMgrRequest,
                 long timeoutUptimeMs, VehicleStubCallback vehicleStubCallback,
-                long asyncRequestStartTime) {
+                long asyncRequestStartTime, boolean canReadVendorErrorCode) {
             mPropMgrRequest = propMgrRequest;
             mTimeoutUptimeMs = timeoutUptimeMs;
             mRequestType = requestType;
             mVehicleStubCallback = vehicleStubCallback;
             mAsyncRequestStartTime = asyncRequestStartTime;
+            mCanReadVendorErrorCode = canReadVendorErrorCode;
         }
 
         private @AsyncRequestType int getRequestType() {
@@ -296,6 +299,10 @@ public class PropertyHalService extends HalServiceBase {
         }
 
         GetSetValueResult toErrorResult(CarPropertyErrorCodes errorCodes) {
+            if (!mCanReadVendorErrorCode) {
+                return GetSetValueResult.newErrorResult(
+                        getManagerRequestId(), errorCodes.cloneWithVendorErrorCodeFiltered());
+            }
             return GetSetValueResult.newErrorResult(getManagerRequestId(), errorCodes);
         }
 
@@ -462,7 +469,7 @@ public class PropertyHalService extends HalServiceBase {
     private final VehicleHal mVehicleHal;
     private final HalPropValueBuilder mPropValueBuilder;
     private final HandlerThread mHandlerThread =
-            CarServiceUtils.getHandlerThread(getClass().getSimpleName());
+            CarServiceUtils.acquireHandlerThread(getClass().getSimpleName());
     private final Handler mHandler = new Handler(mHandlerThread.getLooper());
     private final TimeoutCallback mTimeoutCallback = new AsyncRequestTimeoutCallback();
 
@@ -628,13 +635,16 @@ public class PropertyHalService extends HalServiceBase {
                 // Get the current time after obtaining lock since it might take some time to get
                 // the lock.
                 long currentUptimeMs = SystemClock.uptimeMillis();
-                for (int i = 0; i < retryRequests.size(); i++) {
-                    AsyncPropRequestInfo requestInfo = retryRequests.get(i);
+                for (AsyncPropRequestInfo requestInfo : retryRequests) {
                     requestInfo.incrementRetryCount();
-                    long timeoutUptimeMs = requestInfo.getTimeoutUptimeMs();
-                    if (timeoutUptimeMs <= currentUptimeMs) {
+                    if (requestInfo.getTimeoutUptimeMs() <= currentUptimeMs) {
                         // The request already expired.
                         generateTimeoutResult(requestInfo, timeoutGetResults, timeoutSetResults);
+                        continue;
+                    }
+                    if (requestInfo.getRequestType() == GET_INITIAL_VALUE_FOR_SET
+                            && !isAssocSetRequestValidLocked(requestInfo)) {
+                        // Ignore this request as the associated set request is no longer valid.
                         continue;
                     }
 
@@ -644,19 +654,30 @@ public class PropertyHalService extends HalServiceBase {
                     pendingRetryRequests.add(requestInfo);
 
                     switch (requestInfo.getRequestType()) {
-                        case GET: // fallthrough
-                        case GET_INITIAL_VALUE_FOR_SET:
-                            vehicleStubAsyncGetRequests.add(vehicleStubAsyncRequest);
-                            break;
-                        case SET:
+                        case GET, GET_INITIAL_VALUE_FOR_SET ->
+                                vehicleStubAsyncGetRequests.add(vehicleStubAsyncRequest);
+                        case SET -> {
                             vehicleStubAsyncSetRequests.add(vehicleStubAsyncRequest);
-                            break;
+                            if (requestInfo.isWaitForPropertyUpdate()) {
+                                registerWaitingSetRequestInfoLocked(requestInfo);
+                                AsyncGetSetRequest initValueVehicleStubRequest =
+                                        prepareGetInitialValueRequestLocked(
+                                                requestInfo, this, pendingRetryRequests);
+                                vehicleStubAsyncGetRequests.add(initValueVehicleStubRequest);
+                            }
+                        }
                     }
                 }
 
                 // We already marked all the input requests as finished. Now for the new retry
                 // requests, we need to put them back into the pending request pool.
                 mPendingAsyncRequests.addPendingRequests(pendingRetryRequests);
+
+                try {
+                    updateSubscriptionRateLocked();
+                } catch (ServiceSpecificException e) {
+                    Slogf.e(TAG, "Failed to update subscription rate after retry", e);
+                }
             }
 
             sendGetValueResults(timeoutGetResults);
@@ -667,6 +688,37 @@ public class PropertyHalService extends HalServiceBase {
             if (!vehicleStubAsyncSetRequests.isEmpty()) {
                 mVehicleHal.setAsync(vehicleStubAsyncSetRequests, this);
             }
+        }
+
+        @GuardedBy("mLock")
+        private boolean isAssocSetRequestValidLocked(AsyncPropRequestInfo requestInfo) {
+            AsyncPropRequestInfo assocSet = requestInfo.getAssocSetValueRequestInfo();
+            if (assocSet == null) {
+                Slogf.w(TAG, "GET_INITIAL_VALUE request has no associated SET request, skip retry");
+                return false;
+            }
+
+            boolean isAssocSetPending =
+                    getPendingAsyncPropRequestInfoLocked(assocSet.getServiceRequestId()) != null;
+            if (!isAssocSetPending) {
+                Slogf.i(
+                        TAG,
+                        "Associated SET request is no longer pending, skip retry of"
+                                + " GET_INITIAL_VALUE");
+                return false;
+            }
+
+            boolean isSameInitValueRequest =
+                    assocSet.getAssocGetInitValueRequestInfo() == requestInfo;
+            if (!isSameInitValueRequest) {
+                Slogf.i(
+                        TAG,
+                        "Associated SET request has been replaced with a new GET_INITIAL_VALUE"
+                                + " request, skip retry");
+                return false;
+            }
+
+            return true;
         }
 
         IBinder getClientBinder() {
@@ -703,18 +755,17 @@ public class PropertyHalService extends HalServiceBase {
                         CarPropertyErrorCodes.ERROR_CODES_INTERNAL);
             }
             HalPropValue halPropValue = getVehicleStubAsyncResult.getHalPropValue();
-            if (halPropValue.getStatus() == VehiclePropertyStatus.UNAVAILABLE) {
+            var propertyStatus = halPropValue.getStatus();
+            if (propertyStatus != VehiclePropertyStatus.AVAILABLE) {
                 return clientRequestInfo.toErrorResult(
-                        CarPropertyErrorCodes.ERROR_CODES_NOT_AVAILABLE);
-            }
-            if (halPropValue.getStatus() != VehiclePropertyStatus.AVAILABLE) {
-                return clientRequestInfo.toErrorResult(
-                        CarPropertyErrorCodes.ERROR_CODES_INTERNAL);
+                        propertyStatusToCarPropertyErrorCodes(propertyStatus));
             }
 
             try {
-                return clientRequestInfo.toGetValueResult(
-                        halPropValue.toCarPropertyValue(mgrPropId, halPropConfig));
+                // Vendor property status is only exposed through subscription.
+                var carPropertyValue = halPropValue.toCarPropertyValue(mgrPropId, halPropConfig,
+                        /* isSimulationPropId= */ false, /* readVendorStatus= */ false);
+                return clientRequestInfo.toGetValueResult(carPropertyValue);
             } catch (IllegalStateException e) {
                 Slogf.e(TAG, e,
                         "Cannot convert halPropValue to carPropertyValue, property: %s, areaId: %d",
@@ -844,6 +895,9 @@ public class PropertyHalService extends HalServiceBase {
                     var errorCodes = setVehicleStubAsyncResult.getCarPropertyErrorCodes();
                     if (errorCodes.isTryAgain()) {
                         // The request might need to be retried.
+                        if (DBG) {
+                            Slogf.d(TAG, "request: %s try again", clientRequestInfo);
+                        }
                         retryRequests.add(clientRequestInfo);
                         removePendingAsyncPropRequestInfoLocked(clientRequestInfo);
                         continue;
@@ -991,6 +1045,33 @@ public class PropertyHalService extends HalServiceBase {
         }
 
         return pendingSetValueRequest.toSetValueResult(updateTimestampNanos);
+    }
+
+    @GuardedBy("mLock")
+    private void registerWaitingSetRequestInfoLocked(AsyncPropRequestInfo setRequestInfo) {
+        int halPropId = managerToHalPropId(setRequestInfo.getPropertyId());
+        // We already checked in {@code carPropertyValueToHalPropValueLocked} inside
+        // {@code prepareVehicleStubRequests}, this is guaranteed not to be null.
+        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get(halPropId);
+
+        setRequestInfo.parseClientUpdateRateHz(halPropConfig.toCarPropertyConfig(
+                setRequestInfo.getPropertyId(), mPropertyHalServiceConfigs));
+
+        if (mHalPropIdToWaitingUpdateRequestInfo.get(halPropId) == null) {
+            mHalPropIdToWaitingUpdateRequestInfo.put(halPropId, new ArrayList<>());
+        }
+        mHalPropIdToWaitingUpdateRequestInfo.get(halPropId).add(setRequestInfo);
+        // Internally subscribe to the propId, areaId for property update events.
+        // We use the pending async service request ID as client key.
+        // Enable VUR for continuous since we only want to know when the value is
+        // updated.
+        boolean enableVur = (halPropConfig
+                .getChangeMode() == CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
+        mSubManager.stageNewOptions(new ClientType(setRequestInfo.getServiceRequestId()),
+                // Note that we use halPropId instead of mgrPropId in mSubManager.
+                List.of(newCarSubscription(halPropId,
+                        new int[] { setRequestInfo.getAreaId() },
+                        setRequestInfo.getUpdateRateHz(), enableVur)));
     }
 
     /**
@@ -1218,15 +1299,11 @@ public class PropertyHalService extends HalServiceBase {
             }
         }
         halPropValue = mVehicleHal.get(halPropId, areaId);
+        CarPropertyValue result;
         try {
-            CarPropertyValue result = halPropValue.toCarPropertyValue(mgrPropId, halPropConfig);
-            synchronized (mLock) {
-                if (!isStaticAndSystemPropertyLocked(mgrPropId)) {
-                    return result;
-                }
-                mStaticPropertyIdAreaIdCache.put(mgrPropId, areaId, result);
-                return result;
-            }
+            // Vendor property status is only exposed through subscription.
+            result = halPropValue.toCarPropertyValue(mgrPropId, halPropConfig,
+                    /* isSimulationPropId= */ false, /* readVendorStatus= */ false);
         } catch (IllegalStateException e) {
             throw new ServiceSpecificException(STATUS_INTERNAL_ERROR,
                     "Cannot convert halPropValue to carPropertyValue, property: "
@@ -1234,6 +1311,13 @@ public class PropertyHalService extends HalServiceBase {
                     + toAreaIdString(halPropId, areaId)
                     + ", exception: " + e);
         }
+        synchronized (mLock) {
+            if (!isStaticAndSystemPropertyLocked(mgrPropId)) {
+                return result;
+            }
+            mStaticPropertyIdAreaIdCache.put(mgrPropId, areaId, result);
+        }
+        return result;
     }
 
     /**
@@ -2034,8 +2118,10 @@ public class PropertyHalService extends HalServiceBase {
                             halPropValue);
                 }
                 try {
+                    // Vendor property status might be exposed via property events.
                     CarPropertyValue<?> carPropertyValue = halPropValue.toCarPropertyValue(
-                            mgrPropId, halPropConfig);
+                            mgrPropId, halPropConfig, /* isSimulationPropId= */ false,
+                            /* readVendorStatus= */ true);
                     CarPropertyEvent carPropertyEvent = new CarPropertyEvent(
                             CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, carPropertyValue);
                     eventsToDispatch.add(carPropertyEvent);
@@ -2148,7 +2234,8 @@ public class PropertyHalService extends HalServiceBase {
             case STATUS_NOT_AVAILABLE_SPEED_LOW: // fallthrough
             case STATUS_NOT_AVAILABLE_SPEED_HIGH: // fallthrough
             case STATUS_NOT_AVAILABLE_POOR_VISIBILITY: // fallthrough
-            case STATUS_NOT_AVAILABLE_SAFETY:
+            case STATUS_NOT_AVAILABLE_SAFETY: // fallthrough
+            case STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED:
                 return CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE;
             case STATUS_ACCESS_DENIED:
                 return CAR_SET_PROPERTY_ERROR_CODE_ACCESS_DENIED;
@@ -2229,14 +2316,38 @@ public class PropertyHalService extends HalServiceBase {
         }
     }
 
-    private List<AsyncGetSetRequest> prepareVehicleStubRequests(@AsyncRequestType int requestType,
+    @GuardedBy("mLock")
+    private AsyncGetSetRequest prepareGetInitialValueRequestLocked(
+            AsyncPropRequestInfo setRequestInfo,
+            VehicleStubCallback vehicleStubCallback,
+            List<AsyncPropRequestInfo> outPendingRequests) {
+        AsyncPropRequestInfo initValueRequestInfo =
+                new AsyncPropRequestInfo(
+                        GET_INITIAL_VALUE_FOR_SET,
+                        setRequestInfo.getPropSvcRequest(),
+                        setRequestInfo.getTimeoutUptimeMs(),
+                        vehicleStubCallback,
+                        setRequestInfo.getAsyncRequestStartTime(),
+                        setRequestInfo.mCanReadVendorErrorCode);
+
+        setRequestInfo.setAssocGetInitValueRequestInfo(initValueRequestInfo);
+        initValueRequestInfo.setAssocSetValueRequestInfo(setRequestInfo);
+
+        AsyncGetSetRequest initValueVehicleStubRequest =
+                generateVehicleStubAsyncRequestLocked(initValueRequestInfo);
+
+        outPendingRequests.add(initValueRequestInfo);
+        return initValueVehicleStubRequest;
+    }
+
+    private List<AsyncGetSetRequest> prepareVehicleStubRequests(
+            @AsyncRequestType int requestType,
             List<AsyncPropertyServiceRequest> serviceRequests,
             long timeoutInMs,
             VehicleStubCallback vehicleStubCallback,
-            @Nullable List<AsyncPropRequestInfo> assocSetValueRequestInfo,
-            @Nullable List<AsyncPropRequestInfo> outRequestInfo, long asyncRequestStartTime) {
-        // TODO(b/242326085): Change local variables into memory pool to reduce memory
-        //  allocation/release cycle
+            @Nullable List<AsyncPropRequestInfo> outRequestInfo,
+            long asyncRequestStartTime,
+            boolean canReadVendorErrorCode) {
         List<AsyncGetSetRequest> vehicleStubRequests = new ArrayList<>();
         List<AsyncPropRequestInfo> pendingRequestInfo = new ArrayList<>();
         List<GetSetValueResultWrapper> staticGetValueResults = new ArrayList<>();
@@ -2260,12 +2371,7 @@ public class PropertyHalService extends HalServiceBase {
                 }
                 AsyncPropRequestInfo pendingRequest = new AsyncPropRequestInfo(requestType,
                         serviceRequest, nowUptimeMs + timeoutInMs, vehicleStubCallback,
-                        asyncRequestStartTime);
-                if (assocSetValueRequestInfo != null) {
-                    // Link the async set value request and the get init value request together.
-                    pendingRequest.setAssocSetValueRequestInfo(assocSetValueRequestInfo.get(i));
-                    assocSetValueRequestInfo.get(i).setAssocGetInitValueRequestInfo(pendingRequest);
-                }
+                        asyncRequestStartTime, canReadVendorErrorCode);
                 AsyncGetSetRequest vehicleStubRequest = generateVehicleStubAsyncRequestLocked(
                         pendingRequest);
                 vehicleStubRequests.add(vehicleStubRequest);
@@ -2324,13 +2430,18 @@ public class PropertyHalService extends HalServiceBase {
     public void getCarPropertyValuesAsync(
             List<AsyncPropertyServiceRequest> serviceRequests,
             IAsyncPropertyResultCallback asyncPropertyResultCallback,
-            long timeoutInMs, long asyncRequestStartTime) {
+            long timeoutInMs, long asyncRequestStartTime, boolean canReadVendorErrorCode) {
         VehicleStubCallback vehicleStubCallback = createVehicleStubCallback(
                 asyncPropertyResultCallback);
-        List<AsyncGetSetRequest> vehicleStubRequests = prepareVehicleStubRequests(
-                GET, serviceRequests, timeoutInMs, vehicleStubCallback,
-                /* assocSetValueRequestInfo= */ null, /* outRequestInfo= */ null,
-                asyncRequestStartTime);
+        List<AsyncGetSetRequest> vehicleStubRequests =
+                prepareVehicleStubRequests(
+                        GET,
+                        serviceRequests,
+                        timeoutInMs,
+                        vehicleStubCallback,
+                        /* outRequestInfo= */ null,
+                        asyncRequestStartTime,
+                        canReadVendorErrorCode);
         if (vehicleStubRequests.isEmpty()) {
             return;
         }
@@ -2370,41 +2481,21 @@ public class PropertyHalService extends HalServiceBase {
      * async get initial value request and subscribes to the property update event.
      */
     private void sendGetInitialValueAndSubscribeUpdateEvent(
-            List<AsyncPropertyServiceRequest> serviceRequests,
-            VehicleStubCallback vehicleStubCallback, long timeoutInMs,
-            List<AsyncPropRequestInfo> waitForUpdateSetRequestInfo, long asyncRequestStartTime) {
-        // Stores a list of async GET_INITIAL_VALUE request to be sent.
-        List<AsyncGetSetRequest> getInitValueRequests = prepareVehicleStubRequests(
-                GET_INITIAL_VALUE_FOR_SET, serviceRequests, timeoutInMs,
-                vehicleStubCallback, /* assocSetValueRequestInfo= */ waitForUpdateSetRequestInfo,
-                /* outRequestInfo= */ null, asyncRequestStartTime);
+            List<AsyncPropRequestInfo> waitForUpdateSetRequestInfo,
+            VehicleStubCallback vehicleStubCallback) {
+        List<AsyncGetSetRequest> getInitValueRequests = new ArrayList<>();
+        List<AsyncPropRequestInfo> pendingGetRequests = new ArrayList<>();
 
         // Subscribe to the property's change events before setting the property.
         synchronized (mLock) {
             for (AsyncPropRequestInfo setRequestInfo : waitForUpdateSetRequestInfo) {
-                int halPropId = managerToHalPropId(setRequestInfo.getPropertyId());
-                // We already checked in {@code carPropertyValueToHalPropValueLocked} inside
-                // {@code prepareVehicleStubRequests}, this is guaranteed not to be null.
-                HalPropConfig halPropConfig = mHalPropIdToPropConfig.get(halPropId);
-
-                setRequestInfo.parseClientUpdateRateHz(halPropConfig.toCarPropertyConfig(
-                        setRequestInfo.getPropertyId(), mPropertyHalServiceConfigs));
-
-                if (mHalPropIdToWaitingUpdateRequestInfo.get(halPropId) == null) {
-                    mHalPropIdToWaitingUpdateRequestInfo.put(halPropId, new ArrayList<>());
-                }
-                mHalPropIdToWaitingUpdateRequestInfo.get(halPropId).add(setRequestInfo);
-                // Internally subscribe to the propId, areaId for property update events.
-                // We use the pending async service request ID as client key.
-                // Enable VUR for continuous since we only want to know when the value is updated.
-                boolean enableVur = (halPropConfig.getChangeMode()
-                        == CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
-                mSubManager.stageNewOptions(new ClientType(setRequestInfo.getServiceRequestId()),
-                        // Note that we use halPropId instead of mgrPropId in mSubManager.
-                        List.of(newCarSubscription(halPropId,
-                                new int[]{setRequestInfo.getAreaId()},
-                                setRequestInfo.getUpdateRateHz(), enableVur)));
+                registerWaitingSetRequestInfoLocked(setRequestInfo);
+                AsyncGetSetRequest getInitValueRequest =
+                        prepareGetInitialValueRequestLocked(
+                                setRequestInfo, vehicleStubCallback, pendingGetRequests);
+                getInitValueRequests.add(getInitValueRequest);
             }
+            mPendingAsyncRequests.addPendingRequests(pendingGetRequests);
             try {
                 updateSubscriptionRateLocked();
             } catch (ServiceSpecificException e) {
@@ -2423,7 +2514,7 @@ public class PropertyHalService extends HalServiceBase {
     public void setCarPropertyValuesAsync(
             List<AsyncPropertyServiceRequest> serviceRequests,
             IAsyncPropertyResultCallback asyncPropertyResultCallback,
-            long timeoutInMs, long asyncRequestStartTime) {
+            long timeoutInMs, long asyncRequestStartTime, boolean canReadVendorErrorCode) {
         for (int i = 0; i < serviceRequests.size(); i++) {
             Trace.asyncTraceBegin(TRACE_TAG, "setCarPropertyValuesAsync-propertyId: "
                     + serviceRequests.get(i).getPropertyId(),
@@ -2432,20 +2523,21 @@ public class PropertyHalService extends HalServiceBase {
         List<AsyncPropRequestInfo> pendingSetRequestInfo = new ArrayList<>();
         VehicleStubCallback vehicleStubCallback = createVehicleStubCallback(
                 asyncPropertyResultCallback);
-        List<AsyncGetSetRequest> setValueRequests = prepareVehicleStubRequests(
-                SET, serviceRequests, timeoutInMs, vehicleStubCallback,
-                 /* assocSetValueRequestInfo= */ null, /* outRequestInfo= */ pendingSetRequestInfo,
-                asyncRequestStartTime);
+        List<AsyncGetSetRequest> setValueRequests =
+                prepareVehicleStubRequests(
+                        SET,
+                        serviceRequests,
+                        timeoutInMs,
+                        vehicleStubCallback,
+                        /* outRequestInfo= */ pendingSetRequestInfo,
+                        asyncRequestStartTime,
+                        canReadVendorErrorCode);
         List<AsyncPropRequestInfo> waitForUpdateSetRequestInfo = filterWaitForUpdateRequests(
                 pendingSetRequestInfo, (request) -> request.isWaitForPropertyUpdate());
 
         if (waitForUpdateSetRequestInfo.size() != 0) {
-            List<AsyncPropertyServiceRequest> waitForUpdateServiceRequests =
-                    filterWaitForUpdateRequests(serviceRequests,
-                            (request) -> request.isWaitForPropertyUpdate());
-            sendGetInitialValueAndSubscribeUpdateEvent(waitForUpdateServiceRequests,
-                    vehicleStubCallback, timeoutInMs, waitForUpdateSetRequestInfo,
-                    asyncRequestStartTime);
+            sendGetInitialValueAndSubscribeUpdateEvent(
+                    waitForUpdateSetRequestInfo, vehicleStubCallback);
         }
 
         sendVehicleStubRequests(SET, setValueRequests, vehicleStubCallback);
@@ -2620,5 +2712,29 @@ public class PropertyHalService extends HalServiceBase {
         }
         return sortRawPropertyValueList(VehicleProperty.HVAC_FAN_DIRECTION,
                 supportedValues);
+    }
+
+    private static boolean isPropertyStatusNotAvailable(int vehiclePropertyStatus) {
+        return (vehiclePropertyStatus == VehiclePropertyStatus.NOT_AVAILABLE_GENERAL
+                || vehiclePropertyStatus == VehiclePropertyStatus.NOT_AVAILABLE_DISABLED
+                || vehiclePropertyStatus == VehiclePropertyStatus.NOT_AVAILABLE_SPEED_LOW
+                || vehiclePropertyStatus == VehiclePropertyStatus.NOT_AVAILABLE_SPEED_HIGH
+                || vehiclePropertyStatus == VehiclePropertyStatus.NOT_AVAILABLE_POOR_VISIBILITY
+                || vehiclePropertyStatus == VehiclePropertyStatus.NOT_AVAILABLE_SAFETY
+                || vehiclePropertyStatus
+                        == VehiclePropertyStatus.NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED);
+    }
+
+    private static CarPropertyErrorCodes propertyStatusToCarPropertyErrorCodes(
+            int propertyStatus) {
+        if (isPropertyStatusNotAvailable(propertyStatus)) {
+            return CarPropertyErrorCodes.ERROR_CODES_NOT_AVAILABLE;
+        }
+        if (propertyStatus == VehiclePropertyStatus.ERROR) {
+            return CarPropertyErrorCodes.ERROR_CODES_INTERNAL;
+        }
+
+        Slogf.w(TAG, "Unknown vehicle property status from VHAL: %d, map to ERROR", propertyStatus);
+        return CarPropertyErrorCodes.ERROR_CODES_INTERNAL;
     }
 }

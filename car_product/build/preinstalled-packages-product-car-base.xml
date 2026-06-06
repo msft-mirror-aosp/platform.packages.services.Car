@@ -272,6 +272,12 @@
         <install-in user-type="SYSTEM" />
     </install-in-user-type>
 
+    <!-- StubLauncher for DEWD systems -->
+    <install-in-user-type package="com.android.car.stub.launcher">
+        <install-in user-type="FULL" />
+        <install-in user-type="SYSTEM" />
+    </install-in-user-type>
+
  <!--
    Apps that initially were marked as FULL only but are actually
    required on SYSTEM user as well.
@@ -381,6 +387,7 @@
         <install-in user-type="FULL" />
     </install-in-user-type>
     <install-in-user-type package="com.android.car.activityresolver">
+        <install-in user-type="SYSTEM" />
         <install-in user-type="FULL" />
     </install-in-user-type>
     <install-in-user-type package="com.android.cellbroadcastreceiver">
@@ -468,6 +475,18 @@
     <install-in-user-type package="com.android.car.rotary">
         <install-in user-type="FULL" />
     </install-in-user-type>
+    <!-- Test app for display compat  (DisplayCompatTestApp) -->
+    <install-in-user-type package="com.android.car.displaycompat.app">
+        <install-in user-type="FULL" />
+    </install-in-user-type>
+    <!-- Test app for display compat (DisplayCompatIntentApp) -->
+    <install-in-user-type package="com.android.car.displaycompat.intent">
+        <install-in user-type="FULL" />
+    </install-in-user-type>
+    <!-- Overlays documentsui with car components (CarDocumentsUI) -->
+    <install-in-user-type package="com.android.car.documentsui">
+        <install-in user-type="FULL" />
+    </install-in-user-type>
 
     <!-- RRO packages that config the systemUi features.   -->
     <install-in-user-type package="com.android.systemui.controls.systembar.insets.rro">
@@ -484,6 +503,15 @@
         <install-in user-type="SYSTEM" />
     </install-in-user-type>
     <install-in-user-type package="com.android.systemui.rro.right">
+        <install-in user-type="SYSTEM" />
+    </install-in-user-type>
+    <install-in-user-type package="com.android.systemui.rro.scalableUI.leftNavBar.sysUi.codelab">
+        <install-in user-type="SYSTEM" />
+    </install-in-user-type>
+    <install-in-user-type package="com.android.systemui.rro.scalableUI.hun.bottom">
+        <install-in user-type="SYSTEM" />
+    </install-in-user-type>
+    <install-in-user-type package="com.android.systemui.rro.scalableUI.leftNavBar.window.codelab">
         <install-in user-type="SYSTEM" />
     </install-in-user-type>
     <install-in-user-type package="com.android.car.systemui.systembar.persistency.immersive">
@@ -512,5 +540,10 @@
     </install-in-user-type>
     <install-in-user-type package="com.android.systemui.emulation.automotive_ultrawide_cutout">
         <install-in user-type="SYSTEM" />
+    </install-in-user-type>
+
+    <!-- RRO packages that configure launcher features (InitialLauncherWidgetsRRO) -->
+    <install-in-user-type package="com.android.carlauncher.initialwidgets">
+        <install-in user-type="FULL" />
     </install-in-user-type>
 </config>

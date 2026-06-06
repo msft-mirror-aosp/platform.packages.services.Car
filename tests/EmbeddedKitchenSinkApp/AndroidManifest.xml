@@ -110,6 +110,8 @@
     <uses-permission android:name="android.car.permission.CONTROL_WINDSHIELD_WIPERS" />
     <uses-permission android:name="android.car.permission.CAR_EPOCH_TIME" />
     <uses-permission android:name="android.car.permission.READ_ULTRASONICS_SENSOR_DATA" />
+    <uses-permission android:name="android.car.permission.READ_PROPERTY_VENDOR_STATUS" />
+    <uses-permission android:name="android.car.permission.READ_PROPERTY_VENDOR_ERROR_CODE" />
     <!-- use for CarServiceTest -->
     <uses-permission android:name="android.car.permission.VMS_PUBLISHER"/>
     <!-- use for CarServiceTest -->
@@ -130,6 +132,7 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CONNECTIVITY_USE_RESTRICTED_NETWORKS"/>
+    <uses-permission android:name="android.permission.EXECUTE_APP_FUNCTIONS"/>
     <uses-permission android:name="android.permission.LOCATION_BYPASS" />
     <!-- Use for sensor access in Sensors fragment. -->
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS"/>
@@ -241,6 +244,7 @@
 
     <!-- Allows sending of notifications in T+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- To make curl downloads work in CarTelemetryTestFragment -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -256,8 +260,10 @@
     <!-- use for BiometricPromptTestFragment to test the API -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
 
-    <!-- To view dumpsys output -->
+    <!-- To view dumpsys output & access statsd APIs-->
     <uses-permission android:name="android.permission.DUMP"/>
+    <!-- To access statsd APIs -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
 
     <!-- To access Camera2 -->
     <uses-permission android:name="android.permission.CAMERA"/>
@@ -271,9 +277,11 @@
 
     <!-- Use for AppWidget test fragment -->
     <uses-permission android:name="android.permission.BIND_APPWIDGET"/>
+    <uses-permission android:name="android.permission.MANAGE_NOTIFICATION_LISTENERS"/>
 
     <!-- Allow backup is set to false for KitchenSinkApp to avoid infinite loop during backup -->
     <application
+        android:name=".KitchenSinkApplication"
         android:label="@string/app_title"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher">
@@ -319,6 +327,13 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".keyguard.TestShowOnKeyguardActivity"
+             android:configChanges="resourcesUnused"
+             android:turnScreenOn="true"
+             android:showWhenLocked="true"
+             android:exported="true"
+             android:launchMode="singleTask"/>
+
         <activity android:name=".insets.WindowInsetsTestActivity"
                   android:label="@string/window_insets_test_activity"/>
 
@@ -329,6 +344,7 @@
         <meta-data android:name="android.car.targetCarVersion" android:value="33:1"/>
 
         <activity android:name=".orientation.LandscapeActivity"
+             android:theme="@style/KitchenSinkActivityTheme"
              android:label="@string/landscpae_activity"
              android:screenOrientation="landscape"
              android:exported="true">
@@ -338,6 +354,7 @@
         </activity>
 
         <activity android:name=".orientation.PortraitActivity"
+             android:theme="@style/KitchenSinkActivityTheme"
              android:label="@string/portrait_activity"
              android:screenOrientation="portrait"
              android:exported="true">
@@ -347,9 +364,10 @@
         </activity>
 
         <activity android:name=".camera2.CameraSystemActivity"
-             android:label="@string/camera2_user0"
-             android:showForAllUsers="true"
-             android:exported="true">
+            android:theme="@style/KitchenSinkActivityTheme"
+            android:label="@string/camera2_user0"
+            android:showForAllUsers="true"
+            android:exported="true">
             <intent-filter>
               <action android:name="android.intent.action.MAIN"/>
             </intent-filter>
@@ -357,6 +375,7 @@
 
         <activity android:name=".camera2.MultiCameraPreviewActivity"
             android:label="@string/camera2_multi_camera_preview"
+            android:theme="@style/KitchenSinkActivityTheme"
             android:showForAllUsers="true"
             android:exported="true">
             <intent-filter>
@@ -500,6 +519,33 @@
                 android:value="false" />
         </activity>
 
+        <activity android:name=".activitylaunch.LaunchTestActivity1"
+            android:label="Launch Test Activity 1"
+            android:exported="true"
+            android:taskAffinity="com.google.android.car.kitchensink.LTA"
+            />
+
+        <activity android:name=".activitylaunch.LaunchTestActivity2"
+            android:label="Launch Test Activity 2"
+            android:exported="true"
+            android:taskAffinity="com.google.android.car.kitchensink.LTB"
+            />
+
+        <activity android:name=".trampoline.TrampolineTestActivity1"
+            android:label="Trampoline Test Activity 1"
+            android:exported="true"
+            android:taskAffinity="com.google.android.car.kitchensink.LTAA"/>
+
+        <activity android:name=".trampoline.TrampolineTestActivity2"
+            android:label="Trampoline Test Activity 2"
+            android:exported="true"
+            android:taskAffinity="com.google.android.car.kitchensink.LTAB"/>
+
+        <activity android:name=".trampoline.TrampolineTestActivity3"
+            android:label="Trampoline Test Activity 3"
+            android:exported="true"
+            android:taskAffinity="com.google.android.car.kitchensink.LTAC"/>
+
         <service android:name=".bluetooth.InCallServiceImpl"
                  android:exported="false"
                  android:permission="android.permission.BIND_INCALL_SERVICE">
@@ -531,6 +577,50 @@
                 <action android:name="android.car.remoteaccess.RemoteTaskClientService" />
             </intent-filter>
         </service>
+
+        <service android:name=".perfetto.PerfettoReportService"
+                 android:exported="true"
+                 android:systemUserOnly="true"
+                 android:singleUser="true"
+                 android:permission="android.permission.BIND_TRACE_REPORT_SERVICE"/>
+
+        <receiver
+            android:name=".perfetto.PerfettoController$BootCompletedReceiver"
+            android:enabled="true"
+            android:exported="false"
+            android:systemUserOnly="true"
+            android:singleUser="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".ace.AceBootReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <service android:name=".ace.AceNotificationListenerService"
+                 android:label="Ace Notification Listener"
+                 android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+                 android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <activity android:name=".perfetto.PerfettoTraceListActivity"
+            android:theme="@style/KitchenSinkActivityTheme"
+            android:label="@string/perfetto_trace_list_activity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:showForAllUsers="true"/>
+
         <receiver
             android:name=".radio.AlertNotificationReceiver"
             android:exported="false">
@@ -539,5 +629,183 @@
             android:name=".radio.AlertSnoozeReceiver"
             android:exported="false">
         </receiver>
-    </application>
+
+        <service
+            android:name=".autofill.KitchenSinkAutofillService"
+            android:label="Kitchen Sink Autofill Service"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
+        <!-- RemoteCompose Test Widget Configuration Activity -->
+        <activity
+            android:name=".remotecompose.WidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/KitchenSinkActivityTheme"
+            android:label="Configure Test Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- RemoteCompose Test Widget Provider -->
+        <receiver
+            android:name=".remotecompose.WidgetProvider"
+            android:exported="true"
+            android:label="RemoteCompose Test Widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+        <!-- Widget catalog: -->
+
+        <!-- Widget 1 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget1Provider"
+            android:label="Basic Info"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_1_info" />
+        </receiver>
+
+        <!-- Widget 2 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget2Provider"
+            android:label="Resizable Info"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_2_info" />
+        </receiver>
+
+        <!-- Widget 3 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget3Provider"
+            android:label="Collection (List)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_3_info" />
+        </receiver>
+
+        <service android:name=".widgets.widgetcatalog.Widget3Service"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Widget 4 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget4Provider"
+            android:label="Collection (Grid)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_4_info" />
+        </receiver>
+
+        <service android:name=".widgets.widgetcatalog.Widget4Service"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Widget 5 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget5Provider"
+            android:label="Control (Buttons)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_5_info" />
+        </receiver>
+
+        <!-- Widget 6 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget6Provider"
+            android:label="Hybrid (Info+Control)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_6_info" />
+        </receiver>
+
+        <activity android:name=".widgets.widgetcatalog.Widget7ConfigActivity"
+            android:label="Widget Configuration"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Widget 7 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget7Provider"
+            android:label="Configurable Widget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_7_info" />
+        </receiver>
+
+        <!-- Widget 8 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget8Provider"
+            android:label="Responsive (Android 12)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_8_info" />
+        </receiver>
+
+        <!-- Widget 9 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget9Provider"
+            android:label="Exact Size (Android 12)"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_9_info" />
+        </receiver>
+
+        <!-- Widget 10 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget10Receiver"
+            android:label="Jetpack Glance"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_10_info" />
+        </receiver>
+
+        <!-- Widget 11 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget11Provider"
+            android:label="Compound Buttons"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_11_info" />
+        </receiver>
+
+        <service android:name=".widgets.widgetcatalog.Widget11Service"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+     </application>
 </manifest>

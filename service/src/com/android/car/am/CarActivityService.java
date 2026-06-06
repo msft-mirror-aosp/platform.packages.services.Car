@@ -39,6 +39,7 @@ import android.car.builtin.app.TaskInfoHelper;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
 import android.car.builtin.view.SurfaceControlHelper;
+import android.car.feature.Flags;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -78,7 +79,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Service responsible for Activities in Car.
@@ -130,11 +130,11 @@ public final class CarActivityService extends ICarActivityService.Stub
      */
     public interface ActivityListener {
         /**
-         * Notify coming of an activity on the top of the stack.
+         * Notify appearance of an activity or task.
          *
-         * @param topTask Task information for what is currently launched.
+         * @param taskInfo Task information for what is currently launched.
          */
-        void onActivityCameOnTop(TaskInfo topTask);
+        void onTaskAppeared(TaskInfo taskInfo);
 
         /**
          * Notify vanish of an activity or task in the backstack.
@@ -142,12 +142,39 @@ public final class CarActivityService extends ICarActivityService.Stub
          * @param taskInfo task information for what is currently vanished.
          */
         void onTaskVanished(TaskInfo taskInfo);
+
+        /**
+         * Notify change of an activity or task information.
+         *
+         * @param taskInfo task information for what is currently changed.
+         */
+        void onTaskInfoChanged(TaskInfo taskInfo);
+    }
+
+    /** Listener for root task callbacks. */
+    public interface RootTaskListener {
+        /**
+         * Notified when a root task vanishes.
+         *
+         * @param name Name of the root task that vanishes.
+         */
+        void onRootTaskVanished(String name);
+
+        /**
+         * Notified when a root task appears.
+         *
+         * @param name Name of the root task that appears.
+         */
+        void onRootTaskAppeared(String name);
     }
 
     @GuardedBy("mLock")
     private final ArrayList<ActivityListener> mActivityListeners = new ArrayList<>();
 
-    private final HandlerThread mMonitorHandlerThread = CarServiceUtils.getHandlerThread(
+    @GuardedBy("mLock")
+    private final ArrayList<RootTaskListener> mRootTaskListeners = new ArrayList<>();
+
+    private final HandlerThread mMonitorHandlerThread = CarServiceUtils.acquireHandlerThread(
             CLASS_NAME);
     private final Handler mHandler = new Handler(mMonitorHandlerThread.getLooper());
 
@@ -173,6 +200,7 @@ public final class CarActivityService extends ICarActivityService.Stub
         }
     }
 
+    @Override
     public boolean isUsingAutoTaskStackWindowing() {
         return mIsUsingAutoTaskStackWindowing;
     }
@@ -184,6 +212,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     public void release() {
         synchronized (mLock) {
             mActivityListeners.clear();
+            mRootTaskListeners.clear();
         }
     }
 
@@ -214,6 +243,16 @@ public final class CarActivityService extends ICarActivityService.Stub
                 rootTaskToken);
     }
 
+    @Override
+    public void setLaunchBehaviorForRootTask(IBinder rootTaskToken, int behavior) {
+        if (!Flags.rootTaskStickyRoutingBehaviors()) {
+            Slogf.e(TAG, "Unable to set behavior, flag disabled");
+            return;
+        }
+        ensurePermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH);
+        CarServiceHelperWrapper.getInstance().setLaunchBehaviorForRootTask(rootTaskToken, behavior);
+    }
+
     @VisibleForTesting
     int getCaller() {  // Non static for mocking.
         return UserManagerHelper.getUserId(Binder.getCallingUid());
@@ -238,6 +277,29 @@ public final class CarActivityService extends ICarActivityService.Stub
     public void unregisterActivityListener(@NonNull ActivityListener listener) {
         synchronized (mLock) {
             mActivityListeners.remove(listener);
+        }
+    }
+
+    /**
+     * Registers a {@link RootTaskListener} that will be called when a root task appears or
+     * vanishes.
+     *
+     * @param listener Listener to register.
+     */
+    public void registerRootTaskListener(@NonNull RootTaskListener listener) {
+        synchronized (mLock) {
+            mRootTaskListeners.add(listener);
+        }
+    }
+
+    /**
+     * Unregisters a {@link RootTaskListener}.
+     *
+     * @param listener Listener to unregister.
+     */
+    public void unregisterRootTaskListener(@NonNull RootTaskListener listener) {
+        synchronized (mLock) {
+            mRootTaskListeners.remove(listener);
         }
     }
 
@@ -315,17 +377,25 @@ public final class CarActivityService extends ICarActivityService.Stub
                 mTaskToSurfaceMap.put(taskInfo.taskId, leash);
             }
         }
-        if (TaskInfoHelper.isVisible(taskInfo)) {
-            mHandler.post(() -> notifyActivityCameOnTop(taskInfo));
+        mHandler.post(() -> notifyTaskAppeared(taskInfo));
+        Trace.endSection();
+    }
+
+    private void notifyTaskAppeared(TaskInfo taskInfo) {
+        Trace.beginSection("CarActivityService-notifyTaskAppeared: " + taskInfo.taskId);
+        synchronized (mLock) {
+            for (int i = 0, size = mActivityListeners.size(); i < size; ++i) {
+                mActivityListeners.get(i).onTaskAppeared(taskInfo);
+            }
         }
         Trace.endSection();
     }
 
-    private void notifyActivityCameOnTop(TaskInfo taskInfo) {
-        Trace.beginSection("CarActivityService-notifyActivityCameOnTop: " + taskInfo.taskId);
+    private void notifyTaskInfoChanged(TaskInfo taskInfo) {
+        Trace.beginSection("CarActivityService-notifyTaskInfoChanged: " + taskInfo.taskId);
         synchronized (mLock) {
             for (int i = 0, size = mActivityListeners.size(); i < size; ++i) {
-                mActivityListeners.get(i).onActivityCameOnTop(taskInfo);
+                mActivityListeners.get(i).onTaskInfoChanged(taskInfo);
             }
         }
         Trace.endSection();
@@ -395,11 +465,7 @@ public final class CarActivityService extends ICarActivityService.Stub
             // LinkedHashMap.
             TaskInfo oldTaskInfo = mTasks.remove(taskInfo.taskId);
             mTasks.put(taskInfo.taskId, taskInfo);
-            if ((oldTaskInfo == null || !TaskInfoHelper.isVisible(oldTaskInfo)
-                    || !Objects.equals(oldTaskInfo.topActivity, taskInfo.topActivity))
-                    && TaskInfoHelper.isVisible(taskInfo)) {
-                mHandler.post(() -> notifyActivityCameOnTop(taskInfo));
-            }
+            mHandler.post(() -> notifyTaskInfoChanged(taskInfo));
         }
         Trace.endSection();
     }
@@ -410,8 +476,22 @@ public final class CarActivityService extends ICarActivityService.Stub
         synchronized (mLock) {
             name = mRootTaskMap.get(taskId).getName();
             mRootTaskMap.remove(taskId);
+            if (Flags.rootTaskCluster()) {
+                for (int i = 0; i < mRootTaskListeners.size(); i++) {
+                    mRootTaskListeners.get(i).onRootTaskVanished(name);
+                }
+            }
         }
         CarServiceHelperWrapper.getInstance().onRootTaskVanished(name);
+    }
+
+    @Override
+    public void onRootTaskCreated(String name, ActivityManager.RunningTaskInfo taskInfo,
+            IBinder rootTaskToken) {
+        synchronized (mLock) {
+            mRootTaskMap.put(taskInfo.taskId, new RootTaskInfo(name, taskInfo, rootTaskToken));
+        }
+        CarServiceHelperWrapper.getInstance().onRootTaskCreated(name, taskInfo, rootTaskToken);
     }
 
     @Override
@@ -419,9 +499,33 @@ public final class CarActivityService extends ICarActivityService.Stub
             IBinder rootTaskToken) {
         synchronized (mLock) {
             mRootTaskMap.put(taskInfo.taskId, new RootTaskInfo(name, taskInfo, rootTaskToken));
+            if (Flags.rootTaskCluster()) {
+                for (int i = 0; i < mRootTaskListeners.size(); i++) {
+                    mRootTaskListeners.get(i).onRootTaskAppeared(name);
+                }
+            }
         }
         CarServiceHelperWrapper.getInstance().onRootTaskAppeared(name, rootTaskToken);
     }
+
+    /**
+     * Gets the root task info with the specified {@code name}.
+     *
+     * @param name Name of the root task
+     * @return the task info of the root task if found. {@code null} otherwise.
+     */
+    @Nullable
+    public TaskInfo getRootTaskInfo(String name) {
+        for (int i = 0; i < mRootTaskMap.size(); i++) {
+            RootTaskInfo rootTask = mRootTaskMap.valueAt(i);
+            if (name.equals(rootTask.getName())) {
+                return rootTask.getTaskInfo();
+            }
+        }
+
+        return null;
+    }
+
     @Override
     public void unregisterTaskMonitor(IBinder token) {
         if (DBG) Slogf.d(TAG, "unregisterTaskMonitor: %s", token);
@@ -440,6 +544,24 @@ public final class CarActivityService extends ICarActivityService.Stub
 
     public List<ActivityManager.RunningTaskInfo> getVisibleTasksInternal() {
         return getVisibleTasksInternal(Display.INVALID_DISPLAY);
+    }
+
+    /**
+     * Returns all the tasks in the given display. The order is not guaranteed.
+     */
+    public List<ActivityManager.RunningTaskInfo> getAllTasksInternal(int displayId) {
+        ArrayList<ActivityManager.RunningTaskInfo> tasksToReturn = new ArrayList<>();
+        synchronized (mLock) {
+            for (ActivityManager.RunningTaskInfo taskInfo : mTasks.values()) {
+                if (displayId == Display.INVALID_DISPLAY
+                        || displayId == TaskInfoHelper.getDisplayId(taskInfo)) {
+                    tasksToReturn.add(taskInfo);
+                }
+            }
+        }
+        // Reverse the order so that the resultant order is still predictable and top to bottom.
+        Collections.reverse(tasksToReturn);
+        return tasksToReturn;
     }
 
     /** Car service internal version without the permission enforcement. */
@@ -870,8 +992,19 @@ public final class CarActivityService extends ICarActivityService.Stub
             for (ActivityManager.RunningTaskInfo taskInfo : mTasks.values()) {
                 writer.println("  " + TaskInfoHelper.toString(taskInfo));
             }
-            writer.println(" Surfaces: " + mTaskToSurfaceMap.toString());
-            writer.println(" ActivityListeners: " + mActivityListeners.toString());
+            writer.println(" RootTasks:");
+            for (int i = 0; i < mRootTaskMap.size(); i++) {
+                RootTaskInfo rootTask = mRootTaskMap.valueAt(i);
+                writer.println("  " + rootTask.getName() + " taskId=" + mRootTaskMap.keyAt(i)
+                        + " taskInfo=" + TaskInfoHelper.toString(rootTask.getTaskInfo()));
+            }
+            writer.println(" Surfaces: " + mTaskToSurfaceMap);
+            writer.println(" ActivityListeners: " + mActivityListeners);
+            if (Flags.rootTaskCluster()) {
+                writer.println(" RootTaskListeners: " + mRootTaskListeners);
+            }
+            // This IsAutoTaskStackUsed from the dump is used to read status in CTS test. Please be
+            // cautious when modifying it.
             writer.println(" IsAutoTaskStackUsed: " + mIsUsingAutoTaskStackWindowing);
         }
     }

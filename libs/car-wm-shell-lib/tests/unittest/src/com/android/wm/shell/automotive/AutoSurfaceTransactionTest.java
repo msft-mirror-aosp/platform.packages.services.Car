@@ -19,9 +19,13 @@ package com.android.wm.shell.automotive;
 
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.when;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.verify;
+import static com.android.dx.mockito.inline.extended.ExtendedMockito.verifyNoMoreInteractions;
 
+import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 
 import android.graphics.Rect;
 import android.view.SurfaceControl;
@@ -110,6 +114,35 @@ public class AutoSurfaceTransactionTest {
     }
 
     @Test
+    public void testSetCornerRadiusPerSide() {
+        Rect bounds = new Rect(0, 0, 100, 50);
+        when(mDecor.getBounds()).thenReturn(bounds);
+        float topLeft = 5;
+        float topRight = 10;
+        float bottomLeft = 15;
+        float bottomRight = 20;
+
+        mTransaction.setCornerRadius(mDecor, topLeft, topRight, bottomLeft, bottomRight);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setCrop(mSurface, bounds);
+        verify(mSurfaceTransaction).setCornerRadius(mSurface, topLeft, topRight, bottomLeft,
+                bottomRight);
+    }
+
+    @Test
+    public void testSetCornerRadius_nullViewHost() {
+        when(mDecor.getViewHost()).thenReturn(null);
+        float cornerRadius = 5;
+
+        mTransaction.setCornerRadius(mDecor, cornerRadius);
+        mTransaction.apply();
+
+        verify(mDecor).getViewHost();
+        verifyNoMoreInteractions(mSurfaceTransaction);
+    }
+
+    @Test
     public void testSetCrop() {
         Rect bounds = new Rect(0, 0, 100, 50);
 
@@ -120,13 +153,66 @@ public class AutoSurfaceTransactionTest {
     }
 
     @Test
+    public void testSetScale() {
+        float scaleX = 0.5f;
+        float scaleY = 0.8f;
+
+        mTransaction.setScale(mDecor, scaleX, scaleY);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setScale(mSurface, scaleX, scaleY);
+    }
+
+    @Test
+    public void testSetMatrix() {
+        float dsdx = 1.0f;
+        float dtdx = 0.1f;
+        float dtdy = 0.2f;
+        float dsdy = 1.1f;
+
+        mTransaction.setMatrix(mDecor, dsdx, dtdx, dtdy, dsdy);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setMatrix(mSurface, dsdx, dtdx, dtdy, dsdy);
+    }
+
+    @Test
     public void testSetTaskCornerRadius() {
         float cornerRadius = 5;
 
         mTransaction.setTaskSurfaceCornerRadius(TEST_TASK_ID, cornerRadius);
+
+        // Verify it is NOT committed to repository yet
+        verify(mAutoTaskRepository, never()).setTaskCornerRadii(anyInt(), any());
+
         mTransaction.apply();
 
+        // Verify it IS committed to repository after apply
+        verify(mAutoTaskRepository).setTaskCornerRadii(eq(TEST_TASK_ID),
+                aryEq(new float[]{cornerRadius, cornerRadius, cornerRadius, cornerRadius}));
         verify(mSurfaceTransaction).setCornerRadius(mSurface, cornerRadius);
+    }
+
+    @Test
+    public void testSetTaskCornerRadiusPerSide() {
+        float topLeft = 5;
+        float topRight = 10;
+        float bottomLeft = 15;
+        float bottomRight = 20;
+
+        mTransaction.setTaskSurfaceCornerRadius(TEST_TASK_ID, topLeft, topRight, bottomLeft,
+                bottomRight);
+
+        // Verify it is NOT committed to repository yet
+        verify(mAutoTaskRepository, never()).setTaskCornerRadii(anyInt(), any());
+
+        mTransaction.apply();
+
+        // Verify it IS committed to repository after apply
+        verify(mAutoTaskRepository).setTaskCornerRadii(eq(TEST_TASK_ID),
+                aryEq(new float[]{topLeft, topRight, bottomLeft, bottomRight}));
+        verify(mSurfaceTransaction).setCornerRadius(mSurface, topLeft, topRight, bottomLeft,
+                bottomRight);
     }
 
     @Test
@@ -145,5 +231,29 @@ public class AutoSurfaceTransactionTest {
         mTransaction.apply();
 
         verify(mSurfaceTransaction).setPosition(mSurface, 100, 200);
+    }
+
+    @Test
+    public void testSetTaskSurfaceScale() {
+        float scaleX = 0.5f;
+        float scaleY = 0.8f;
+
+        mTransaction.setTaskSurfaceScale(TEST_TASK_ID, scaleX, scaleY);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setScale(mSurface, scaleX, scaleY);
+    }
+
+    @Test
+    public void testSetTaskSurfaceMatrix() {
+        float dsdx = 1.0f;
+        float dtdx = 0.1f;
+        float dtdy = 0.2f;
+        float dsdy = 1.1f;
+
+        mTransaction.setTaskSurfaceMatrix(TEST_TASK_ID, dsdx, dtdx, dtdy, dsdy);
+        mTransaction.apply();
+
+        verify(mSurfaceTransaction).setMatrix(mSurface, dsdx, dtdx, dtdy, dsdy);
     }
 }

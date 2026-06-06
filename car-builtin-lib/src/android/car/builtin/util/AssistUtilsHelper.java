@@ -35,7 +35,6 @@ import java.util.Objects;
 
 /**
  * Class to wrap {@link AssistUtils}.
- * @hide
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
 public final class AssistUtilsHelper {
@@ -101,7 +100,7 @@ public final class AssistUtilsHelper {
     }
 
     /**
-     * Shows the {@link android.service.voice.VoiceInteractionSession.SHOW_SOURCE_PUSH_TO_TALK}
+     * Shows the {@link android.service.voice.VoiceInteractionSession#SHOW_SOURCE_PUSH_TO_TALK}
      * session for active service, if the assistant component is active for the current user.
      *
      * @return whether the assistant component is active for the current user.

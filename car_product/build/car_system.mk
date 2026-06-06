@@ -23,6 +23,13 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/languages_default.mk)
 # Add adb keys to debuggable AOSP builds (if they exist)
 $(call inherit-product-if-exists, vendor/google/security/adb/vendor_key.mk)
 
+# Enable headless system user mode
+PRODUCT_SYSTEM_PROPERTIES += \
+    ro.fw.mu.headless_system_user?=true
+
+# Variable for elsewhere choosing the appropriate products based on HSUM status.
+PRODUCT_USE_HSUM?=true
+
 ifneq ($(TARGET_NO_TELEPHONY), true)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/telephony_system.mk)
 endif
@@ -33,7 +40,6 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/updatable_apex.mk)
 # Applications
 PRODUCT_PACKAGES += \
     LiveWallpapersPicker \
-    PartnerBookmarksProvider \
     preinstalled-packages-platform-generic-system.xml \
     Stk \
     Tag \
@@ -124,10 +130,6 @@ PRODUCT_SYSTEM_PROPERTIES += \
 ### Suggested values for multi-user properties - can be overridden
 ###
 
-# Enable headless system user mode
-PRODUCT_SYSTEM_PROPERTIES += \
-    ro.fw.mu.headless_system_user?=true
-
 # Enable User HAL integration
 # NOTE: when set to true, VHAL must also implement the user-related properties,
 # otherwise CarService will ignore it
@@ -148,10 +150,6 @@ PRODUCT_SYSTEM_PROPERTIES += \
 # Update with PLATFORM_VERSION_MINOR_INT update
 PRODUCT_SYSTEM_PROPERTIES += ro.android.car.version.platform_minor=0
 
-# Enable dual pane activity embedding by default on automotive
-PRODUCT_SYSTEM_PROPERTIES += \
-    persist.settings.large_screen_opt.enabled=true
-
 PRODUCT_PACKAGES += \
     com.android.wifi \
     Home \
@@ -165,7 +163,6 @@ PRODUCT_PACKAGES += \
     Keyguard \
     Launcher2 \
     PacProcessor \
-    PrintSpooler \
     ProxyHandler \
     SharedStorageBackup \
     VpnDialogs \
@@ -198,7 +195,14 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.device_admin.xml:system/etc/permissions/android.software.device_admin.xml
 
 # Enable car watchdog
+ifeq ($(RELEASE_CAR_FRAMEWORK_WATCHDOG_FLASHMEMORY_REFACTOR),true)
+PRODUCT_PACKAGES += pilot_carwatchdogd
+else
 PRODUCT_PACKAGES += carwatchdogd
+endif
+
+# Enable traced_relay
+PRODUCT_PACKAGES += traced_relay
 
 # Enable car power policy
 PRODUCT_PACKAGES += carpowerpolicyd
@@ -213,7 +217,6 @@ PRODUCT_PACKAGES += \
     CarDialerApp \
     CarRadioApp \
     OverviewApp \
-    CarLauncher \
     LocalMediaPlayer \
     CarMediaApp \
     CarMessengerApp \
@@ -227,6 +230,19 @@ PRODUCT_PACKAGES += \
     car-frameworks-service \
     com.android.car.procfsinspector \
     com.android.permission \
+    CarAppHost \
+
+ifeq ($(HAS_SCALABLEUI),true)
+    $(call inherit-product, packages/services/Car/car_product/dewd/car_dewd_common.mk)
+else # HAS_SCALABLEUI is not set
+    PRODUCT_PACKAGES += \
+        CarLauncher
+endif # HAS_SCALABLEUI
+
+ifeq ($(GSI_SKIP_PROVISIONED),true)
+    PRODUCT_PACKAGES += \
+        ProvidersSettingsGsiOverlay
+endif # GSI_SKIP_PROVISIONED
 
 # CAN bus
 PRODUCT_PACKAGES += \
@@ -236,8 +252,7 @@ PRODUCT_PACKAGES += \
 
 # RROs
 PRODUCT_PACKAGES += \
-    CarPermissionControllerRRO \
-    CarSystemUIRRO
+    CarPermissionControllerRRO
 
 # System Server components
 # Order is important: if X depends on Y, then Y should precede X on the list.
@@ -279,3 +294,12 @@ PRODUCT_NO_DYNAMIC_SYSTEM_UPDATE := true
 PRODUCT_PROPERTY_OVERRIDES += \
     persist.log.tag.ContCarPropertyEventTracker=D \
     persist.log.tag.SubscriptionManager=D
+
+# Displaycompat
+$(call inherit-product, packages/services/Car/car_product/displaycompat/display_compat_system.mk)
+
+# CAL
+$(call inherit-product, packages/services/Car/car_product/templates/product.mk)
+
+# Enable package manager proxy
+include packages/services/Car/cpp/packagemanagerproxy/service/products/packagemanagerproxy.mk

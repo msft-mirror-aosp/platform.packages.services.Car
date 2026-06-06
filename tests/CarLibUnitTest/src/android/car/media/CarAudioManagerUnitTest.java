@@ -27,6 +27,7 @@ import static android.media.AudioDeviceInfo.TYPE_FM_TUNER;
 
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -39,22 +40,28 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.car.CarOccupantZoneManager.OccupantZoneInfo;
+import android.car.feature.Flags;
 import android.car.test.AbstractExpectableTestCase;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.RemoteException;
+import android.platform.test.annotations.EnableFlags;
+import android.platform.test.flag.junit.SetFlagsRule;
 
 import com.android.car.audio.AudioDeviceInfoBuilder;
 import com.android.car.internal.ICarBase;
 
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
@@ -104,12 +111,17 @@ public final class CarAudioManagerUnitTest extends AbstractExpectableTestCase {
     private Handler mHandler;
     private final RemoteException mRemoteException = new RemoteException();
 
+    @Rule
+    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
+
     @Mock
     private ICarBase mCar;
     @Mock
     private IBinder mBinderMock;
     @Mock
     private ICarAudio mServiceMock;
+    @Mock
+    private ApplicationInfo mApplicationInfoMock;
     @Mock
     private AudioManager mAudioManagerMock;
     @Mock
@@ -144,6 +156,8 @@ public final class CarAudioManagerUnitTest extends AbstractExpectableTestCase {
     private MediaAudioRequestStatusCallback mMediaAudioRequestStatusCallbackMock;
     @Mock
     private AudioZonesMirrorStatusCallback mAudioZonesMirrorStatusCallback;
+    @Mock
+    private EnforceableAudioFocusCallback mEnforceableAudioFocusCallbackMock;
 
     private CarAudioManager mCarAudioManager;
     private TestAudioZoneConfigurationsChangeCallback mTestConfigCallback;
@@ -154,9 +168,12 @@ public final class CarAudioManagerUnitTest extends AbstractExpectableTestCase {
         mHandlerThread.start();
         mHandler = new Handler(mHandlerThread.getLooper());
 
+        mApplicationInfoMock.targetSdkVersion = Build.VERSION_CODES.CUR_DEVELOPMENT;
+
         when(mBinderMock.queryLocalInterface(anyString())).thenReturn(mServiceMock);
         when(mCar.getContext()).thenReturn(mContextMock);
         when(mCar.getEventHandler()).thenReturn(mHandler);
+        when(mContextMock.getApplicationInfo()).thenReturn(mApplicationInfoMock);
         when(mContextMock.getSystemService(AudioManager.class)).thenReturn(mAudioManagerMock);
         mCarAudioManager = new CarAudioManager(mCar, mBinderMock);
         doAnswer(invocation -> invocation.getArgument(1)).when(mCar)
@@ -305,6 +322,39 @@ public final class CarAudioManagerUnitTest extends AbstractExpectableTestCase {
         expectWithMessage("Rear right zone volume when service throws remote exception")
                 .that(mCarAudioManager.getGroupVolume(TEST_REAR_RIGHT_ZONE_ID,
                         TEST_VOLUME_GROUP_ID)).isEqualTo(0);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_succeeds() throws Exception {
+        List<Integer> restrictions = List.of(
+                CarVolumeGroupEvent.EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM);
+
+        mCarAudioManager.setVolumeGroupRestrictions(TEST_REAR_RIGHT_ZONE_ID, TEST_VOLUME_GROUP_ID,
+                restrictions, TEST_VOLUME_GROUP_INDEX);
+
+        ArgumentCaptor<int[]> restrictionsCaptor = ArgumentCaptor.forClass(int[].class);
+        verify(mServiceMock).setVolumeGroupRestrictions(eq(TEST_REAR_RIGHT_ZONE_ID),
+                eq(TEST_VOLUME_GROUP_ID), restrictionsCaptor.capture(),
+                eq(TEST_VOLUME_GROUP_INDEX));
+
+        expectWithMessage("Restrictions sent to service")
+                .that(restrictionsCaptor.getValue()).asList().containsExactlyElementsIn(
+                restrictions);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
+    public void setVolumeGroupRestrictions_withServiceRemoteException() throws Exception {
+        List<Integer> restrictions = List.of(
+                CarVolumeGroupEvent.EXTRA_INFO_MUTE_TOGGLED_BY_AUDIO_SYSTEM);
+        doThrow(mRemoteException).when(mServiceMock).setVolumeGroupRestrictions(
+                eq(TEST_REAR_RIGHT_ZONE_ID), eq(TEST_VOLUME_GROUP_ID), any(int[].class), anyInt());
+
+        mCarAudioManager.setVolumeGroupRestrictions(TEST_REAR_RIGHT_ZONE_ID, TEST_VOLUME_GROUP_ID,
+                restrictions, TEST_VOLUME_GROUP_INDEX);
+
+        verify(mCar).handleRemoteExceptionFromCarService(mRemoteException);
     }
 
     @Test
@@ -1804,6 +1854,156 @@ public final class CarAudioManagerUnitTest extends AbstractExpectableTestCase {
 
         expectWithMessage("Input devices for primary zone when service throws remote exception")
                 .that(mCarAudioManager.getInputDevicesForZoneId(PRIMARY_AUDIO_ZONE)).isEmpty();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void getEnforceableAudioAttributeUsages() throws Exception {
+        int[] expectedUsages = new int[]{USAGE_MEDIA, USAGE_GAME};
+        when(mServiceMock.getEnforceableAudioAttributeUsages()).thenReturn(expectedUsages);
+
+        expectWithMessage("Enforceable audio attribute usages")
+                .that(mCarAudioManager.getEnforceableAudioAttributeUsages())
+                .isEqualTo(expectedUsages);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void getEnforceableAudioAttributeUsages_whenServiceThrowsRemoteException_returnsEmpty()
+            throws Exception {
+        doThrow(mRemoteException).when(mServiceMock).getEnforceableAudioAttributeUsages();
+
+        expectWithMessage("Enforceable audio attribute usages when service throws remote exception")
+                .that(mCarAudioManager.getEnforceableAudioAttributeUsages()).isEmpty();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void setEnforceableAudioFocus_Enabled_withStatusEnabled()
+            throws Exception {
+        mCarAudioManager.setEnforceableAudioFocusEnabled(/* enabled= */ true);
+
+        verify(mServiceMock).setEnforceableAudioFocusEnabled(eq(true));
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void setEnforceableAudioFocus_Enabled_withStatusDisabled()
+            throws Exception {
+        mCarAudioManager.setEnforceableAudioFocusEnabled(/* enabled= */ false);
+
+        verify(mServiceMock).setEnforceableAudioFocusEnabled(eq(false));
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void setEnforceableAudioFocusCallback() throws Exception {
+        mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                mEnforceableAudioFocusCallbackMock);
+
+        verify(mServiceMock).registerEnforceableAudioFocusCallback(any());
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void setEnforceableAudioFocusCallback_withNullExecutor_fails() {
+        NullPointerException thrown = assertThrows(NullPointerException.class, () ->
+                mCarAudioManager.setEnforceableAudioFocusCallback(/* executor= */ null,
+                        mEnforceableAudioFocusCallbackMock));
+
+        expectWithMessage("Exception for setting enforceable audio focus callback with null "
+                + "executor").that(thrown).hasMessageThat().contains("Executor can not be null");
+    }
+
+    @Test
+    public void setEnforceableAudioFocusCallback_withNullCallback_fails() {
+        NullPointerException thrown = assertThrows(NullPointerException.class, () ->
+                mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                        /* callback= */ null));
+
+        expectWithMessage("Exception for setting null enforceable audio focus callback")
+                .that(thrown).hasMessageThat()
+                .contains("Enforceable audio focus callback can not be null");
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void setEnforceableAudioFocusCallback_forMultipleTimes_fails() {
+        mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                mEnforceableAudioFocusCallbackMock);
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, () ->
+                mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                        mock(EnforceableAudioFocusCallback.class)));
+
+        expectWithMessage("Exception for setting enforceable audio focus callback for multiple "
+                + "times").that(thrown).hasMessageThat().contains("Callback is already set");
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void setEnforceableAudioFocusCallback_whenServiceThrowsRemoteException()
+            throws Exception {
+        doThrow(mRemoteException).when(mServiceMock).registerEnforceableAudioFocusCallback(any());
+
+        mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                mEnforceableAudioFocusCallbackMock);
+
+        verify(mCar).handleRemoteExceptionFromCarService(mRemoteException);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void clearEnforceableAudioFocusCallback() throws Exception {
+        ArgumentCaptor<IEnforceableAudioFocusCallback> captor = ArgumentCaptor.forClass(
+                IEnforceableAudioFocusCallback.class);
+        mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                mEnforceableAudioFocusCallbackMock);
+        verify(mServiceMock).registerEnforceableAudioFocusCallback(captor.capture());
+
+        mCarAudioManager.clearEnforceableAudioFocusCallback();
+
+        verify(mServiceMock).unregisterEnforceableAudioFocusCallback(captor.getValue());
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void clearEnforceableAudioFocusCallback_withoutCallbackSet() throws Exception {
+        mCarAudioManager.clearEnforceableAudioFocusCallback();
+
+        verify(mServiceMock, never()).unregisterEnforceableAudioFocusCallback(any());
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void clearEnforceableAudioFocusCallback_whenServiceThrowsRemoteException()
+            throws Exception {
+        ArgumentCaptor<IEnforceableAudioFocusCallback> captor = ArgumentCaptor.forClass(
+                IEnforceableAudioFocusCallback.class);
+        mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                mEnforceableAudioFocusCallbackMock);
+        verify(mServiceMock).registerEnforceableAudioFocusCallback(captor.capture());
+        doThrow(mRemoteException).when(mServiceMock).unregisterEnforceableAudioFocusCallback(
+                captor.getValue());
+
+        mCarAudioManager.clearEnforceableAudioFocusCallback();
+
+        verify(mCar).handleRemoteExceptionFromCarService(mRemoteException);
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_AUDIO_FOCUS_ENFORCEMENT})
+    public void onEnforcedAudioFocusChanged() throws Exception {
+        ArgumentCaptor<IEnforceableAudioFocusCallback> captor = ArgumentCaptor.forClass(
+                IEnforceableAudioFocusCallback.class);
+        mCarAudioManager.setEnforceableAudioFocusCallback(DIRECT_EXECUTOR,
+                mEnforceableAudioFocusCallbackMock);
+        verify(mServiceMock).registerEnforceableAudioFocusCallback(captor.capture());
+        List<EnforcedAudioFocusInfo> infos = List.of(mock(EnforcedAudioFocusInfo.class));
+
+        captor.getValue().onEnforcedAudioFocusChanged(infos);
+
+        verify(mEnforceableAudioFocusCallbackMock).onEnforcedAudioFocusChanged(infos);
     }
 
     private ICarVolumeCallback getCarVolumeCallbackImpl(CarAudioManager.CarVolumeCallback

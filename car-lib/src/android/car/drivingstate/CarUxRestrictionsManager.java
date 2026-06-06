@@ -16,6 +16,7 @@
 
 package android.car.drivingstate;
 
+import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
@@ -52,8 +53,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
 
     /**
      * Baseline restriction mode is the default UX restrictions used for driving state.
-     *
-     * @hide
      */
     @SystemApi
     public static final String UX_RESTRICTION_MODE_BASELINE = "baseline";
@@ -69,7 +68,7 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
     @GuardedBy("mLock")
     private CarUxRestrictionsChangeListenerToService mListenerToService;
 
-    /** @hide */
+    @Hide
     public CarUxRestrictionsManager(@NonNull Car car, @NonNull IBinder service) {
         super(car);
         mUxRService = ICarUxRestrictionsManager.Stub.asInterface(service);
@@ -78,7 +77,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         mUserManager = getContext().getSystemService(UserManager.class);
     }
 
-    /** @hide */
     @Override
     @SystemApi
     public void onCarDisconnected() {
@@ -98,7 +96,7 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
          *
          * @param restrictionInfo The new UX restriction information
          */
-        void onUxRestrictionsChanged(CarUxRestrictions restrictionInfo);
+        void onUxRestrictionsChanged(@NonNull CarUxRestrictions restrictionInfo);
     }
 
     /**
@@ -114,16 +112,13 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         registerListener(listener, getDisplayId());
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @Deprecated
     public void registerListener(@NonNull OnUxRestrictionsChangedListener listener, int displayId) {
         setListener(displayId, listener);
     }
 
     /**
-     * @hide
      * @deprecated use {@link CarUxRestrictionsManager#registerListener} instead.
      */
     @SystemApi
@@ -189,7 +184,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * @param configs Map of display Id to UX restrictions configurations to be persisted.
      * @return {@code true} if input config was successfully saved; {@code false} otherwise.
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @SystemApi
@@ -212,9 +206,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         return getCurrentCarUxRestrictions(getDisplayId());
     }
 
-    /**
-     * @hide
-     */
     @Nullable
     @SystemApi
     public CarUxRestrictions getCurrentCarUxRestrictions(int displayId) {
@@ -238,8 +229,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * <p>If a configuration was set for a passenger mode before an upgrade to Android R, that
      * passenger configuration is now called "passenger".
-     *
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @SystemApi
@@ -259,8 +248,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * <p>If a configuration was set for a passenger mode before an upgrade to Android R, that
      * passenger configuration is now called "passenger".
-     *
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @NonNull
@@ -281,7 +268,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      *
      * @param config UX restrictions configuration to be persisted.
      * @return {@code true} if input config was successfully saved; {@code false} otherwise.
-     * @hide
      */
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @SystemApi
@@ -300,7 +286,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      * This methods is only for test purpose, please do not use in production.
      *
      * @return current staged configuration, {@code null} if it's not available
-     * @hide
      */
     @Nullable
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
@@ -317,7 +302,6 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      * Gets the current configurations.
      *
      * @return current configurations that is in effect.
-     * @hide
      */
     @Nullable
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
@@ -343,7 +327,7 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
         }
 
         @Override
-        public void onUxRestrictionsChanged(CarUxRestrictions restrictionInfo) {
+        public void onUxRestrictionsChanged(@NonNull CarUxRestrictions restrictionInfo) {
             CarUxRestrictionsManager manager = mUxRestrictionsManager.get();
             if (manager != null) {
                 manager.handleUxRestrictionsChanged(restrictionInfo);

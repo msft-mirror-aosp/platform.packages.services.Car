@@ -31,7 +31,6 @@ import android.car.hardware.property.VehicleVendorPermission;
 import android.hardware.automotive.vehicle.VehicleProperty;
 import android.hardware.automotive.vehicle.VehiclePropertyGroup;
 import android.os.ConditionVariable;
-import android.os.SystemClock;
 import android.util.ArraySet;
 import android.util.Log;
 
@@ -49,6 +48,8 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The test suite will execute end-to-end Car Property API test by generating VHAL property data
@@ -62,7 +63,7 @@ public class CarPropertyTest extends E2eCarTestBase {
     private static final String TAG = Utils.concatTag(CarPropertyTest.class);
 
     private static final String CAR_HVAC_TEST_JSON = "car_hvac_test.json";
-    private static final String CAR_HVAC_TEST_SET_JSON = "car_hvac_test.json";
+    private static final String CAR_HVAC_TEST_SET_JSON = "car_hvac_set_test.json";
     private static final String CAR_INFO_TEST_JSON = "car_info_test.json";
     // kMixedTypePropertyForTest property ID
     private static final int MIXED_TYPE_PROPERTY = 0x21e01111;
@@ -71,8 +72,8 @@ public class CarPropertyTest extends E2eCarTestBase {
     private static final Object[] DEFAULT_VALUE = {"MIXED property", true, 2, 3, 4.5f};
     private static final String OUT_OF_ORDER_TEST_JSON = "car_property_out_of_order_test.json";
 
-    private static final int HVAC_ALL = 117;
-    private static final int HVAC_LEFT = 49;
+    private static final int HVAC_RIGHT = 4;
+    private static final int HVAC_LEFT = 1;
 
     private static final int PROP_CHANGE_TIMEOUT_MS = 1000;
 
@@ -173,10 +174,10 @@ public class CarPropertyTest extends E2eCarTestBase {
     @Before
     public void setUp() throws Exception {
         checkRefAidlVHal();
-        saveProperty(VehicleProperty.HVAC_POWER_ON, HVAC_ALL);
-        saveProperty(VehicleProperty.HVAC_FAN_DIRECTION, HVAC_ALL);
+        saveProperty(VehicleProperty.HVAC_POWER_ON, HVAC_RIGHT);
+        saveProperty(VehicleProperty.HVAC_FAN_DIRECTION, HVAC_RIGHT);
         saveProperty(VehicleProperty.HVAC_TEMPERATURE_SET, HVAC_LEFT);
-        saveProperty(VehicleProperty.HVAC_FAN_SPEED, HVAC_ALL);
+        saveProperty(VehicleProperty.HVAC_FAN_SPEED, HVAC_RIGHT);
         saveProperty(VehicleProperty.GEAR_SELECTION, 0);
         saveProperty(MIXED_TYPE_PROPERTY, 0);
         mPropertySaved = true;
@@ -185,10 +186,10 @@ public class CarPropertyTest extends E2eCarTestBase {
     @After
     public void tearDown() throws Exception {
         if (mPropertySaved) {
-            restoreProperty(VehicleProperty.HVAC_POWER_ON, HVAC_ALL);
-            restoreProperty(VehicleProperty.HVAC_FAN_DIRECTION, HVAC_ALL);
+            restoreProperty(VehicleProperty.HVAC_POWER_ON, HVAC_RIGHT);
+            restoreProperty(VehicleProperty.HVAC_FAN_DIRECTION, HVAC_RIGHT);
             restoreProperty(VehicleProperty.HVAC_TEMPERATURE_SET, HVAC_LEFT);
-            restoreProperty(VehicleProperty.HVAC_FAN_SPEED, HVAC_ALL);
+            restoreProperty(VehicleProperty.HVAC_FAN_SPEED, HVAC_RIGHT);
             restoreProperty(VehicleProperty.GEAR_SELECTION, 0);
             restoreProperty(MIXED_TYPE_PROPERTY, 0);
         }
@@ -246,6 +247,7 @@ public class CarPropertyTest extends E2eCarTestBase {
         int eventReplayTimeoutInMs = 1000;
         boolean result = verifier.waitForEnd(eventReplayTimeoutInMs);
         propMgr.unregisterCallback(receiver);
+        generator.stop();
 
         assertWithMessage("Detected mismatched events: " + verifier.getResultString()).that(result)
                 .isTrue();
@@ -325,8 +327,12 @@ public class CarPropertyTest extends E2eCarTestBase {
 
         // We expect the 3rd property update event to come since it is in the correct order.
         GearEventTestCallback cb = new GearEventTestCallback(expectedEvents.get(2));
-        propMgr.registerCallback(cb, VehiclePropertyIds.GEAR_SELECTION,
-                CarPropertyManager.SENSOR_RATE_ONCHANGE);
+        assertThat(
+                        propMgr.registerCallback(
+                                cb,
+                                VehiclePropertyIds.GEAR_SELECTION,
+                                CarPropertyManager.SENSOR_RATE_ONCHANGE))
+                .isTrue();
         injectEventFromVehicleSide(expectedEvents);
         assertThat(cb.waitForEvent(PROP_CHANGE_TIMEOUT_MS)).isTrue();
 
@@ -453,7 +459,18 @@ public class CarPropertyTest extends E2eCarTestBase {
      */
     private void injectEventFromVehicleSide(List<CarPropertyValue> expectedEvents)
             throws IOException {
-        Long startTime = SystemClock.elapsedRealtimeNanos();
+        // VHAL properties may use a different time base than Android.
+        // Use the last event timestamp as the base timestamp for injecting events.
+        String vehiclePropValueStr =
+                mCarTestManager.dumpVhal(
+                        List.of("--get", Integer.toString(expectedEvents.get(0).getPropertyId())),
+                        VHAL_DUMP_TIMEOUT_MS);
+        Pattern pattern = Pattern.compile("timestamp: (\\d+)");
+        Matcher matcher = pattern.matcher(vehiclePropValueStr);
+
+        assertThat(matcher.find()).isTrue();
+
+        long startTime = Long.parseLong(matcher.group(1));
         for (CarPropertyValue propertyValue : expectedEvents) {
             String propIdStr = Integer.toString(propertyValue.getPropertyId());
             String areaIdStr = Integer.toString(propertyValue.getAreaId());

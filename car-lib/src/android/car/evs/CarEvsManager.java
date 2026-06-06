@@ -16,13 +16,13 @@
 
 package android.car.evs;
 
-import static android.car.feature.Flags.FLAG_CAR_EVS_QUERY_SERVICE_STATUS;
-import static android.car.feature.Flags.FLAG_CAR_EVS_STREAM_MANAGEMENT;
+import static android.car.feature.Flags.FLAG_CAR_EVS_DEPRECATION;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -54,16 +54,34 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.ref.WeakReference;
 import java.util.Objects;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Provides an application interface for interativing with the Extended View System service.
- *
- * @hide
+ * @deprecated EVS functionality and APIs are deprecated. Applications should use the standard
+ *     Android <a href="https://developer.android.com/media/camera/camera2">Camera2 API
+ *     (android.hardware.camera2)</a> for camera access and management. Use either the Camera2 NDK
+ *     APIs (<a
+ *     href="https://developer.android.com/ndk/reference/group/camera#acameramanager">ACameraManager</a>)
+ *     or Camera2 Java APIs ({@link android.hardware.camera2.CameraManager}) instead. CarEvsService
+ *     is deprecated, and OEMs who use this feature must transition the associated logic to an
+ *     OEM-owned app:
+ *     <ul>
+ *       <li>Monitor the <code>GEAR_SELECTION VHAL</code> property.
+ *       <li>Launch the rear view camera activity when the reverse gear is activated.
+ *       <li>Use Camera2 APIs to display the camera feed.
+ *     </ul>
+ *     See <a
+ *     href="https://source.android.com/docs/automotive/camera/acs/camera2-migration#camera2_4">here</a>
+ *     for the recommended guidelines and for more information on implementing a rear view camera
+ *     stream using Camera2 APIs.
  */
 @RequiredFeature(Car.CAR_EVS_SERVICE)
 @SystemApi
+@FlaggedApi(FLAG_CAR_EVS_DEPRECATION)
+@Deprecated
 public final class CarEvsManager extends CarManagerBase {
     public static final String EXTRA_SESSION_TOKEN = "android.car.evs.extra.SESSION_TOKEN";
 
@@ -99,7 +117,6 @@ public final class CarEvsManager extends CarManagerBase {
     /**
      * This literal represents an unknown service type and is added for the backward compatibility.
      */
-    @FlaggedApi(FLAG_CAR_EVS_STREAM_MANAGEMENT)
     public static final int SERVICE_TYPE_UNKNOWN = -1;
 
     /**
@@ -153,7 +170,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int SERVICE_TYPE_USER_DEFINED = 1000;
 
-    /** @hide */
+    @Hide
     @IntDef (prefix = {"SERVICE_TYPE_"}, value = {
             SERVICE_TYPE_UNKNOWN,
             SERVICE_TYPE_REARVIEW,
@@ -190,7 +207,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int SERVICE_STATE_ACTIVE = 3;
 
-    /** @hide */
+    @Hide
     @IntDef (prefix = {"SERVICE_STATE_"}, value = {
             SERVICE_STATE_UNAVAILABLE,
             SERVICE_STATE_INACTIVE,
@@ -240,7 +257,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int STREAM_EVENT_OTHER_ERRORS = 7;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"STREAM_EVENT_"}, value = {
         STREAM_EVENT_NONE,
         STREAM_EVENT_STREAM_STARTED,
@@ -269,7 +286,7 @@ public final class CarEvsManager extends CarManagerBase {
      */
     public static final int ERROR_BUSY = -2;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"ERROR_"}, value = {
         ERROR_NONE,
         ERROR_UNAVAILABLE,
@@ -285,9 +302,8 @@ public final class CarEvsManager extends CarManagerBase {
      * clients can use the Extended View System service.
      *
      * This must not be obtained directly by clients, use {@link Car#getCarManager(String)} instead.
-     *
-     * @hide
      */
+    @Hide
     public CarEvsManager(ICarBase car, IBinder service, @Nullable FeatureFlags featureFlags) {
         super(car);
 
@@ -296,7 +312,7 @@ public final class CarEvsManager extends CarManagerBase {
         mService = ICarEvsService.Stub.asInterface(service);
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mStatusLock) {
@@ -442,7 +458,7 @@ public final class CarEvsManager extends CarManagerBase {
          *
          * @param event {@link #CarEvsStreamEvent}; e.g. a stream started
          *
-         * @deprecated Use {@link CarEvsStreamCallback#onStreamEvent(origin, event) instead.
+         * @deprecated Use {@link CarEvsStreamCallback#onStreamEvent(origin, event)} instead.
          */
         @Deprecated
         @ExcludeFromCodeCoverageGeneratedReport(reason = BOILERPLATE_CODE)
@@ -455,7 +471,6 @@ public final class CarEvsManager extends CarManagerBase {
          * @param event {@link #CarEvsStreamEvent}; e.g. a stream started
          */
         @ExcludeFromCodeCoverageGeneratedReport(reason = BOILERPLATE_CODE)
-        @FlaggedApi(FLAG_CAR_EVS_STREAM_MANAGEMENT)
         default void onStreamEvent(@CarEvsServiceType int origin, @CarEvsStreamEvent int event) {
             // By default, we forward this event callback to
             // {@link CarEvsStreamCallback#onStreamEvent(int)}.
@@ -482,6 +497,7 @@ public final class CarEvsManager extends CarManagerBase {
         private final Semaphore mStreamEventOccurred = new Semaphore(/* permits= */ 0);
         private final SparseIntArray mLastStreamEvent = new SparseIntArray();
         private final Object mLock = new Object();
+        private final Executor mEventExecutor = Executors.newSingleThreadExecutor();
 
         CarEvsStreamListenerToService(CarEvsManager manager) {
             mManager = new WeakReference<>(manager);
@@ -499,20 +515,24 @@ public final class CarEvsManager extends CarManagerBase {
                 mStreamEventOccurred.release();
             }
 
-            CarEvsManager manager = mManager.get();
-            if (manager != null) {
-                manager.handleStreamEvent(origin, event);
-            }
+            mEventExecutor.execute(() -> {
+                CarEvsManager manager = mManager.get();
+                if (manager != null) {
+                    manager.handleStreamEvent(origin, event);
+                }
+            });
             Trace.asyncTraceEnd(TraceHelper.TRACE_TAG_CAR_EVS_SERVICE,
                     "CarEvsManager#onStreamEvent", origin);
         }
 
         @Override
         public void onNewFrame(CarEvsBufferDescriptor buffer) {
-            CarEvsManager manager = mManager.get();
-            if (manager != null) {
-                manager.handleNewFrame(buffer);
-            }
+            mEventExecutor.execute(() -> {
+                CarEvsManager manager = mManager.get();
+                if (manager != null) {
+                    manager.handleNewFrame(buffer);
+                }
+            });
         }
 
         public boolean waitForStreamEvent(@CarEvsServiceType int from,
@@ -828,10 +848,7 @@ public final class CarEvsManager extends CarManagerBase {
         }
     }
 
-    /**
-     * Requests to stop a given {@link #CarEvsServiceType}.
-     */
-    @FlaggedApi(FLAG_CAR_EVS_STREAM_MANAGEMENT)
+    /** Requests to stop a given {@link #CarEvsServiceType}. */
     @RequiresPermission(Car.PERMISSION_USE_CAR_EVS_CAMERA)
     public void stopVideoStream(@CarEvsServiceType int type) {
         synchronized (mStreamLock) {
@@ -862,7 +879,6 @@ public final class CarEvsManager extends CarManagerBase {
      * @return {@link android.car.evs.CarEvsStatus} that describes current status of
      * a given CarEvsService type.
      */
-    @FlaggedApi(FLAG_CAR_EVS_QUERY_SERVICE_STATUS)
     @RequiresPermission(Car.PERMISSION_MONITOR_CAR_EVS_STATUS)
     @Nullable
     public CarEvsStatus getCurrentStatus(@CarEvsServiceType int type) {

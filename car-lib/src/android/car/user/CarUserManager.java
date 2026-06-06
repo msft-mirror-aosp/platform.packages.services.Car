@@ -24,6 +24,7 @@ import static com.android.car.internal.util.FunctionalUtils.getLambdaName;
 
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
@@ -79,13 +80,11 @@ import java.util.stream.Collectors;
 
 /**
  * API to manage users related to car.
- *
- * @hide
  */
 @SystemApi
 public final class CarUserManager extends CarManagerBase {
 
-    /** @hide */
+    @Hide
     public static final String TAG = CarUserManager.class.getSimpleName();
 
     private static final int HAL_TIMEOUT_MS = CarSystemProperties.getUserHalTimeout().orElse(5_000);
@@ -97,8 +96,6 @@ public final class CarUserManager extends CarManagerBase {
     /**
      * {@link UserLifecycleEvent} called when the user is starting, for components to initialize
      * any per-user state they maintain for running users.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_STARTING =
@@ -112,8 +109,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p>Notice that internal system services might not have handled user switching yet, so be
      * careful with interaction with them.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_SWITCHING =
@@ -127,8 +122,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p>Notice that internal system services might not have handled unlock yet, so most components
      * should ignore this callback and rely on {@link #USER_LIFECYCLE_EVENT_TYPE_UNLOCKED} instead.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_UNLOCKING =
@@ -136,8 +129,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user is unlocked.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_UNLOCKED =
@@ -149,9 +140,8 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p>Note: This event type is intended only for internal system services. Application listeners
      * should not use this event type and will not receive any events of this type.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_LIFECYCLE_EVENT_TYPE_POST_UNLOCKED =
             CommonConstants.USER_LIFECYCLE_EVENT_TYPE_POST_UNLOCKED;
 
@@ -165,8 +155,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p><b>Note:</b> this is the last callback where the callee may access the target user's CE
      * storage.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_STOPPING =
@@ -176,8 +164,6 @@ public final class CarUserManager extends CarManagerBase {
      * {@link UserLifecycleEvent} called after an existing user is stopped.
      *
      * <p>This is called after all application process teardown of the user is complete.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_STOPPED =
@@ -185,8 +171,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user is created.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_CREATED =
@@ -194,8 +178,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user is removed.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_REMOVED =
@@ -203,8 +185,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user becomes visible.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_VISIBLE =
@@ -212,58 +192,51 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * {@link UserLifecycleEvent} called after an existing user becomes invisible.
-     *
-     * @hide
      */
     @SystemApi
     public static final int USER_LIFECYCLE_EVENT_TYPE_INVISIBLE =
             CommonConstants.USER_LIFECYCLE_EVENT_TYPE_INVISIBLE;
 
-    /** @hide */
+    @Hide
     public static final String BUNDLE_PARAM_ACTION = "action";
-    /** @hide */
+
+    @Hide
     public static final String BUNDLE_PARAM_PREVIOUS_USER_ID = "previous_user";
 
     /**
      * {@link UserIdentificationAssociationType} for key fob.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_TYPE_KEY_FOB = 1;
 
     /**
      * {@link UserIdentificationAssociationType} for custom type 1.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_TYPE_CUSTOM_1 = 101;
 
     /**
      * {@link UserIdentificationAssociationType} for custom type 2.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_TYPE_CUSTOM_2 = 102;
 
     /**
      * {@link UserIdentificationAssociationType} for custom type 3.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_TYPE_CUSTOM_3 = 103;
 
     /**
      * {@link UserIdentificationAssociationType} for custom type 4.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_TYPE_CUSTOM_4 = 104;
 
     /**
      *  User HAL's user identification association types
-     *
-     * @hide
      */
+    @Hide
     @IntDef(prefix = { "USER_IDENTIFICATION_ASSOCIATION_TYPE_" }, value = {
             USER_IDENTIFICATION_ASSOCIATION_TYPE_KEY_FOB,
             USER_IDENTIFICATION_ASSOCIATION_TYPE_CUSTOM_1,
@@ -277,32 +250,28 @@ public final class CarUserManager extends CarManagerBase {
     /**
      * {@link UserIdentificationAssociationSetValue} to associate the identification type with the
      * current foreground Android user.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_SET_VALUE_ASSOCIATE_CURRENT_USER = 1;
 
     /**
      * {@link UserIdentificationAssociationSetValue} to disassociate the identification type from
      * the current foreground Android user.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_SET_VALUE_DISASSOCIATE_CURRENT_USER = 2;
 
     /**
      * {@link UserIdentificationAssociationSetValue} to disassociate the identification type from
      * all Android users.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_SET_VALUE_DISASSOCIATE_ALL_USERS = 3;
 
     /**
      * User HAL's user identification association types
-     *
-     * @hide
      */
+    @Hide
     @IntDef(prefix = { "USER_IDENTIFICATION_ASSOCIATION_SET_VALUE_" }, value = {
             USER_IDENTIFICATION_ASSOCIATION_SET_VALUE_ASSOCIATE_CURRENT_USER,
             USER_IDENTIFICATION_ASSOCIATION_SET_VALUE_DISASSOCIATE_CURRENT_USER,
@@ -314,40 +283,35 @@ public final class CarUserManager extends CarManagerBase {
     /**
      * {@link UserIdentificationAssociationValue} when the status of an association could not be
      * determined.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_VALUE_UNKNOWN = 1;
 
     /**
      * {@link UserIdentificationAssociationValue} when the identification type is associated with
      * the current foreground Android user.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_VALUE_ASSOCIATE_CURRENT_USER = 2;
 
     /**
      * {@link UserIdentificationAssociationValue} when the identification type is associated with
      * another Android user.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_VALUE_ASSOCIATED_ANOTHER_USER = 3;
 
     /**
      * {@link UserIdentificationAssociationValue} when the identification type is not associated
      * with any Android user.
-     *
-     * @hide
      */
+    @Hide
     public static final int USER_IDENTIFICATION_ASSOCIATION_VALUE_NOT_ASSOCIATED_ANY_USER = 4;
 
     /**
      * User HAL's user identification association types
-     *
-     * @hide
      */
+    @Hide
     @IntDef(prefix = { "USER_IDENTIFICATION_ASSOCIATION_VALUE_" }, value = {
             USER_IDENTIFICATION_ASSOCIATION_VALUE_UNKNOWN,
             USER_IDENTIFICATION_ASSOCIATION_VALUE_ASSOCIATE_CURRENT_USER,
@@ -392,18 +356,14 @@ public final class CarUserManager extends CarManagerBase {
     @Nullable
     private List<UserLifecycleEvent> mEvents;
 
-    /**
-     * @hide
-     */
+    @Hide
     public CarUserManager(@NonNull ICarBase car, @NonNull IBinder service) {
         this(car, ICarUserService.Stub.asInterface(service),
                 car.getContext().getSystemService(UserManager.class),
                 UserManager.isHeadlessSystemUserMode());
     }
 
-    /**
-     * @hide
-     */
+    @Hide
     @VisibleForTesting
     public CarUserManager(@NonNull ICarBase car, @NonNull ICarUserService service,
             @NonNull UserManager userManager, boolean isHeadlessSystemUserMode) {
@@ -419,8 +379,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Starts the specified user.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -456,8 +414,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Stops the specified user.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -492,13 +448,11 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Switches the foreground user to the given user. Ignores UX Restrictions regarding user
-     * switching or {@link CarUxRestrictions.UX_RESTRICTIONS_NO_SETUP}.
+     * switching or {@link CarUxRestrictions#UX_RESTRICTIONS_NO_SETUP}.
      *
      * @param userSwitchRequest contains target user.
      * @param executor to execute the callback.
      * @param callback called with the {@code UserSwitchResult}
-     *
-     * @hide
      */
     @FlaggedApi(Flags.FLAG_SWITCH_USER_IGNORING_UXR)
     @SystemApi
@@ -516,8 +470,6 @@ public final class CarUserManager extends CarManagerBase {
      * @param userSwitchRequest contains target user.
      * @param executor to execute the callback.
      * @param callback called with the {@code UserSwitchResult}
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -569,8 +521,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Switches the foreground user to the given target user.
-     *
-     * @hide
      * @deprecated Use {@link #switchUser(UserSwitchRequest, Executor, ResultCallback)} instead.
      */
     @TestApi
@@ -587,9 +537,8 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Logouts the current user (if it was switched to by a device admin).
-     *
-     * @hide
      */
+    @Hide
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
     public AsyncFuture<UserSwitchResult> logoutUser() {
@@ -632,10 +581,9 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Creates a new guest Android user.
-     *
-     * @hide
      * @deprecated Use {@link #createUser(UserCreationRequest, Executor, ResultCallback)} instead.
      */
+    @Hide
     @Deprecated
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
@@ -651,10 +599,9 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Creates a new Android user.
-     *
-     * @hide
      * @deprecated Use {@link #createUser(UserCreationRequest, Executor, ResultCallback)} instead.
      */
+    @Hide
     @Deprecated
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
@@ -684,7 +631,6 @@ public final class CarUserManager extends CarManagerBase {
      * @param userCreationRequest contains new user information
      * @param executor to execute the callback.
      * @param callback called with the {code UserCreationResult}
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -736,9 +682,8 @@ public final class CarUserManager extends CarManagerBase {
      *
      * @deprecated Pre-created users are no longer supported.
      *             This method is no-op and will be removed soon.
-     *
-     * @hide
      */
+    @Hide
     @Deprecated
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
@@ -754,8 +699,6 @@ public final class CarUserManager extends CarManagerBase {
      * @param userRemovalRequest contains user to be removed.
      * @param executor to execute the callback.
      * @param callback called with the {code UserRemovalResult}
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
@@ -796,11 +739,10 @@ public final class CarUserManager extends CarManagerBase {
      *
      * @return whether the user was successfully removed.
      *
-     * @hide
-     *
      * @deprecated use {@link #removeUser(UserRemovalRequest, Executor, ResultCallback)} instead.
      * It will be marked removed in {@code V} and hard removed in {@code X}.
      */
+    @Hide
     @Deprecated
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
@@ -833,8 +775,6 @@ public final class CarUserManager extends CarManagerBase {
      * Adds a listener for {@link UserLifecycleEvent user lifecycle events}.
      *
      * @throws IllegalStateException if the listener was already added.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {INTERACT_ACROSS_USERS, INTERACT_ACROSS_USERS_FULL})
@@ -848,8 +788,6 @@ public final class CarUserManager extends CarManagerBase {
      * specify a specific event type or a user id.
      *
      * @throws IllegalStateException if the listener was already added.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {INTERACT_ACROSS_USERS, INTERACT_ACROSS_USERS_FULL})
@@ -912,8 +850,6 @@ public final class CarUserManager extends CarManagerBase {
      * Removes a listener for {@link UserLifecycleEvent user lifecycle events}.
      *
      * @throws IllegalStateException if the listener was not added beforehand.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(anyOf = {INTERACT_ACROSS_USERS, INTERACT_ACROSS_USERS_FULL})
@@ -962,9 +898,8 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Check if user hal supports user association.
-     *
-     * @hide
      */
+    @Hide
     public boolean isUserHalUserAssociationSupported() {
         try {
             return mService.isUserHalUserAssociationSupported();
@@ -975,9 +910,8 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Gets the user authentication types associated with this manager's user.
-     *
-     * @hide
      */
+    @Hide
     @NonNull
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
@@ -1013,9 +947,8 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Sets the user authentication types associated with this manager's user.
-     *
-     * @hide
      */
+    @Hide
     @NonNull
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
@@ -1072,11 +1005,10 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Sets a callback to be notified before user switch. It should only be used by Car System UI.
-     *
-     * @hide
      * @deprecated use {@link #setUserSwitchUiCallback(Executor, UserHandleSwitchUiCallback)}
      * instead.
      */
+    @Hide
     @Deprecated
     @RequiresPermission(android.Manifest.permission.MANAGE_USERS)
     public void setUserSwitchUiCallback(@NonNull UserSwitchUiCallback callback) {
@@ -1092,16 +1024,16 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p> It should only be used by Car System UI. Setting this callback will notify the Car
      * System UI to show the user switching dialog.
-     *
-     * @hide
      */
     @SystemApi
     @RequiresPermission(android.Manifest.permission.MANAGE_USERS)
     public void setUserSwitchUiCallback(@NonNull @CallbackExecutor Executor executor,
             @NonNull UserHandleSwitchUiCallback callback) {
+        Preconditions.checkArgument(executor != null, "Null executor");
         Preconditions.checkArgument(callback != null, "Null callback");
+
         UserSwitchUiCallbackReceiver userSwitchUiCallbackReceiver =
-                new UserSwitchUiCallbackReceiver(callback);
+                new UserSwitchUiCallbackReceiver(callback, executor);
         try {
             mService.setUserSwitchUiCallback(userSwitchUiCallbackReceiver);
         } catch (RemoteException e) {
@@ -1116,14 +1048,17 @@ public final class CarUserManager extends CarManagerBase {
     private final class UserSwitchUiCallbackReceiver extends ICarResultReceiver.Stub {
 
         private final UserHandleSwitchUiCallback mUserHandleSwitchUiCallback;
+        private final Executor mExecutor;
 
-        UserSwitchUiCallbackReceiver(UserHandleSwitchUiCallback callback) {
+        UserSwitchUiCallbackReceiver(UserHandleSwitchUiCallback callback, Executor executor) {
             mUserHandleSwitchUiCallback = callback;
+            mExecutor = executor;
         }
 
         @Override
         public void send(int userId, Bundle unused) throws RemoteException {
-            mUserHandleSwitchUiCallback.onUserSwitchStart(UserHandle.of(userId));
+            mExecutor.execute(() ->
+                    mUserHandleSwitchUiCallback.onUserSwitchStart(UserHandle.of(userId)));
         }
     }
 
@@ -1180,7 +1115,7 @@ public final class CarUserManager extends CarManagerBase {
         }
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         // nothing to do
@@ -1221,9 +1156,6 @@ public final class CarUserManager extends CarManagerBase {
         }
     }
 
-    /**
-     * @hide
-     */
     @SystemApi
     @NonNull
     public static String lifecycleEventTypeToString(@UserLifecycleEventType int type) {
@@ -1266,10 +1198,9 @@ public final class CarUserManager extends CarManagerBase {
      *   <li>Cannot be the {@link UserHandle#isSystem() system} user on devices that use
      *   {@link UserManager#isHeadlessSystemUserMode() headless system user mode}.
      * </ul>
-     *
-     * @hide
      * @deprecated use {@link #isValidUser(UserHandle)} instead.
      */
+    @Hide
     @Deprecated
     @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
             android.Manifest.permission.CREATE_USERS})
@@ -1307,8 +1238,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Defines a lifecycle event for an Android user.
-     *
-     * @hide
      */
     @SystemApi
     public static final class UserLifecycleEvent {
@@ -1316,7 +1245,7 @@ public final class CarUserManager extends CarManagerBase {
         private final @UserIdInt int mUserId;
         private final @UserIdInt int mPreviousUserId;
 
-        /** @hide */
+        @Hide
         public UserLifecycleEvent(@UserLifecycleEventType int eventType,
                 @UserIdInt int from, @UserIdInt int to) {
             mEventType = eventType;
@@ -1324,7 +1253,7 @@ public final class CarUserManager extends CarManagerBase {
             mUserId = to;
         }
 
-        /** @hide */
+        @Hide
         public UserLifecycleEvent(@UserLifecycleEventType int eventType, @UserIdInt int to) {
             this(eventType, UserManagerHelper.USER_NULL, to);
         }
@@ -1352,9 +1281,8 @@ public final class CarUserManager extends CarManagerBase {
 
         /**
          * Gets the id of the user whose event is being reported.
-         *
-         * @hide
          */
+        @Hide
         @UserIdInt
         public int getUserId() {
             return mUserId;
@@ -1373,9 +1301,8 @@ public final class CarUserManager extends CarManagerBase {
          *
          * <p>This method returns {@link UserHandle#USER_NULL} for all event types but
          * {@link CarUserManager#USER_LIFECYCLE_EVENT_TYPE_SWITCHING}.
-         *
-         * @hide
          */
+        @Hide
         @UserIdInt
         public int getPreviousUserId() {
             return mPreviousUserId;
@@ -1434,8 +1361,6 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p>Must be registered using {@link CarUserManager#addListener(UserLifecycleListener)} and
      * unregistered through {@link CarUserManager#removeListener(UserLifecycleListener)}.
-     *
-     * @hide
      */
     @SystemApi
     public interface UserLifecycleListener {
@@ -1451,10 +1376,9 @@ public final class CarUserManager extends CarManagerBase {
      *
      * <p> It should only be used by Car System UI. The purpose of this callback is to notify the
      * Car System UI to display the user switch UI.
-     *
-     * @hide
      * @deprecated use {@link #UserHandleSwitchUiCallback} instead.
      */
+    @Hide
     @Deprecated
     public interface UserSwitchUiCallback {
 
@@ -1466,8 +1390,6 @@ public final class CarUserManager extends CarManagerBase {
 
     /**
      * Callback for notifying user switch before switch started.
-     *
-     * @hide
      */
     @SystemApi
     public interface UserHandleSwitchUiCallback {

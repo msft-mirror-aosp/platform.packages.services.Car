@@ -24,7 +24,7 @@
 #include "UidStatsCollector.h"
 #include "WatchdogPerfService.h"
 
-#include <WatchdogProperties.sysprop.h>
+#include <LegacyWatchdogProperties.sysprop.h>
 #include <aidl/android/automotive/watchdog/internal/ResourceOveruseStats.h>
 #include <aidl/android/automotive/watchdog/internal/ResourceStats.h>
 #include <aidl/android/automotive/watchdog/internal/ResourceUsageStats.h>
@@ -234,12 +234,12 @@ protected:
     virtual void SetUp() {
         mElapsedTimeSinceBootMs = 0;
         mMockUidStatsCollector = sp<MockUidStatsCollector>::make();
-        mMockWatchdogServiceHelper = sp<MockWatchdogServiceHelper>::make();
+        mMockWatchdogServiceHelper = std::make_shared<MockWatchdogServiceHelper>();
         mMockDataProcessor = sp<StrictMock<MockDataProcessor>>::make();
         mMockProcDiskStatsCollector = sp<NiceMock<MockProcDiskStatsCollector>>::make();
         mMockProcStatCollector = sp<NiceMock<MockProcStatCollector>>::make();
         mService = sp<WatchdogPerfService>::
-                make(mMockWatchdogServiceHelper,
+                make(mMockWatchdogServiceHelper, nullptr,
                      std::bind(&WatchdogPerfServiceTest::incrementAndGetElapsedRealtimeSinceBootMs,
                                this));
         mServicePeer = sp<internal::WatchdogPerfServicePeer>::make(mService);
@@ -256,7 +256,7 @@ protected:
         mServicePeer.clear();
         mLooperStub.clear();
         mMockUidStatsCollector.clear();
-        mMockWatchdogServiceHelper.clear();
+        mMockWatchdogServiceHelper.reset();
         mMockDataProcessor.clear();
         mMockProcDiskStatsCollector.clear();
         mMockProcStatCollector.clear();
@@ -359,7 +359,7 @@ protected:
     sp<MockUidStatsCollector> mMockUidStatsCollector;
     sp<MockProcStatCollector> mMockProcStatCollector;
     sp<MockProcDiskStatsCollector> mMockProcDiskStatsCollector;
-    sp<MockWatchdogServiceHelper> mMockWatchdogServiceHelper;
+    std::shared_ptr<MockWatchdogServiceHelper> mMockWatchdogServiceHelper;
     sp<MockDataProcessor> mMockDataProcessor;
     int64_t mElapsedTimeSinceBootMs;
 };

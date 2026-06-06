@@ -48,7 +48,6 @@
     <item target="attr/layout_constraintTop_toBottomOf" value="@attr/layout_constraintTop_toBottomOf"/>
     <item target="attr/layout_constraintTop_toTopOf" value="@attr/layout_constraintTop_toTopOf"/>
 
-    <item target="bool/show_mini_playback_controls" value="@bool/show_mini_playback_controls" />
     <item target="bool/show_persistent_tabs" value="@bool/show_persistent_tabs" />
     <item target="bool/switch_to_playback_view_when_playable_item_is_clicked" value="@bool/switch_to_playback_view_when_playable_item_is_clicked" />
     <item target="bool/show_menu_item_selector" value="@bool/show_menu_item_selector" />
@@ -118,4 +117,12 @@
     <item target="style/TextAppearance.NoContent" value="@style/TextAppearance.NoContent"/>
 
     <item target="drawable/media_item_divider" value="@drawable/media_item_divider"/>
+
+    <item target="attr/oemColorGreen" value="@attr/oemColorGreen"/>
+    <item target="attr/oemColorOnSurface" value="@attr/oemColorOnSurface"/>
+    <item target="attr/oemColorOnSurfaceVariant" value="@attr/oemColorOnSurfaceVariant"/>
+    <item target="attr/oemTextAppearanceBodySmall" value="@attr/oemTextAppearanceBodySmall"/>
+    <item target="attr/oemTextAppearanceBodyMedium" value="@attr/oemTextAppearanceBodyMedium"/>
+    <item target="attr/oemTextAppearanceBodyLarge" value="@attr/oemTextAppearanceBodyLarge"/>
+    <item target="attr/oemTextAppearanceHeadlineMedium" value="@attr/oemTextAppearanceHeadlineMedium"/>
 </overlay>

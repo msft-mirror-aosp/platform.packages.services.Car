@@ -23,7 +23,6 @@ import static androidx.car.app.activity.CarAppActivity.SECOND_INSTANCE_TITLE;
 import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assume.assumeTrue;
 
 import android.app.Activity;
 import android.app.ActivityOptions;
@@ -37,6 +36,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.support.test.uiautomator.By;
 import android.support.test.uiautomator.Configurator;
 import android.support.test.uiautomator.UiDevice;
@@ -69,8 +69,7 @@ public class CarPackageManagerServiceTest {
     // cf_x86_auto is very slow, so uses very long timeout.
     private static final int UI_TIMEOUT_MS = 20_000;
     private static final int NOT_FOUND_UI_TIMEOUT_MS = 10_000;
-    private static final long ACTIVITY_TIMEOUT_MS = 5000;
-    private static final int HOME_DISPLAYED_TIMEOUT_MS = 5_000;
+    private static final long ACTIVITY_TIMEOUT_MS = 10_000;
 
     private CarDrivingStateManager mCarDrivingStateManager;
     private CarPackageManager mCarPackageManager;
@@ -92,7 +91,6 @@ public class CarPackageManagerServiceTest {
         Configurator.getInstance()
                 .setUiAutomationFlags(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
         mDevice = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
-        ensureHomeIsDisplayed();
         setDrivingStateMoving();
     }
 
@@ -171,6 +169,22 @@ public class CarPackageManagerServiceTest {
                 getTestContext().getPackageName(),
                 CarAppActivity.class.getName()
         )).isFalse();
+    }
+
+    @Test
+    public void testBlockingActivity_rapidTaskSwitch_debounced() throws Exception {
+        // Start an NDO activity but immediately switch away to a DO activity.
+        // The 1.0s timeout in CPMS should allow the switch to complete, and the
+        // re-evaluation should see the DO activity and NOT block.
+        startNonDoActivity(NonDoActivity.EXTRA_DO_NOTHING);
+        startDoActivity(/* extra= */ null);
+
+        // Wait to ensure we are beyond the re-evaluation timeout
+        SystemClock.sleep(2000);
+
+        // Verify DO activity is still on top and ABA never launched
+        assertActivityLaunched(DoActivity.class.getSimpleName());
+        assertBlockingActivityNotFound();
     }
 
     @Test
@@ -333,6 +347,26 @@ public class CarPackageManagerServiceTest {
         assertThat(mCarPackageManager.isActivityBackedBySafeActivity(doActivity)).isFalse();
     }
 
+    /**
+     * Tests that when an NDO activity is blocked (ABA appears), the NDO activity is stopped
+     * and onActivityStopped resets the launch timer. When another NDO activity is started,
+     * ABA re-appears promptly without being throttled by ABA_LAUNCH_TIMEOUT_MS.
+     *
+     * <p>This verifies the onActivityStopped callback properly resets mBlockingActivityLaunchTimes.
+     */
+    @Test
+    public void testBlockingActivity_nonDoStopsAndRestarts_isBlockedAgain() {
+        // Start an NDO activity - ABA should appear, and the NDO activity is stopped behind it.
+        // onActivityStopped is triggered which resets the blocking activity launch timer.
+        startNonDoActivity(NonDoActivity.EXTRA_DO_NOTHING);
+        assertBlockingActivityFound();
+
+        // Start another NDO activity - ABA should reappear promptly because the launch
+        // timer was already reset by onActivityStopped when ABA first appeared.
+        startNonDoActivity(NonDoActivity.EXTRA_DO_NOTHING);
+        assertBlockingActivityFound();
+    }
+
     private void assertBlockingActivityNotFound() {
         assertThat(mDevice.wait(Until.gone(By.res(ACTIVITY_BLOCKING_ACTIVITY_TEXTVIEW_ID)),
                 NOT_FOUND_UI_TIMEOUT_MS)).isNotNull();
@@ -398,16 +432,6 @@ public class CarPackageManagerServiceTest {
             intent.putExtra(extra, true);
         }
         startActivity(intent);
-    }
-
-    private void ensureHomeIsDisplayed() {
-        mDevice.pressHome();
-        final String launcherPackage = mDevice.getLauncherPackageName();
-        assertNotNull(launcherPackage);
-
-        assumeTrue("Home is not displayed even after " + HOME_DISPLAYED_TIMEOUT_MS + "ms.",
-                mDevice.wait(Until.hasObject(By.pkg(launcherPackage).depth(0)),
-                        HOME_DISPLAYED_TIMEOUT_MS));
     }
 
     private void setDrivingStateMoving() {

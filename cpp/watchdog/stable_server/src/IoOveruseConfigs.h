@@ -25,8 +25,8 @@
 #include <aidl/android/automotive/watchdog/internal/ResourceOveruseConfiguration.h>
 #include <android-base/result.h>
 #include <android-base/stringprintf.h>
-#include <utils/RefBase.h>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,11 +38,11 @@ namespace android {
 namespace automotive {
 namespace watchdog {
 constexpr const char kBuildSystemConfigXmlPath[] =
-        "/system/etc/automotive/watchdog/system_resource_overuse_configuration.xml";
+        "/system/etc/io-watchdog/system_resource_overuse_configuration.xml";
 constexpr const char kBuildThirdPartyConfigXmlPath[] =
-        "/system/etc/automotive/watchdog/third_party_resource_overuse_configuration.xml";
+        "/system/etc/io-watchdog/third_party_resource_overuse_configuration.xml";
 constexpr const char kBuildVendorConfigXmlPath[] =
-        "/vendor/etc/automotive/watchdog/resource_overuse_configuration.xml";
+        "/vendor/etc/io-watchdog/resource_overuse_configuration.xml";
 constexpr const char kLatestSystemConfigXmlPath[] =
         "/data/system/car/watchdog/system_resource_overuse_configuration.xml";
 constexpr const char kLatestVendorConfigXmlPath[] =
@@ -71,8 +71,9 @@ class IoOveruseConfigsPeer;
 /**
  * Defines the methods that the I/O overuse configs module should implement.
  */
-class IoOveruseConfigsInterface : virtual public android::RefBase {
+class IoOveruseConfigsInterface {
 public:
+    virtual ~IoOveruseConfigsInterface() = default;
     // Overwrites the existing configurations.
     virtual android::base::Result<void> update(
             const std::vector<

@@ -26,19 +26,18 @@ import static android.car.VehiclePropertyIds.HVAC_TEMPERATURE_SET;
 import static android.car.VehiclePropertyIds.INFO_FUEL_DOOR_LOCATION;
 import static android.car.VehiclePropertyIds.PERF_VEHICLE_SPEED;
 import static android.car.VehiclePropertyIds.VEHICLE_SPEED_DISPLAY_UNITS;
+import static android.car.feature.Flags.FLAG_CAR_PROPERTY_STATUS_DETAILED_NOT_AVAILABLE;
 import static android.car.feature.Flags.FLAG_PROPERTY_VALUE_USE_DIRECT_EXECUTOR;
 import static android.car.hardware.CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ;
-import static android.car.hardware.property.VehicleHalStatusCode.STATUS_INTERNAL_ERROR;
-import static android.car.hardware.property.VehicleHalStatusCode.STATUS_NOT_AVAILABLE;
 import static android.car.hardware.property.VehicleVendorPermission.PERMISSION_GET_CAR_VENDOR_CATEGORY_ENGINE;
 import static android.car.hardware.property.VehicleVendorPermission.PERMISSION_GET_CAR_VENDOR_CATEGORY_INFO;
 import static android.car.hardware.property.VehicleVendorPermission.PERMISSION_SET_CAR_VENDOR_CATEGORY_ENGINE;
 import static android.hardware.automotive.vehicle.VehicleProperty.SUPPORT_CUSTOMIZE_VENDOR_PERMISSION;
 
+import static com.android.car.internal.property.CarPropertyErrorCodes.ERROR_CODES_INTERNAL;
+import static com.android.car.internal.property.CarPropertyErrorCodes.ERROR_CODES_TRY_AGAIN;
 import static com.android.car.internal.property.CarPropertyErrorCodes.STATUS_OK;
 import static com.android.car.internal.property.CarPropertyErrorCodes.STATUS_OK_NO_ERROR;
-import static com.android.car.internal.property.CarPropertyErrorCodes.ERROR_CODES_TRY_AGAIN;
-import static com.android.car.internal.property.CarPropertyErrorCodes.ERROR_CODES_INTERNAL;
 import static com.android.car.internal.property.CarPropertyHelper.newPropIdAreaId;
 
 import static com.google.common.truth.Truth.assertThat;
@@ -66,8 +65,10 @@ import android.car.VehiclePropertyIds;
 import android.car.hardware.CarPropertyConfig;
 import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.AreaIdConfig;
+import android.car.hardware.property.CarPropertyEvent;
 import android.car.hardware.property.CarPropertyManager;
 import android.car.hardware.property.ICarPropertyEventListener;
+import android.car.hardware.property.VehicleHalStatusCode;
 import android.car.test.AbstractExpectableTestCase;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
 import android.hardware.automotive.vehicle.RawPropValues;
@@ -83,9 +84,11 @@ import android.hardware.automotive.vehicle.VehicleVendorPermission;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ServiceSpecificException;
+import android.os.SystemClock;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.ArraySet;
+import android.util.SparseIntArray;
 
 import androidx.test.runner.AndroidJUnit4;
 
@@ -185,6 +188,7 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     private static final int INT32_PROP = VehiclePropertyIds.INFO_FUEL_DOOR_LOCATION;
     private static final int PROPERTY_VALUE = 123;
     private static final int VENDOR_ERROR_CODE = 1234;
+    private static final int VENDOR_ERROR_CODE_SHIFT = 16;
     private static final int SYSTEM_ERROR_CODE = 4321;
     private static final int VENDOR_PROPERTY_1 = 0x21e01111;
     private static final int VENDOR_PROPERTY_2 = 0x21e01112;
@@ -437,9 +441,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     public void testGetCarPropertyValuesAsync() {
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         ArgumentCaptor<List<AsyncGetSetRequest>> captor =
                 ArgumentCaptor.forClass(List.class);
@@ -463,9 +470,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         getPropertyServiceRequests.add(GET_PROPERTY_SERVICE_REQUEST_2);
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(getPropertyServiceRequests,
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                getPropertyServiceRequests,
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         ArgumentCaptor<List<AsyncGetSetRequest>> captor =
                 ArgumentCaptor.forClass(List.class);
@@ -498,8 +508,11 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
         mPropertyHalService.getCarPropertyValuesAsync(
-                List.of(GET_PROPERTY_SERVICE_REQUEST_STATIC_1), mGetAsyncPropertyResultCallback,
-                /* timeoutInMs= */ 1000, /* asyncRequestStartTime= */ 0);
+                List.of(GET_PROPERTY_SERVICE_REQUEST_STATIC_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -512,8 +525,11 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
         mPropertyHalService.getCarPropertyValuesAsync(
-                List.of(GET_PROPERTY_SERVICE_REQUEST_STATIC_1), mGetAsyncPropertyResultCallback,
-                /* timeoutInMs= */ 1000, /* asyncRequestStartTime= */ 0);
+                List.of(GET_PROPERTY_SERVICE_REQUEST_STATIC_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
         verify(mVehicleHal, never()).getAsync(any(), any());
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -527,9 +543,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     public void testGetCarPropertyValuesAsync_linkToDeath() throws RemoteException {
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
         List<AsyncPropertyServiceRequest> getPropertyServiceRequests = mock(List.class);
-        mPropertyHalService.getCarPropertyValuesAsync(getPropertyServiceRequests,
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                getPropertyServiceRequests,
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
         verify(mGetAsyncPropertyResultBinder).linkToDeath(any(IBinder.DeathRecipient.class),
                 anyInt());
 
@@ -545,11 +564,16 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         doThrow(new RemoteException()).when(mockBinder).linkToDeath(any(), anyInt());
         List<AsyncPropertyServiceRequest> getPropertyServiceRequests = mock(List.class);
 
-        assertThrows(IllegalStateException.class, () -> {
-            mPropertyHalService.getCarPropertyValuesAsync(getPropertyServiceRequests,
-                    mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                    /* asyncRequestStartTime= */ 0);
-        });
+        assertThrows(
+                IllegalStateException.class,
+                () -> {
+                    mPropertyHalService.getCarPropertyValuesAsync(
+                            getPropertyServiceRequests,
+                            mGetAsyncPropertyResultCallback,
+                            /* timeoutInMs= */ 1000,
+                            /* asyncRequestStartTime= */ 0,
+                            true);
+                });
 
         verifyNoPendingRequest();
     }
@@ -558,9 +582,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     public void testGetCarPropertyValuesAsync_unlinkToDeath_onBinderDied() throws RemoteException {
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
         List<AsyncPropertyServiceRequest> getPropertyServiceRequests = mock(List.class);
-        mPropertyHalService.getCarPropertyValuesAsync(getPropertyServiceRequests,
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                getPropertyServiceRequests,
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         ArgumentCaptor<IBinder.DeathRecipient> recipientCaptor = ArgumentCaptor.forClass(
                 IBinder.DeathRecipient.class);
@@ -581,10 +608,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
-
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -621,9 +650,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -644,9 +676,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 10,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 10,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -664,9 +699,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
                 any(VehicleStubCallbackInterface.class));
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 10,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 10,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -695,9 +733,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -718,9 +759,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -734,7 +778,8 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     }
 
     @Test
-    public void testGetCarPropertyValuesAsync_errorResultVendorErrorCode() throws RemoteException {
+    public void testGetCarPropertyValuesAsync_errorResultVendorErrorCode_canReadVendorErrorCode()
+            throws RemoteException {
         doAnswer((invocation) -> {
             CarPropertyErrorCodes errorCodes = CarPropertyErrorCodes.createFromVhalStatusCode(
                     SYSTEM_ERROR_CODE | (VENDOR_ERROR_CODE << 16));
@@ -744,9 +789,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -764,6 +812,47 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     }
 
     @Test
+    public void testGetCarPropertyValuesAsync_errorResultVendorErrorCode_cannotReadVendorErrorCode()
+            throws RemoteException {
+        doAnswer(
+                        (invocation) -> {
+                            CarPropertyErrorCodes errorCodes =
+                                    CarPropertyErrorCodes.createFromVhalStatusCode(
+                                            SYSTEM_ERROR_CODE | (VENDOR_ERROR_CODE << 16));
+                            return deliverResult(
+                                    invocation,
+                                    RECEIVED_REQUEST_ID_1,
+                                    errorCodes,
+                                    /* propValue= */ null,
+                                    /* get= */ true);
+                        })
+                .when(mVehicleHal)
+                .getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                false);
+
+        verify(mGetAsyncPropertyResultCallback, timeout(1000))
+                .onGetValueResults(mAsyncResultCaptor.capture());
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(CarPropertyManager.STATUS_ERROR_INTERNAL_ERROR);
+        assertThat(result.getCarPropertyErrorCodes().getVendorErrorCode()).isEqualTo(0);
+        assertThat(result.getCarPropertyErrorCodes().getSystemErrorCode())
+                .isEqualTo(SYSTEM_ERROR_CODE);
+        assertThat(result.getCarPropertyValue()).isEqualTo(null);
+
+        verifyNoPendingRequest();
+    }
+
+    @Test
     public void testGetCarPropertyValuesAsync_propStatusUnavailable() throws RemoteException {
         doAnswer((invocation) -> {
             HalPropValue propValue = mPropValueBuilder.build(
@@ -774,9 +863,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -802,9 +894,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -852,9 +947,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         getPropertyServiceRequests.add(GET_PROPERTY_SERVICE_REQUEST_2);
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(getPropertyServiceRequests,
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                getPropertyServiceRequests,
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
                 mAsyncResultCaptor.capture());
@@ -901,9 +999,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         getPropertyServiceRequests.add(GET_PROPERTY_SERVICE_REQUEST_2);
         doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.getCarPropertyValuesAsync(getPropertyServiceRequests,
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                getPropertyServiceRequests,
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mGetAsyncPropertyResultCallback, timeout(1000).times(2))
                 .onGetValueResults(mAsyncResultCaptor.capture());
@@ -914,6 +1015,49 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         assertThat(getValuesResults.get(1).getList().get(0).getRequestId()).isEqualTo(REQUEST_ID_2);
         assertThat(getValuesResults.get(1).getList().get(0).getCarPropertyValue().getValue())
                 .isEqualTo(SAMPLE_RATE_HZ);
+
+        verifyNoPendingRequest();
+    }
+
+    @EnableFlags(FLAG_CAR_PROPERTY_STATUS_DETAILED_NOT_AVAILABLE)
+    @Test
+    public void testGetCarPropertyValuesAsync_status_notAvailableDisabled()
+            throws RemoteException {
+        int status = VehiclePropertyStatus.NOT_AVAILABLE_DISABLED | 0x12340000;
+        var propValue = mPropValueBuilder.build(
+                HVAC_TEMPERATURE_SET, /* areaId= */ 0, TEST_UPDATE_TIMESTAMP_NANOS, status,
+                0.f);
+        doAnswer((invocation) -> {
+            Object[] args = invocation.getArguments();
+            VehicleStubCallbackInterface getVehicleStubAsyncCallback =
+                    (VehicleStubCallbackInterface) args[1];
+
+            List<GetVehicleStubAsyncResult> getVehicleStubAsyncResults =
+                    new ArrayList<>();
+            getVehicleStubAsyncResults.add(
+                    new GetVehicleStubAsyncResult(RECEIVED_REQUEST_ID_1, propValue));
+            getVehicleStubAsyncCallback.onGetAsyncResults(getVehicleStubAsyncResults);
+            return null;
+        }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        List<AsyncPropertyServiceRequest> getPropertyServiceRequests = new ArrayList<>();
+        getPropertyServiceRequests.add(GET_PROPERTY_SERVICE_REQUEST_1);
+        doReturn(mGetAsyncPropertyResultBinder).when(mGetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.getCarPropertyValuesAsync(
+                getPropertyServiceRequests,
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        verify(mGetAsyncPropertyResultCallback, timeout(1000)).onGetValueResults(
+                mAsyncResultCaptor.capture());
+        GetSetValueResult result1 = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result1.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result1.getCarPropertyValue()).isNull();
+        assertThat(result1.getCarPropertyErrorCodes()).isEqualTo(
+                CarPropertyErrorCodes.ERROR_CODES_NOT_AVAILABLE);
 
         verifyNoPendingRequest();
     }
@@ -933,9 +1077,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).cancelRequests(any());
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         ArgumentCaptor<List<AsyncGetSetRequest>> captor =
                 ArgumentCaptor.forClass(List.class);
@@ -965,11 +1112,16 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
                 REQUEST_ID_1, /* propertyId= */ 1, /* areaId= */ 0,
                 new CarPropertyValue(/* propertyId= */ 1, /* areaId= */ 0, SAMPLE_RATE_HZ));
 
-        assertThrows(IllegalArgumentException.class, () -> {
-            mPropertyHalService.setCarPropertyValuesAsync(List.of(request),
-                    mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                    /* asyncRequestStartTime= */ 0);
-        });
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> {
+                    mPropertyHalService.setCarPropertyValuesAsync(
+                            List.of(request),
+                            mSetAsyncPropertyResultCallback,
+                            /* timeoutInMs= */ 1000,
+                            /* asyncRequestStartTime= */ 0,
+                            true);
+                });
 
         verifyNoPendingRequest();
     }
@@ -979,9 +1131,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
         List<AsyncPropertyServiceRequest> setPropertyServiceRequests = mock(List.class);
 
-        mPropertyHalService.setCarPropertyValuesAsync(setPropertyServiceRequests,
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                setPropertyServiceRequests,
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mSetAsyncPropertyResultBinder).linkToDeath(any(IBinder.DeathRecipient.class),
                 anyInt());
@@ -1005,9 +1160,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         AsyncPropertyServiceRequest request = copyRequest(SET_HVAC_REQUEST_ID_1);
         request.setWaitForPropertyUpdate(false);
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         // Must not subscribe to the property for update events.
         verify(mVehicleHal, never()).subscribeProperty(any(), anyList());
@@ -1045,9 +1203,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         request1.setWaitForPropertyUpdate(false);
         request2.setWaitForPropertyUpdate(false);
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request1, request2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request1, request2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         // Must not subscribe to the property for update events.
         verify(mVehicleHal, never()).subscribeProperty(any(), anyList());
@@ -1101,9 +1262,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         AsyncPropertyServiceRequest request2 = copyRequest(SET_SPEED_REQUEST_ID_2);
         request2.setWaitForPropertyUpdate(false);
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request1, request2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request1, request2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1170,9 +1334,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1219,9 +1386,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1268,9 +1438,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1299,7 +1472,7 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
                 .isEqualTo(STATUS_OK);
         assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
         // After the result comes, we must unsubscribe the property.
-        verify(mVehicleHal).unsubscribeProperty(any(), eq(HVAC_TEMPERATURE_SET));
+        verify(mVehicleHal, times(2)).unsubscribeProperty(any(), eq(HVAC_TEMPERATURE_SET));
 
         verifyNoPendingRequest();
     }
@@ -1321,9 +1494,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 100,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 100,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1366,9 +1542,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1409,9 +1588,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1445,9 +1627,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 100,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 100,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(hvacHalSubscribeOption());
@@ -1497,10 +1682,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         AsyncPropertyServiceRequest request2 = copyRequest(SET_SPEED_REQUEST_ID_2);
         request2.setUpdateRateHz(testSampleRate);
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(
-                SET_HVAC_REQUEST_ID_1, request2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1, request2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -1535,6 +1722,136 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     }
 
     @Test
+    public void testSetCarPropertyValuesAsync_propertyUpdatedThroughEvent_retry()
+            throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+        List<HalServiceBase> serviceWrap = new ArrayList<>();
+
+        doAnswer(new Answer() {
+            private int mCount = 0;
+
+            public Object answer(InvocationOnMock invocation) {
+                setInvocationWrap.add(invocation);
+                if (mCount++ == 0) {
+                    return deliverTryAgainSetResult(invocation);
+                } else {
+                    return deliverOkaySetResult(invocation);
+                }
+            }
+        }).when(mVehicleHal).setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doAnswer((invocation) -> {
+            getInvocationWrap.add(invocation);
+            return null;
+        }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doAnswer((invocation) -> {
+            serviceWrap.add(invocation.getArgument(0));
+            return null;
+        }).when(mVehicleHal).subscribeProperty(any(), anyList());
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        // Wait for retry to happen (should be called twice)
+        verify(mVehicleHal, timeout(1000).times(2)).setAsync(anyList(), any());
+        assertThat(setInvocationWrap).hasSize(2);
+
+        // Deliver a different initial value to force waiting for event
+        deliverOkayGetResult(getInvocationWrap.get(0), mNonTargetPropValue);
+
+        assertThat(serviceWrap).hasSize(2);
+
+        serviceWrap.get(1).onHalEvents(List.of(mPropValue));
+
+        // Verify that onSetValueResults IS called with OK
+        verify(mSetAsyncPropertyResultCallback, timeout(1000)).onSetValueResults(
+                mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(STATUS_OK);
+        verifyNoPendingRequest();
+    }
+
+    @Test
+    public void testSetCarPropertyValuesAsync_retryIssuesNewGetInitValue() throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: 1st call returns TRY_AGAIN, 2nd call returns OK
+        doAnswer(new Answer() {
+            private int mCount = 0;
+
+            public Object answer(InvocationOnMock invocation) {
+                setInvocationWrap.add(invocation);
+                if (mCount++ == 0) {
+                    return deliverTryAgainSetResult(invocation);
+                } else {
+                    return deliverOkaySetResult(invocation);
+                }
+            }
+        }).when(mVehicleHal).setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: we just capture it.
+        doAnswer(
+                        (invocation) -> {
+                            getInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        // Wait for retry of SET to happen.
+        verify(mVehicleHal, timeout(1000).times(2)).setAsync(anyList(), any());
+
+        // If bug exists, getAsync is only called once.
+        // If bug is fixed, getAsync is called twice.
+        verify(mVehicleHal, timeout(1000).times(2)).getAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(2);
+        assertThat(getInvocationWrap).hasSize(2);
+
+        // Now deliver OK with target value for the SECOND getAsync call (the retried
+        // one).
+        deliverOkayGetResult(getInvocationWrap.get(1), mPropValue);
+
+        // Deliver OK for the SECOND setAsync call.
+        deliverOkaySetResult(setInvocationWrap.get(1));
+
+        // We should receive the success callback because the retried GET returned
+        // target value.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(STATUS_OK);
+        verifyNoPendingRequest();
+    }
+
+    @Test
     public void testSetCarPropertyValuesAsync_propertyUpdatedThroughEvent_ignoreNonTargetEvent()
             throws Exception {
         List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
@@ -1556,9 +1873,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).subscribeProperty(any(), anyList());
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -1593,6 +1913,203 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     }
 
     @Test
+    public void testSetCarPropertyValuesAsync_initValueSameAsTargetValue_setRetry()
+            throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: just capture
+        doAnswer(
+                        (invocation) -> {
+                            setInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: we just capture it.
+        doAnswer(
+                        (invocation) -> {
+                            getInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        assertThat(setInvocationWrap).hasSize(1);
+        assertThat(getInvocationWrap).hasSize(1);
+
+        // Deliver OK with target value for the FIRST getAsync call.
+        deliverOkayGetResult(getInvocationWrap.get(0), mPropValue);
+
+        // Deliver TRY_AGAIN for the FIRST setAsync call (triggers retry).
+        deliverTryAgainSetResult(setInvocationWrap.get(0));
+
+        // Wait for retry of SET to happen.
+        verify(mVehicleHal, timeout(1000).times(2)).setAsync(anyList(), any());
+
+        // The retry of SET (A') will spawn B_new, so getAsync is called a second time.
+        verify(mVehicleHal, timeout(1000).times(2)).getAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(2);
+        assertThat(getInvocationWrap).hasSize(2);
+
+        // Deliver OK for the SECOND setAsync call.
+        deliverOkaySetResult(setInvocationWrap.get(1));
+
+        // We should receive the success callback because the initial value matched,
+        // and now the SET request succeeded.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(STATUS_OK);
+
+        // B_new was cancelled, so no pending requests leaked.
+        verifyNoPendingRequest();
+    }
+
+    @Test
+    public void testSetCarPropertyValuesAsync_onlyGetRetry() throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: returns OK
+        doAnswer(
+                        (invocation) -> {
+                            setInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: 1st call returns TRY_AGAIN, 2nd call captured
+        doAnswer(new Answer() {
+            private int mCount = 0;
+
+            public Object answer(InvocationOnMock invocation) {
+                getInvocationWrap.add(invocation);
+                if (mCount++ == 0) {
+                    return deliverTryAgainGetResult(invocation);
+                } else {
+                    return null;
+                }
+            }
+        }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        // 1st GET call returned TRY_AGAIN. It should schedule retry of GET.
+        // SET call returned OK.
+        deliverOkaySetResult(setInvocationWrap.get(0));
+
+        // Wait for retry of GET to happen.
+        verify(mVehicleHal, timeout(1000).times(2)).getAsync(anyList(), any());
+        // SET is only called once.
+        verify(mVehicleHal, times(1)).setAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(1);
+        assertThat(getInvocationWrap).hasSize(2);
+
+        // Deliver OK with target value for the SECOND getAsync call (the retried GET).
+        deliverOkayGetResult(getInvocationWrap.get(1), mPropValue);
+
+        // We should receive the success callback because the retried GET returned
+        // target value.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getUpdateTimestampNanos()).isEqualTo(TEST_UPDATE_TIMESTAMP_NANOS);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(STATUS_OK);
+        verifyNoPendingRequest();
+    }
+
+    @Test
+    public void testSetCarPropertyValuesAsync_setErrorCancelsGetRetry() throws Exception {
+        List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
+        List<InvocationOnMock> getInvocationWrap = new ArrayList<>();
+
+        // Mock setAsync: returns ERROR
+        doAnswer(
+                        (invocation) -> {
+                            setInvocationWrap.add(invocation);
+                            return null;
+                        })
+                .when(mVehicleHal)
+                .setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        // Mock getAsync: returns TRY_AGAIN
+        doAnswer(new Answer() {
+            private int mCount = 0;
+
+            public Object answer(InvocationOnMock invocation) {
+                getInvocationWrap.add(invocation);
+                if (mCount++ == 0) {
+                    return deliverTryAgainGetResult(invocation);
+                } else {
+                    return null;
+                }
+            }
+        }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
+
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        // 1st GET call returned TRY_AGAIN. It should schedule retry of GET.
+        // 1st SET call returns ERROR.
+        deliverErrorSetResult(setInvocationWrap.get(0), ERROR_CODES_INTERNAL);
+
+        // We should receive the failure callback immediately because SET failed.
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(CarPropertyManager.STATUS_ERROR_INTERNAL_ERROR);
+
+        // Wait 200ms to ensure the GET retry timer has fired.
+        SystemClock.sleep(200);
+
+        // Verify getAsync is only called once (the retry was skipped).
+        verify(mVehicleHal, times(1)).getAsync(anyList(), any());
+
+        assertThat(setInvocationWrap).hasSize(1);
+        assertThat(getInvocationWrap).hasSize(1);
+
+        // Verify no pending requests leaked.
+        verifyNoPendingRequest();
+    }
+
+    @Test
     public void testSetCarPropertyValuesAsync_updateSubscriptionRate()
             throws Exception {
         List<InvocationOnMock> setInvocationWrap = new ArrayList<>();
@@ -1610,9 +2127,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         AsyncPropertyServiceRequest request = copyRequest(SET_SPEED_REQUEST_ID_2);
         request.setUpdateRateHz(20.0f);
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -1693,9 +2213,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         request1.setUpdateRateHz(20.0f);
         AsyncPropertyServiceRequest request2 = copyRequest(SET_VEHICLE_SPEED_AREA_ID_2_REQUEST);
         request2.setUpdateRateHz(21.0f);
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request1, request2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request1, request2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -1811,12 +2334,18 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         request1.setUpdateRateHz(20.0f);
         AsyncPropertyServiceRequest request2 = copyRequest(SET_VEHICLE_SPEED_AREA_ID_2_REQUEST);
         request2.setUpdateRateHz(21.0f);
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(2);
         assertThat(getInvocationWrap).hasSize(2);
@@ -1890,9 +2419,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         AsyncPropertyServiceRequest request = copyRequest(SET_VEHICLE_SPEED_AREA_ID_1_REQUEST);
         request.setUpdateRateHz(20.0f);
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -1975,9 +2507,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_SPEED_REQUEST_ID_2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 10,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_SPEED_REQUEST_ID_2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 10,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -2009,8 +2544,10 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         mPropertyHalService.setCarPropertyValuesAsync(
                 List.of(SET_VEHICLE_SPEED_AREA_ID_1_REQUEST, SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 10,
-                /* asyncRequestStartTime= */ 0);
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 10,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -2058,9 +2595,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         request1.setUpdateRateHz(23.1f);
         AsyncPropertyServiceRequest request2 = copyRequest(SET_SPEED_REQUEST_ID_3);
         request2.setUpdateRateHz(23.2f);
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request1, request2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request1, request2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -2111,9 +2651,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).subscribeProperty(any(), anyList());
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -2158,9 +2701,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).subscribeProperty(any(), anyList());
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -2209,20 +2755,25 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).subscribeProperty(any(), anyList());
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(setPropertyRequest),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(setPropertyRequest),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         ArrayList<VehiclePropError> vehiclePropErrors = new ArrayList<>();
         VehiclePropError error1 = new VehiclePropError();
         error1.propId = HVAC_TEMPERATURE_SET;
         error1.areaId = 1;
-        error1.errorCode = STATUS_NOT_AVAILABLE | (0x1234 << 16);
+        error1.errorCode =
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE
+                        | (VENDOR_ERROR_CODE << VENDOR_ERROR_CODE_SHIFT);
         // Error 2 has the wrong area ID and must be ignored.
         VehiclePropError error2 = new VehiclePropError();
         error2.propId = HVAC_TEMPERATURE_SET;
         error2.areaId = 2;
-        error2.errorCode = STATUS_INTERNAL_ERROR;
+        error2.errorCode = VehicleHalStatusCode.STATUS_INTERNAL_ERROR;
         vehiclePropErrors.add(error1);
         vehiclePropErrors.add(error2);
         assertThat(serviceWrap).hasSize(1);
@@ -2235,12 +2786,21 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
                         .toCarPropertyAsyncErrorCode())
                 .isEqualTo(CarPropertyManager.STATUS_ERROR_NOT_AVAILABLE);
         assertThat(
-                mAsyncResultCaptor.getValue().getList().get(0).getCarPropertyErrorCodes()
-                        .getVendorErrorCode())
-                .isEqualTo(0x1234);
-        assertThat(mAsyncResultCaptor.getValue().getList().get(0).getCarPropertyErrorCodes()
-                        .getSystemErrorCode())
-                .isEqualTo(STATUS_NOT_AVAILABLE);
+                        mAsyncResultCaptor
+                                .getValue()
+                                .getList()
+                                .get(0)
+                                .getCarPropertyErrorCodes()
+                                .getVendorErrorCode())
+                .isEqualTo(VENDOR_ERROR_CODE);
+        assertThat(
+                        mAsyncResultCaptor
+                                .getValue()
+                                .getList()
+                                .get(0)
+                                .getCarPropertyErrorCodes()
+                                .getSystemErrorCode())
+                .isEqualTo(VehicleHalStatusCode.STATUS_NOT_AVAILABLE);
         verify(mVehicleHal).unsubscribeProperty(any(), eq(HVAC_TEMPERATURE_SET));
 
         verifyNoPendingRequest();
@@ -2254,9 +2814,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).setAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 10,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 10,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mSetAsyncPropertyResultCallback, timeout(1000)).onSetValueResults(
                 mAsyncResultCaptor.capture());
@@ -2284,9 +2847,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mSetAsyncPropertyResultCallback, timeout(1000)).onSetValueResults(
                 mAsyncResultCaptor.capture());
@@ -2307,9 +2873,45 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         }).when(mVehicleHal).setAsync(anyList(), any(VehicleStubCallbackInterface.class));
         doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+
+        verify(mSetAsyncPropertyResultCallback, timeout(1000))
+                .onSetValueResults(mAsyncResultCaptor.capture());
+        GetSetValueResult result = mAsyncResultCaptor.getValue().getList().get(0);
+        assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
+        assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
+                .isEqualTo(CarPropertyManager.STATUS_ERROR_INTERNAL_ERROR);
+        assertThat(result.getCarPropertyValue()).isEqualTo(null);
+
+        verifyNoPendingRequest();
+    }
+
+    @Test
+    public void testOnSetAsyncResults_errorResult_cannotReadVendorErrorCode()
+            throws RemoteException {
+        doAnswer(
+                        (invocation) -> {
+                            CarPropertyErrorCodes errorCodes =
+                                    CarPropertyErrorCodes.createFromVhalStatusCode(
+                                            SYSTEM_ERROR_CODE | (VENDOR_ERROR_CODE << 16));
+                            return deliverErrorSetResult(
+                                    invocation, RECEIVED_REQUEST_ID_1, errorCodes);
+                        })
+                .when(mVehicleHal)
+                .setAsync(anyList(), any(VehicleStubCallbackInterface.class));
+        doReturn(mSetAsyncPropertyResultBinder).when(mSetAsyncPropertyResultCallback).asBinder();
+
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                false);
 
         verify(mSetAsyncPropertyResultCallback, timeout(1000)).onSetValueResults(
                 mAsyncResultCaptor.capture());
@@ -2317,6 +2919,9 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         assertThat(result.getRequestId()).isEqualTo(REQUEST_ID_1);
         assertThat(result.getCarPropertyErrorCodes().toCarPropertyAsyncErrorCode())
                 .isEqualTo(CarPropertyManager.STATUS_ERROR_INTERNAL_ERROR);
+        assertThat(result.getCarPropertyErrorCodes().getVendorErrorCode()).isEqualTo(0);
+        assertThat(result.getCarPropertyErrorCodes().getSystemErrorCode())
+                .isEqualTo(SYSTEM_ERROR_CODE);
         assertThat(result.getCarPropertyValue()).isEqualTo(null);
 
         verifyNoPendingRequest();
@@ -2351,10 +2956,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
             return null;
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(
-                GET_PROPERTY_SERVICE_REQUEST_1, GET_PROPERTY_SERVICE_REQUEST_2),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1, GET_PROPERTY_SERVICE_REQUEST_2),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(invocationWrap).hasSize(1);
 
@@ -2390,10 +2997,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
             return null;
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(
-                SET_HVAC_REQUEST_ID_1, SET_SPEED_REQUEST_ID_2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1, SET_SPEED_REQUEST_ID_2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         assertThat(setInvocationWrap).hasSize(1);
         assertThat(getInvocationWrap).hasSize(1);
@@ -2446,12 +3055,18 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
             return null;
         }).when(mVehicleHal).getAsync(anyList(), any(VehicleStubCallbackInterface.class));
 
-        mPropertyHalService.getCarPropertyValuesAsync(List.of(GET_PROPERTY_SERVICE_REQUEST_1),
-                mGetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_SPEED_REQUEST_ID_2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.getCarPropertyValuesAsync(
+                List.of(GET_PROPERTY_SERVICE_REQUEST_1),
+                mGetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_SPEED_REQUEST_ID_2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mSetAsyncPropertyResultBinder).linkToDeath(mDeathRecipientCaptor.capture(),
                 anyInt());
@@ -2520,6 +3135,23 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
                         Integer.valueOf(0)));
     }
 
+    @EnableFlags(FLAG_CAR_PROPERTY_STATUS_DETAILED_NOT_AVAILABLE)
+    @Test
+    public void testGetPropertySync_notAvailableDisabled_vendorStatusFiltered() throws Exception {
+        int status = VehiclePropertyStatus.NOT_AVAILABLE_DISABLED | 0x12340000;
+        HalPropValue value = mPropValueBuilder.build(
+                AidlVehiclePropValueBuilder.newBuilder(INT32_PROP)
+                        .setStatus(status).addIntValues(0).build());
+        when(mVehicleHal.get(INT32_PROP, /* areaId= */ 0)).thenReturn(value);
+
+        assertThat(mPropertyHalService.getProperty(INT32_PROP, /*areaId=*/0)).isEqualTo(
+                new CarPropertyValue.Builder<Integer>(INT32_PROP, /*areaId=*/0)
+                        .setSystemStatus(CarPropertyValue.STATUS_NOT_AVAILABLE_DISABLED)
+                        .setTimestampNanos(0)
+                        .setValue(0)
+                        .build());
+    }
+
     @Test
     public void testGetPropertySyncInvalidProp() throws Exception {
         // This property has no valid int array element.
@@ -2533,26 +3165,56 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     }
 
     @Test
-    public void testOnPropertySetError() throws Exception {
-        ArrayList<VehiclePropError> vehiclePropErrors = new ArrayList<>();
-        VehiclePropError error1 = new VehiclePropError();
-        error1.propId = HVAC_TEMPERATURE_SET;
-        error1.areaId = 1;
-        error1.errorCode = STATUS_NOT_AVAILABLE | (0x1234 << 16);
-        VehiclePropError error2 = new VehiclePropError();
-        error2.propId = PERF_VEHICLE_SPEED;
-        error2.areaId = 0;
-        error2.errorCode = STATUS_INTERNAL_ERROR;
-        vehiclePropErrors.add(error1);
-        vehiclePropErrors.add(error2);
+    public void testOnPropertySetError_statusCodeMapping() throws Exception {
+        SparseIntArray statusCodeToCarSetPropertyErrorCode = new SparseIntArray();
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_TRY_AGAIN,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_TRY_AGAIN);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_INVALID_ARG,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_INVALID_ARG);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_ACCESS_DENIED,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_ACCESS_DENIED);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_INTERNAL_ERROR,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_UNKNOWN);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_DISABLED,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_LOW,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SPEED_HIGH,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_POOR_VISIBILITY,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SAFETY,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
+        statusCodeToCarSetPropertyErrorCode.put(
+                VehicleHalStatusCode.STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED,
+                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
 
         mPropertyHalService.setPropertyHalListener(mPropertyHalListener);
-        mPropertyHalService.onPropertySetError(vehiclePropErrors);
+        for (int i = 0; i < statusCodeToCarSetPropertyErrorCode.size(); i++) {
+            int statusCode = statusCodeToCarSetPropertyErrorCode.keyAt(i);
+            int carSetPropertyErrorCode = statusCodeToCarSetPropertyErrorCode.valueAt(i);
+            VehiclePropError error = new VehiclePropError();
+            error.propId = HVAC_TEMPERATURE_SET;
+            error.areaId = 1;
+            error.errorCode = statusCode | (VENDOR_ERROR_CODE << VENDOR_ERROR_CODE_SHIFT);
+            mPropertyHalService.onPropertySetError(List.of(error));
 
-        verify(mPropertyHalListener).onPropertySetError(HVAC_TEMPERATURE_SET, 1,
-                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_PROPERTY_NOT_AVAILABLE);
-        verify(mPropertyHalListener).onPropertySetError(PERF_VEHICLE_SPEED, 0,
-                CarPropertyManager.CAR_SET_PROPERTY_ERROR_CODE_UNKNOWN);
+            verify(mPropertyHalListener)
+                    .onPropertySetError(HVAC_TEMPERATURE_SET, 1, carSetPropertyErrorCode);
+            clearInvocations(mPropertyHalListener);
+        }
     }
 
     @Test
@@ -2673,13 +3335,19 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
                         PERF_VEHICLE_SPEED, new int[]{0}, /* updateRateHz= */ 40.0f,
                         /* enableVur= */ true)));
         // Issues set async request, which should cause speed to be subscribed at 100hz.
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_HVAC_REQUEST_ID_1),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_HVAC_REQUEST_ID_1),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
         // Issues set async request, which should cause hvac to be subscribed at 0hz.
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(SET_SPEED_REQUEST_ID_2),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(SET_SPEED_REQUEST_ID_2),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         // Returns the set value result.
         deliverOkaySetResult(setInvocationWrap.get(0));
@@ -2709,6 +3377,36 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
                 speedHalSubscribeOption(40.0f));
 
         verifyNoPendingRequest();
+    }
+
+    @EnableFlags(FLAG_CAR_PROPERTY_STATUS_DETAILED_NOT_AVAILABLE)
+    @Test
+    public void testOnHalEvents_vendorStatusArePassedThroughEvent() {
+        mPropertyHalService.setPropertyHalListener(mPropertyHalListener);
+        // Subscribe to speed at 40hz.
+        mPropertyHalService.subscribeProperty(List.of(
+                createCarSubscriptionOption(
+                        PERF_VEHICLE_SPEED, new int[]{0}, /* updateRateHz= */ 40.0f,
+                        /* enableVur= */ true)));
+        int status = VehiclePropertyStatus.NOT_AVAILABLE_DISABLED | 0x12340000;
+        HalPropValue propValue = mPropValueBuilder.build(
+                PERF_VEHICLE_SPEED, /* areaId= */ 0, TEST_UPDATE_TIMESTAMP_NANOS,
+                status, /* value= */ 0.f);
+
+        // Send change value events for set requests.
+        mPropertyHalService.onHalEvents(List.of(propValue));
+
+        verify(mPropertyHalListener).onPropertyChange(mListArgumentCaptor.capture());
+
+        List<CarPropertyEvent> events = mListArgumentCaptor.getValue();
+        assertThat(events).containsExactly(new CarPropertyEvent(
+                CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE,
+                new CarPropertyValue.Builder<Float>(PERF_VEHICLE_SPEED, /* areaId= */ 0)
+                        .setTimestampNanos(TEST_UPDATE_TIMESTAMP_NANOS)
+                        .setValue(0.f)
+                        .setSystemStatus(CarPropertyValue.STATUS_NOT_AVAILABLE_DISABLED)
+                        .setVendorStatus(0x1234)
+                        .build()));
     }
 
     @Test
@@ -2806,9 +3504,12 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         AsyncPropertyServiceRequest request = copyRequest(SET_SPEED_REQUEST_ID_2);
         request.setUpdateRateHz(20.0f);
 
-        mPropertyHalService.setCarPropertyValuesAsync(List.of(request),
-                mSetAsyncPropertyResultCallback, /* timeoutInMs= */ 1000,
-                /* asyncRequestStartTime= */ 0);
+        mPropertyHalService.setCarPropertyValuesAsync(
+                List.of(request),
+                mSetAsyncPropertyResultCallback,
+                /* timeoutInMs= */ 1000,
+                /* asyncRequestStartTime= */ 0,
+                true);
 
         verify(mVehicleHal).subscribeProperty(any(), mListArgumentCaptor.capture());
         assertThat(mListArgumentCaptor.getValue()).containsExactly(speedHalSubscribeOption(20f));

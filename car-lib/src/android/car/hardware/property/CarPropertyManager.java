@@ -17,6 +17,7 @@
 package android.car.hardware.property;
 
 import static android.car.feature.Flags.FLAG_CAR_PROPERTY_SUPPORTED_VALUE;
+import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 import static com.android.car.internal.property.CarPropertyErrorCodes.STATUS_OK;
@@ -30,9 +31,11 @@ import static java.util.Objects.requireNonNull;
 import android.annotation.CallbackExecutor;
 import android.annotation.FlaggedApi;
 import android.annotation.FloatRange;
+import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.RequiresPermission;
 import android.annotation.SuppressLint;
 import android.annotation.SystemApi;
 import android.car.Car;
@@ -79,6 +82,7 @@ import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.InputSanitizationUtils;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
 import com.android.car.internal.property.PropIdAreaId;
+import com.android.car.internal.property.PropertyStatusUtils;
 import com.android.car.internal.property.RawPropertyValue;
 import com.android.car.internal.property.SubscriptionManager;
 import com.android.car.internal.util.IntArray;
@@ -120,6 +124,8 @@ public class CarPropertyManager extends CarManagerBase {
     private final ICarProperty mService;
     private final int mAppTargetSdk;
     private final Executor mExecutor;
+    // Whether the client has the permission to call CarPropertyValue.getPropertyVendorStatus.
+    private final boolean mHasPermissionToReadPropertyVendorStatus;
     private final AtomicInteger mRequestIdCounter = new AtomicInteger(0);
     @GuardedBy("mLock")
     private final SparseArray<AsyncPropertyRequestInfo<?, ?>> mRequestIdToAsyncRequestInfo =
@@ -169,9 +175,8 @@ public class CarPropertyManager extends CarManagerBase {
 
     /**
      * Sets fake feature flag for unit testing.
-     *
-     * @hide
      */
+    @Hide
     @VisibleForTesting
     public void setFeatureFlags(FeatureFlags fakeFeatureFlags) {
         mFeatureFlags = fakeFeatureFlags;
@@ -196,7 +201,7 @@ public class CarPropertyManager extends CarManagerBase {
          *
          * @param value the new value of the property
          */
-        void onChangeEvent(CarPropertyValue value);
+        void onChangeEvent(@NonNull CarPropertyValue value);
 
         /**
          * Called when an error happens for a recent {@link CarPropertyManager#setProperty}.
@@ -558,6 +563,7 @@ public class CarPropertyManager extends CarManagerBase {
         private final int mPropertyId;
         private final int mAreaId;
         private final CarPropertyErrorCodes mCarPropertyErrorCodes;
+        private final boolean mCanReadVendorErrorCode;
 
         public int getRequestId() {
             return mRequestId;
@@ -580,11 +586,21 @@ public class CarPropertyManager extends CarManagerBase {
          *
          * @return the vendor error code if it is set, otherwise 0. A vendor error code will have a
          * range from 0x0000 to 0xffff.
-         *
-         * @hide
          */
         @SystemApi
+        @RequiresPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE)
         public int getVendorErrorCode() {
+            // Note that we have already filtered out the vendor error code at the car service
+            // layer if the client does not have the permission. We are checking here to throw
+            // SecurityException but this is not a security enforcement. Even if the client bypass
+            // this check here, the vendor error code still would be 0 if the client does not
+            // have the permission.
+            if (!mCanReadVendorErrorCode) {
+                throw new SecurityException(
+                        "Client does not have the required permission: "
+                                + Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE
+                                + " to call getVendorErrorCode");
+            }
             return mCarPropertyErrorCodes.getVendorErrorCode();
         }
 
@@ -609,13 +625,19 @@ public class CarPropertyManager extends CarManagerBase {
          * @param propertyId the property ID in the request
          * @param areaId the area ID for the property in the request
          * @param carPropertyErrorCodes the codes indicating the error
+         * @param canReadVendorErrorCode whether the client can read the vendor error code
          */
-        PropertyAsyncError(int requestId, int propertyId, int areaId,
-                CarPropertyErrorCodes carPropertyErrorCodes) {
+        PropertyAsyncError(
+                int requestId,
+                int propertyId,
+                int areaId,
+                CarPropertyErrorCodes carPropertyErrorCodes,
+                boolean canReadVendorErrorCode) {
             mRequestId = requestId;
             mPropertyId = propertyId;
             mAreaId = areaId;
             mCarPropertyErrorCodes = carPropertyErrorCodes;
+            mCanReadVendorErrorCode = canReadVendorErrorCode;
         }
 
         /**
@@ -912,7 +934,8 @@ public class CarPropertyManager extends CarManagerBase {
                 }
                 Executor callbackExecutor = requestInfo.getCallbackExecutor();
                 CallbackType clientCallback = requestInfo.getCallback();
-                var errorCodes = result.getCarPropertyErrorCodes();
+                var errorCodes =
+                        result.getCarPropertyErrorCodes().cloneWithAppTargetSdk(mAppTargetSdk);
                 int propertyId = requestInfo.getRequest().getPropertyId();
                 String propertyName = VehiclePropertyIds.toString(propertyId);
                 int areaId = requestInfo.getRequest().getAreaId();
@@ -950,10 +973,17 @@ public class CarPropertyManager extends CarManagerBase {
                     runOnExecutor(callbackExecutor, () -> propertyResultCallback.onSuccess(
                             clientCallback, clientResult));
                 } else {
-                    runOnExecutor(callbackExecutor, () ->
-                            propertyResultCallback.onFailure(clientCallback,
-                                    new PropertyAsyncError(requestId, propertyId, areaId,
-                                            errorCodes)));
+                    runOnExecutor(
+                            callbackExecutor,
+                            () ->
+                                    propertyResultCallback.onFailure(
+                                            clientCallback,
+                                            new PropertyAsyncError(
+                                                    requestId,
+                                                    propertyId,
+                                                    areaId,
+                                                    errorCodes,
+                                                    canReadVendorErrorCode())));
                 }
             }
         }
@@ -1030,7 +1060,7 @@ public class CarPropertyManager extends CarManagerBase {
      */
     public static final int CAR_SET_PROPERTY_ERROR_CODE_UNKNOWN = 5;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"CAR_SET_PROPERTY_ERROR_CODE_"}, value = {
             CAR_SET_PROPERTY_ERROR_CODE_TRY_AGAIN,
             CAR_SET_PROPERTY_ERROR_CODE_INVALID_ARG,
@@ -1054,7 +1084,7 @@ public class CarPropertyManager extends CarManagerBase {
      */
     public static final int STATUS_ERROR_TIMEOUT = 3;
 
-    /** @hide */
+    @Hide
     @IntDef(prefix = {"STATUS_"}, value = {
             STATUS_OK,
             STATUS_ERROR_INTERNAL_ERROR,
@@ -1071,12 +1101,15 @@ public class CarPropertyManager extends CarManagerBase {
      *
      * @param car the Car instance
      * @param service the ICarProperty instance
-     * @hide
      */
+    @Hide
     public CarPropertyManager(ICarBase car, @NonNull ICarProperty service) {
         super(car);
         mService = service;
         mAppTargetSdk = getContext().getApplicationInfo().targetSdkVersion;
+        mHasPermissionToReadPropertyVendorStatus =
+                getContext().checkSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_STATUS)
+                        == PERMISSION_GRANTED;
 
         Handler eventHandler = getEventHandler();
         if (eventHandler == null) {
@@ -1594,8 +1627,11 @@ public class CarPropertyManager extends CarManagerBase {
 
             if (cpeCallbackController == null) {
                 cpeCallbackController =
-                        new CarPropertyEventCallbackController(carPropertyEventCallback,
-                                callbackExecutor);
+                        new CarPropertyEventCallbackController(
+                                getContext(),
+                                mAppTargetSdk,
+                                callbackExecutor,
+                                carPropertyEventCallback);
                 mCpeCallbackToCpeCallbackController.put(carPropertyEventCallback,
                         cpeCallbackController);
             }
@@ -2240,9 +2276,8 @@ public class CarPropertyManager extends CarManagerBase {
      * @param propId the property ID to query
      * @return the permission needed to read this property, {@code null} if the property ID is not
      * available
-     *
-     * @hide
      */
+    @Hide
     @Nullable
     public String getReadPermission(int propId) {
         assertNotUserHalProperty(propId);
@@ -2265,9 +2300,8 @@ public class CarPropertyManager extends CarManagerBase {
      * @param propId the property ID to query
      * @return the permission needed to write this property, {@code null} if the property ID is not
      * available.
-     *
-     * @hide
      */
+    @Hide
     @Nullable
     public String getWritePermission(int propId) {
         assertNotUserHalProperty(propId);
@@ -2316,8 +2350,11 @@ public class CarPropertyManager extends CarManagerBase {
                 }
                 return mService.getProperty(propertyId, areaId);
             });
+            if (propValue != null) {
+                propValue = propValue.cloneWithSystemStatusConverted(mAppTargetSdk);
+            }
             return (propValue != null
-                    && propValue.getStatus() == CarPropertyValue.STATUS_AVAILABLE);
+                    && PropertyStatusUtils.isPropertyStatusAvailable(propValue.getStatus()));
         } catch (RemoteException e) {
             return handleRemoteExceptionFromCarService(e, false);
         } catch (ServiceSpecificException | IllegalArgumentException e) {
@@ -2554,20 +2591,23 @@ public class CarPropertyManager extends CarManagerBase {
 
         // Keeps the same behavior as android R.
         if (mAppTargetSdk < Build.VERSION_CODES.S) {
-            return propertyValue.getStatus() == CarPropertyValue.STATUS_AVAILABLE
+            return PropertyStatusUtils.isPropertyStatusAvailable(propertyValue.getStatus())
                     ? propertyValue.getValue() : defaultValue;
         }
 
-        // throws new exceptions in android S.
-        switch (propertyValue.getStatus()) {
-            case CarPropertyValue.STATUS_ERROR:
-                throw new CarInternalErrorException(propertyValue.getPropertyId(), areaId);
-            case CarPropertyValue.STATUS_UNAVAILABLE:
-                throw new PropertyNotAvailableException(propertyValue.getPropertyId(),
-                        areaId, /*vendorErrorCode=*/0);
-            default:
-                return propertyValue.getValue();
+        int propertyStatus = propertyValue.getStatus();
+        if (PropertyStatusUtils.isPropertyStatusError(propertyStatus)) {
+            throw new CarInternalErrorException(
+                    propertyValue.getPropertyId(), areaId, canReadVendorErrorCode());
         }
+        if (PropertyStatusUtils.isPropertyStatusNotAvailable(propertyStatus)) {
+            throw new PropertyNotAvailableException(
+                    propertyValue.getPropertyId(),
+                    areaId,
+                    /* vendorErrorCode= */ 0,
+                    canReadVendorErrorCode());
+        }
+        return propertyValue.getValue();
     }
 
     @FunctionalInterface
@@ -2825,7 +2865,7 @@ public class CarPropertyManager extends CarManagerBase {
      * @throws PropertyNotAvailableException when [propertyId, areaId] is not available and might be
      * unavailable for a while for R and later clients.
      * @throws IllegalArgumentException when the [propertyId, areaId] is not supported for U and
-     * later client, or when the specified class does not match the property type.
+     * later client.
      * @throws SecurityException when the client does not have the required read permission to
      * access the [propertyId, areaId].
      *
@@ -2859,15 +2899,27 @@ public class CarPropertyManager extends CarManagerBase {
             if (carPropertyValue == null) {
                 return null;
             }
+            carPropertyValue = carPropertyValue.cloneWithSystemStatusConverted(mAppTargetSdk);
+            if (mHasPermissionToReadPropertyVendorStatus) {
+                carPropertyValue = carPropertyValue
+                        .cloneWithPermissionToReadPropertyVendorStatus();
+            }
             if (mAppTargetSdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                if (carPropertyValue.getStatus() == CarPropertyValue.STATUS_UNAVAILABLE) {
+                int propertyStatus = carPropertyValue.getStatus();
+                if (PropertyStatusUtils.isPropertyStatusNotAvailable(propertyStatus)) {
                     throw new ServiceSpecificException(VehicleHalStatusCode.STATUS_NOT_AVAILABLE,
                             "getProperty returned value with UNAVAILABLE status: "
                                     + carPropertyValue);
-                } else if (carPropertyValue.getStatus() != CarPropertyValue.STATUS_AVAILABLE) {
+                }
+                if (PropertyStatusUtils.isPropertyStatusError(propertyStatus)) {
                     throw new ServiceSpecificException(VehicleHalStatusCode.STATUS_INTERNAL_ERROR,
-                            "getProperty returned value with error or unknown status: "
+                            "getProperty returned value with error status: "
                                     + carPropertyValue);
+                }
+                if (!PropertyStatusUtils.isPropertyStatusAvailable(propertyStatus)) {
+                    throw new ServiceSpecificException(VehicleHalStatusCode.STATUS_INTERNAL_ERROR,
+                            "getProperty returned value with unknown status (" + propertyStatus
+                                    + ") : " + carPropertyValue);
                 }
             }
             return carPropertyValue;
@@ -3120,7 +3172,8 @@ public class CarPropertyManager extends CarManagerBase {
         // The e.errorCode here is not 0. This always throws a CarInternalErrorException or
         // PropertyNotAvailableException.
         CarPropertyErrorCodes.createFromVhalStatusCode(e.errorCode)
-                .checkAndMaybeThrowException(propertyId, areaId);
+                .cloneWithAppTargetSdk(mAppTargetSdk)
+                .checkAndMaybeThrowException(propertyId, areaId, canReadVendorErrorCode());
     }
 
     private void clearRequestIdToAsyncRequestInfo(
@@ -3160,7 +3213,7 @@ public class CarPropertyManager extends CarManagerBase {
         });
     }
 
-    /** @hide */
+    @Hide
     @Override
     public void onCarDisconnected() {
         synchronized (mLock) {
@@ -3473,7 +3526,7 @@ public class CarPropertyManager extends CarManagerBase {
      * @throws CarInternalErrorException if failed to get the information from the hardware.
      */
     @FlaggedApi(FLAG_CAR_PROPERTY_SUPPORTED_VALUE)
-    public <T> @NonNull MinMaxSupportedValue<T> getMinMaxSupportedValue(
+    public @NonNull <T> MinMaxSupportedValue<T> getMinMaxSupportedValue(
             int propertyId, int areaId) {
         assertPropertyIdIsSupported(propertyId);
 
@@ -3486,7 +3539,7 @@ public class CarPropertyManager extends CarManagerBase {
                     /* minValue= */ null, /* maxValue= */ null));
         } catch (ServiceSpecificException e) {
             Slog.e(TAG, "Failed to get min max supported value", e);
-            throw new CarInternalErrorException(propertyId, areaId);
+            throw new CarInternalErrorException(propertyId, areaId, canReadVendorErrorCode());
         }
 
         T minValue = null;
@@ -3537,7 +3590,7 @@ public class CarPropertyManager extends CarManagerBase {
      * @throws CarInternalErrorException if failed to get the information from the hardware.
      */
     @FlaggedApi(FLAG_CAR_PROPERTY_SUPPORTED_VALUE)
-    public <T> @Nullable List<T> getSupportedValuesList(int propertyId, int areaId) {
+    public @Nullable <T> List<T> getSupportedValuesList(int propertyId, int areaId) {
         assertPropertyIdIsSupported(propertyId);
 
         List<RawPropertyValue> supportedRawPropertyValues;
@@ -3548,7 +3601,7 @@ public class CarPropertyManager extends CarManagerBase {
             return handleRemoteExceptionFromCarService(e, null);
         } catch (ServiceSpecificException e) {
             Slog.e(TAG, "Failed to get supported values list", e);
-            throw new CarInternalErrorException(propertyId, areaId);
+            throw new CarInternalErrorException(propertyId, areaId, canReadVendorErrorCode());
         }
 
         if (supportedRawPropertyValues == null) {
@@ -4188,6 +4241,13 @@ public class CarPropertyManager extends CarManagerBase {
             return handleRemoteExceptionFromCarService(e, null);
         }
         return new CarPropertyConfigs(result, unsupportedPropertyIds);
+    }
+
+    private boolean canReadVendorErrorCode() {
+        return !mFeatureFlags.carPropertyVendorErrorCodePermission()
+                || mAppTargetSdk < Build.VERSION_CODES.CINNAMON_BUN
+                || getContext().checkSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE)
+                        == PERMISSION_GRANTED;
     }
 
     @Nullable

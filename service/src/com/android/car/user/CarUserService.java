@@ -19,10 +19,13 @@ package com.android.car.user;
 import static android.Manifest.permission.CREATE_USERS;
 import static android.Manifest.permission.INTERACT_ACROSS_USERS;
 import static android.Manifest.permission.MANAGE_USERS;
+import static android.car.VehicleAreaSeat.SEAT_UNKNOWN;
 import static android.car.builtin.os.UserManagerHelper.USER_NULL;
 import static android.car.drivingstate.CarUxRestrictions.UX_RESTRICTIONS_NO_SETUP;
+import static android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+import static android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
 
-import static com.android.car.CarServiceUtils.getHandlerThread;
+import static com.android.car.CarServiceUtils.acquireHandlerThread;
 import static com.android.car.CarServiceUtils.isMultipleUsersOnMultipleDisplaysSupported;
 import static com.android.car.CarServiceUtils.isVisibleBackgroundUsersOnDefaultDisplaySupported;
 import static com.android.car.CarServiceUtils.startHomeForUserAndDisplay;
@@ -43,7 +46,6 @@ import android.car.CarOccupantZoneManager.OccupantZoneInfo;
 import android.car.ICarOccupantZoneCallback;
 import android.car.ICarResultReceiver;
 import android.car.ICarUserService;
-import android.car.VehicleAreaSeat;
 import android.car.builtin.app.ActivityManagerHelper;
 import android.car.builtin.content.pm.PackageManagerHelper;
 import android.car.builtin.devicepolicy.DevicePolicyManagerHelper;
@@ -76,7 +78,9 @@ import android.car.user.UserStopResponse;
 import android.car.user.UserStopResult;
 import android.car.user.UserSwitchResult;
 import android.car.util.concurrent.AndroidFuture;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.om.OverlayManager;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.res.Resources;
@@ -108,6 +112,7 @@ import android.os.UserManager;
 import android.text.TextUtils;
 import android.util.ArrayMap;
 import android.util.Log;
+import android.util.SparseArray;
 import android.util.SparseBooleanArray;
 import android.util.SparseIntArray;
 import android.util.proto.ProtoOutputStream;
@@ -229,6 +234,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
 
     private static final String BG_HANDLER_THREAD_NAME = "UserService.BG";
 
+    private static final String RRO_OCCUPANT_TYPE_MAP_DELIMITER = ";";
+
     private final Settings mSettings;
     private final CurrentUserFetcher mCurrentUserFetcher;
     private final Context mContext;
@@ -274,12 +281,13 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
 
     private final UserHalService mHal;
 
-    private final HandlerThread mHandlerThread = getHandlerThread(HANDLER_THREAD_NAME);
+    private final HandlerThread mHandlerThread = acquireHandlerThread(HANDLER_THREAD_NAME);
     private final Handler mHandler;
 
     /** This Handler is for running background tasks which can wait. */
     @VisibleForTesting
-    final Handler mBgHandler = new Handler(getHandlerThread(BG_HANDLER_THREAD_NAME).getLooper());
+    final Handler mBgHandler =
+            new Handler(acquireHandlerThread(BG_HANDLER_THREAD_NAME).getLooper());
 
     /**
      * Internal listeners to be notified on new user activities events.
@@ -338,6 +346,10 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     @GuardedBy("mLockUser")
     private boolean mStartBackgroundUsersOnGarageMode = true;
     private String mUserPickerName;
+    private ComponentName mDriverHomeComponent;
+    private ComponentName mPassengerHomeComponent;
+    // Map of Occupant Zone ID to a list of RRO package strings.
+    private final SparseArray<List<String>> mOccupantRROMap = new SparseArray<>();
 
     // Whether visible background users are supported on the default display, a.k.a. passenger only
     // systems.
@@ -427,6 +439,9 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         mCreateUserQueue = new ArrayDeque<>(UserManagerHelper.getMaxRunningUsers(context));
         mCarOccupantZoneService = carOccupantZoneService;
         mUserPickerName = mContext.getResources().getString(R.string.config_userPickerActivity);
+        // Store the home component names for driver/passenger for reference during user start
+        initHomeComponentNames();
+        initOccupantZoneRROMap();
     }
 
     /**
@@ -759,7 +774,10 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         UserHandle currentUser = mUserHandleHelper.getExistingUserHandle(currentUserId);
 
         if (currentUser == null) {
-            Slogf.wtf(TAG, "Current user (%d) doesn't exist", currentUserId);
+            // If the current user was deleted asynchronously during the suspend transition,
+            // return early to prevent NullPointerException downstream in canReplaceGuestUser.
+            Slogf.w(TAG, "Current user (%d) doesn't exist", currentUserId);
+            return;
         }
 
         if (!mInitialUserSetter.canReplaceGuestUser(currentUser)) return; // Not a guest
@@ -1864,8 +1882,17 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             @NonNull UsersInfo usersInfo) {
         UserHandle targetUser = mUserHandleHelper.getExistingUserHandle(targetUserId);
         UserInfo halTargetUser = new UserInfo();
-        halTargetUser.userId = targetUser.getIdentifier();
-        halTargetUser.flags = UserHalHelper.convertFlags(mUserHandleHelper, targetUser);
+        halTargetUser.userId = targetUserId;
+        if (targetUser == null) {
+            // If the target user was deleted asynchronously before the switch request executed
+            // on the handler thread, proceed with 0 flags. ActivityManagerService will safely
+            // reject the switch downstream and return failure, which we will report to the HAL.
+            Slogf.e(TAG, "createUserSwitchRequest: target user %d does not exist. "
+                    + "Proceeding with 0 flags.", targetUserId);
+            halTargetUser.flags = 0;
+        } else {
+            halTargetUser.flags = UserHalHelper.convertFlags(mUserHandleHelper, targetUser);
+        }
         SwitchUserRequest request = UserHalHelper.emptySwitchUserRequest();
         request.targetUser = halTargetUser;
         request.usersInfo = usersInfo;
@@ -2070,6 +2097,10 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             return;
         }
 
+        // Update the home component enablement on user visible. Because only visible users
+        // require home, this will cover both the passenger start and the driver switch.
+        setHomeComponentEnabledStates(userId);
+
         // Non-current user only
         // TODO(b/270719791): Keep track of the current user to avoid IPC to AM.
         if (userId == mCurrentUserFetcher.getCurrentUser()) {
@@ -2169,6 +2200,113 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                 DevicePolicyManagerHelper.clearUserRestriction(
                         mDpm, mContext.getPackageName(), restrictionKey, userHandle);
             }
+        }
+    }
+
+    private void initOccupantZoneRROMap() {
+        String[] mapStrings = mContext.getResources().getStringArray(
+                R.array.config_occupantZoneIdToRROMap);
+        if (mapStrings == null) {
+            // It is possible for this array to be null in a test context with mocked resources
+            Slogf.w(TAG, "initOccupantZoneRROMap(): config_occupantZoneIdToRROMap is null");
+            return;
+        }
+        for (String mapString : mapStrings) {
+            String[] parts = mapString.split(RRO_OCCUPANT_TYPE_MAP_DELIMITER);
+            if (parts.length != 2) {
+                Slogf.e(TAG, "Skipping malformed pair: " + mapString);
+                continue;
+            }
+            int occupantZone;
+            try {
+                occupantZone = Integer.parseInt(parts[0]);
+            } catch (NumberFormatException e) {
+                Slogf.e(TAG, "Skipping malformed pair: " + mapString);
+                continue;
+            }
+            if (!mOccupantRROMap.contains(occupantZone)) {
+                mOccupantRROMap.put(occupantZone, new ArrayList<>());
+            }
+            mOccupantRROMap.get(occupantZone).add(parts[1]);
+        }
+    }
+
+    private void toggleOccupantZoneRROs(@UserIdInt int userId, int occupantZoneId, boolean enable) {
+        if (occupantZoneId == OccupantZoneInfo.INVALID_ZONE_ID) {
+            return;
+        }
+        List<String> rroPackages = mOccupantRROMap.get(occupantZoneId);
+        if (rroPackages == null) {
+            return;
+        }
+        UserHandle userHandle = UserHandle.of(userId);
+        OverlayManager overlayManager = mContext.getSystemService(OverlayManager.class);
+        for (String rroPackage : rroPackages) {
+            try {
+                overlayManager.setEnabled(rroPackage, enable, userHandle);
+            } catch (IllegalArgumentException ex) {
+                Slogf.w(TAG, "Failed to set overlay", ex);
+            }
+        }
+    }
+
+    private int getDriverOccupantZoneId() {
+        if (!mCarOccupantZoneService.hasDriverZone()) {
+            return OccupantZoneInfo.INVALID_ZONE_ID;
+        }
+        CarOccupantZoneManager.OccupantZoneInfo zoneInfo = mCarOccupantZoneService.getOccupantZone(
+                CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER, SEAT_UNKNOWN);
+        if (zoneInfo == null) {
+            return OccupantZoneInfo.INVALID_ZONE_ID;
+        }
+        return zoneInfo.zoneId;
+    }
+
+    private void initHomeComponentNames() {
+        String driverComponentString = mContext.getResources().getString(
+                R.string.config_driverHomeComponent);
+        if (!TextUtils.isEmpty(driverComponentString)) {
+            mDriverHomeComponent = ComponentName.unflattenFromString(driverComponentString);
+        }
+        String passengerComponentString = mContext.getResources().getString(
+                R.string.config_passengerHomeComponent);
+        if (!TextUtils.isEmpty(passengerComponentString)) {
+            mPassengerHomeComponent = ComponentName.unflattenFromString(passengerComponentString);
+        }
+    }
+
+    private void setHomeComponentEnabledStates(@UserIdInt int userId) {
+        if (!isMultipleUsersOnMultipleDisplaysSupported(mUserManager)) {
+            return;
+        }
+
+        if (mDriverHomeComponent == null || mPassengerHomeComponent == null
+                || mDriverHomeComponent.equals(mPassengerHomeComponent)) {
+            return;
+        }
+
+        if (userId == mCurrentUserFetcher.getCurrentUser()) {
+            if (DBG) {
+                Slogf.d(TAG, "Disabling passenger home for driver user %d", userId);
+            }
+            toggleComponentEnableStatesForUser(userId, mDriverHomeComponent,
+                    mPassengerHomeComponent);
+            return;
+        }
+        if (DBG) {
+            Slogf.d(TAG, "Disabling driver home for visible background user %d", userId);
+        }
+        toggleComponentEnableStatesForUser(userId, mPassengerHomeComponent, mDriverHomeComponent);
+    }
+
+    private void toggleComponentEnableStatesForUser(@UserIdInt int userId,
+            @NonNull ComponentName componentToEnable, @NonNull ComponentName componentToDisable) {
+        synchronized (mLockUser) {
+            UserHandle userHandle = UserHandle.of(userId);
+            PackageManager pm = mContext.createContextAsUser(userHandle, /* flags= */ 0)
+                    .getPackageManager();
+            pm.setComponentEnabledSetting(componentToEnable, COMPONENT_ENABLED_STATE_DEFAULT, 0);
+            pm.setComponentEnabledSetting(componentToDisable, COMPONENT_ENABLED_STATE_DISABLED, 0);
         }
     }
 
@@ -2379,17 +2517,10 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                 continue;
             }
             if (ActivityManagerHelper.startUserInBackground(user)) {
-                if (mUserManager.isUserUnlockingOrUnlocked(UserHandle.of(user))) {
-                    // already unlocked / unlocking. No need to unlock.
-                    startedUsers.add(user);
-                } else if (ActivityManagerHelper.unlockUser(user)) {
-                    startedUsers.add(user);
-                } else { // started but cannot unlock
+                startedUsers.add(user);
+                if (!mUserManager.isUserUnlockingOrUnlocked(UserHandle.of(user))
+                        && !ActivityManagerHelper.unlockUser(user)) {
                     Slogf.w(TAG, "Background user started but cannot be unlocked: %s", user);
-                    if (mUserManager.isUserRunning(UserHandle.of(user))) {
-                        // add to started list so that it can be stopped later.
-                        startedUsers.add(user);
-                    }
                 }
             }
         }
@@ -2539,6 +2670,9 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
 
         // Handle special cases first...
         switch (eventType) {
+            case CarUserManager.USER_LIFECYCLE_EVENT_TYPE_CREATED:
+                onUserCreated(userId);
+                break;
             case CarUserManager.USER_LIFECYCLE_EVENT_TYPE_SWITCHING:
                 onUserSwitching(fromUserId, toUserId);
                 break;
@@ -2610,13 +2744,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
 
     // starts user picker on displays without user allocation exception for on driver main display.
     void startUserPicker() {
-        int driverZoneId = OccupantZoneInfo.INVALID_ZONE_ID;
+        int driverZoneId = getDriverOccupantZoneId();
         boolean hasDriverZone = mCarOccupantZoneService.hasDriverZone();
-        if (hasDriverZone) {
-            driverZoneId = mCarOccupantZoneService.getOccupantZone(
-                    CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER,
-                    VehicleAreaSeat.SEAT_UNKNOWN).zoneId;
-        }
 
         // Start user picker on displays without user allocation.
         List<OccupantZoneInfo> occupantZoneInfos =
@@ -2706,6 +2835,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             stopUser(userId, new AndroidFuture<UserStopResult>());
             return;
         }
+
+        toggleOccupantZoneRROs(userId, zoneId, /* enable= */ true);
     }
 
     // Unassigns the invisible user from the occupant zone.
@@ -2717,6 +2848,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                     userId);
             return;
         }
+
+        toggleOccupantZoneRROs(userId, zoneInfo.zoneId, /* enable= */ false);
 
         int result = mCarOccupantZoneService.unassignOccupantZone(zoneInfo.zoneId);
         if (result != CarOccupantZoneManager.USER_ASSIGNMENT_RESULT_OK) {
@@ -2876,6 +3009,14 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         t.traceEnd(); // notify-listeners-user-USERID-event-EVENT_TYPE
     }
 
+    private void onUserCreated(@UserIdInt int userId) {
+        if (DBG) {
+            Slogf.d(TAG, "onUserCreated(userId=%d)", userId);
+        }
+        // By default, Automotive users do not have a lock screen - set to disabled
+        LockPatternHelper.setLockScreenDisabled(mContext, userId, /* disabled= */ true);
+    }
+
     private void onUserSwitching(@UserIdInt int fromUserId, @UserIdInt int toUserId) {
         if (DBG) {
             Slogf.i(TAG, "onUserSwitching(from=%d, to=%d)", fromUserId, toUserId);
@@ -2886,6 +3027,9 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         notifyLegacyUserSwitch(fromUserId, toUserId);
 
         mInitialUserSetter.setLastActiveUser(toUserId);
+
+        toggleOccupantZoneRROs(fromUserId, getDriverOccupantZoneId(), /* enable= */ false);
+        toggleOccupantZoneRROs(toUserId, getDriverOccupantZoneId(), /* enable= */ true);
 
         t.traceEnd();
     }

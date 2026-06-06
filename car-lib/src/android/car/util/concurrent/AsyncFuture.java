@@ -33,8 +33,6 @@ import java.util.function.BiConsumer;
  * {@link java.util.concurrent.Future#cancel(boolean)} to the remote object.
  *
  * @param <T> type returned by the {@code Future}.
- *
- * @hide
  */
 @TestApi
 public interface AsyncFuture<T> {
@@ -46,14 +44,14 @@ public interface AsyncFuture<T> {
     T get() throws InterruptedException, ExecutionException;
 
     /**
-     * See {@link java.util.concurrent.Future#get(long, TimeUnit).
+     * See {@link java.util.concurrent.Future#get(long, TimeUnit)}.
      */
     @Nullable
     T get(long timeout, @NonNull TimeUnit unit)
             throws InterruptedException, ExecutionException, TimeoutException;
 
     /**
-     * See {@link java.util.concurrent.CompletableFuture#whenCompleteAsync(BiConsumer, Executor).
+     * See {@link java.util.concurrent.CompletableFuture#whenCompleteAsync(BiConsumer, Executor)}.
      */
     @NonNull
     AsyncFuture<T> whenCompleteAsync(@NonNull BiConsumer<? super T, ? super Throwable> action,

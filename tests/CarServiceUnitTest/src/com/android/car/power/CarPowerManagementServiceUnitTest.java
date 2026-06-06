@@ -22,6 +22,7 @@ import static android.net.ConnectivityManager.TETHERING_WIFI;
 
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doAnswer;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doReturn;
+import static com.android.dx.mockito.inline.extended.ExtendedMockito.doNothing;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.verify;
 
 import static com.google.common.truth.Truth.assertThat;
@@ -32,6 +33,8 @@ import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.atLeastOnce;
@@ -49,8 +52,10 @@ import android.automotive.power.internal.ICarPowerManagementDelegate;
 import android.car.Car;
 import android.car.ICarResultReceiver;
 import android.car.builtin.app.ActivityManagerHelper;
+import android.car.builtin.app.AppOpsManagerHelper;
 import android.car.builtin.app.VoiceInteractionHelper;
 import android.car.builtin.os.UserManagerHelper;
+import android.car.builtin.power.PowerManagerHelper;
 import android.car.feature.FakeFeatureFlagsImpl;
 import android.car.feature.Flags;
 import android.car.hardware.power.CarPowerManager;
@@ -145,6 +150,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @SmallTest
 public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMockitoTestCase {
@@ -241,6 +249,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     private File mComponentStateFile;
     private File mFileHwStateMonitoring;
     private File mFileKernelSilentMode;
+    private ICarPowerStateListener mBlockingListener;
     private FakeCarPowerPolicyDaemon mPowerPolicyDaemon;
     private FakeRefactoredCarPowerManagementDaemon mRefactoredCarPowerManagementDaemon;
     private boolean mVoiceInteractionEnabled;
@@ -265,6 +274,9 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     @Mock
     private DisplayHelperInterface mDisplayHelper;
 
+    @Mock
+    private PowerManagerHelper.CarSleepLock mCarSleepLock;
+
     public CarPowerManagementServiceUnitTest() throws Exception {
         super(NO_LOG_TAGS);
     }
@@ -274,11 +286,27 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         session
             .spyStatic(ActivityManager.class)
             .spyStatic(ActivityManagerHelper.class)
-            .spyStatic(VoiceInteractionHelper.class);
+            .spyStatic(VoiceInteractionHelper.class)
+            .spyStatic(AppOpsManagerHelper.class)
+            .spyStatic(PowerManagerHelper.class);
     }
 
     @Before
     public void setUp() throws Exception {
+        AtomicInteger lockCount = new AtomicInteger(0);
+        when(mCarSleepLock.isHeld()).thenAnswer(invocation -> lockCount.get() > 0);
+        doAnswer(invocation -> {
+            lockCount.incrementAndGet();
+            return null;
+        }).when(mCarSleepLock).acquire(anyLong());
+        doAnswer(invocation -> {
+            lockCount.set(0);
+            return null;
+        }).when(mCarSleepLock).release();
+
+        doReturn(mCarSleepLock).when(
+                () -> PowerManagerHelper.newSleepLock(any(), anyInt(), anyString()));
+
         mComponentStateFile = temporaryFolder.newFile("COMPONENT_STATE_FILE");
         mPowerHal = new MockedPowerHalService(/*isPowerStateSupported=*/true,
                 /*isDeepSleepAllowed=*/true,
@@ -289,7 +317,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
             .withDisplayInterface(mDisplayInterface)
             .withSystemStateInterface(mSystemStateInterface)
             .withIOInterface(mIOInterface).build();
-        var handlerThread = CarServiceUtils.getHandlerThread(TAG);
+        var handlerThread = CarServiceUtils.acquireHandlerThread(TAG);
         mScreenOffHandler = new FakeScreenOffHandler(
                 mContext, mSystemInterface, handlerThread.getLooper());
 
@@ -313,6 +341,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         }
         CarServiceUtils.releaseHandlerThread(TAG);
         mPowerHal.destroy();
+        mBlockingListener = null;
     }
 
     @Test
@@ -811,6 +840,74 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
+    public void testRapidTransitions_staleThreadAborts() throws Exception {
+        grantAdjustShutdownProcessPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        setPreShutdownPrepareTimeout(10000);
+
+        // This test simulates rapid transitions to ensure stale wait threads abort correctly.
+        // We register a listener that does NOT call finished() immediately to trigger async
+        // waiting.
+        CountDownLatch preShutdownPrepareLatch = new CountDownLatch(2);
+        AtomicBoolean staleCallbackExecuted = new AtomicBoolean(false);
+        mBlockingListener = new ICarPowerStateListener.Stub() {
+            @Override
+            public void onStateChanged(int state, long expirationTimeMs) {
+                if (state == CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE) {
+                    preShutdownPrepareLatch.countDown();
+                } else if (state == CarPowerManager.STATE_SHUTDOWN_PREPARE) {
+                    // If a stale wait thread leak occurs (e.g., Thread 1 fails to abort and
+                    // executes its completion task in the background), it will transition the
+                    // service to the next core shutdown phase, dispatching
+                    // STATE_SHUTDOWN_PREPARE to the listener. Since our blockingListener
+                    // has not finished completing, this state should never be reached.
+                    // Capturing this state is a direct verification of a stale callback leak.
+                    staleCallbackExecuted.set(true);
+                }
+                // Return without calling mService.finished() to force the service to wait.
+            }
+        };
+        mService.registerListenerWithCompletion(mBlockingListener);
+
+        // Start in ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        // 1. Trigger SHUTDOWN_PREPARE (State A) -> Starts async wait thread 1 (Assigns Token 1)
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        // 2. Immediately trigger CANCEL_SHUTDOWN (State B)
+        // This sets cancellation flag to true and releases the semaphore, waking up Thread 1.
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.CANCEL_SHUTDOWN, 0));
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        // 2.5. Transition back to ON state to reset the state machine properly
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        // 3. Immediately trigger SHUTDOWN_PREPARE again (State C)
+        // This starts a NEW wait (Assigns Token 2) and crucially RESETS the cancellation flag.
+        // If Thread 1 is still processing, it will hit the Token mismatch check and abort.
+        // Without the Token check, Thread 1 would see cancellation as false (due to reset)
+        // and proceed incorrectly.
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        // Let's verify we reached the final expected state and no stale callbacks ran.
+        // We expect the listener to be notified twice of PRE_SHUTDOWN_PREPARE (once for
+        // step 1, once for step 3).
+        boolean success = preShutdownPrepareLatch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+
+        assertWithMessage("PRE_SHUTDOWN_PREPARE should be received twice").that(success).isTrue();
+        assertWithMessage("Stale callback should not execute")
+                .that(staleCallbackExecuted.get()).isFalse();
+    }
+
+    @Test
     public void testSleepImmediately() throws Exception {
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
         mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
@@ -974,7 +1071,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         // Should wait until Handler has finished ON processing
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.CAN_SLEEP));
@@ -1007,15 +1104,19 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_EXIT, WAIT_TIMEOUT_MS);
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
         // Second processing after wakeup
-        assertThat(mDisplayInterface.isAnyDisplayEnabled()).isTrue();
-        expectPowerPolicySet(SYSTEM_POWER_POLICY_INITIAL_ON);
-
+        mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         mService.setStateForWakeUp();
+        expectPowerPolicySet(SYSTEM_POWER_POLICY_INITIAL_ON);
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         // Should wait until Handler has finished ON processing
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        if (mRefactoredCarPowerManagementDaemon.isWaitingForListeners(CarPowerManager.STATE_ON)) {
+            mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
+                    CarPowerManager.STATE_ON);
+        }
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.CAN_SLEEP));
@@ -1442,6 +1543,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
         assertWithMessage("Apply power policy from command status").that(
                 isSuccess).isTrue();
+
+        // Allow the service to finish processing state changes.
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
         assertPowerPolicyApplied(policyId, listenerToWait);
     }
 
@@ -1816,6 +1921,32 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
+    public void testNotifyPowerStateChangeToDaemon_resetsWaitingIdOnException() throws Exception {
+        assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
+        setRefactoredService();
+        mRefactoredCarPowerManagementDaemon.notifyPowerStateChangeThrowsRemoteException(true);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
+
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.SLEEP_IMMEDIATELY));
+
+        // Wait for the action to be executed (and fail)
+        PollingCheck.waitFor(WAIT_TIMEOUT_MS, () -> {
+            try {
+                Field field = CarPowerManagementService.class
+                        .getDeclaredField("mWaitingNativeListenerChangeId");
+                field.setAccessible(true);
+                int value = (int) field.get(mService);
+                return value == CarPowerManagementService.INVALID_NATIVE_LISTENER_CHANGE_ID;
+            } catch (Exception e) {
+                return false;
+            }
+        });
+        assertStateReceivedForShutdownOrSleepWithPostpone(PowerHalService.SET_DEEP_SLEEP_ENTRY, 0);
+        mPowerSignalListener.waitFor(PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_MS);
+    }
+
+    @Test
     public void testPowerStateChangeWaitsForNativeListenerCompletion() throws Exception {
         assumeTrue(NativePowerNotificationsFlag.isFeatureSupported());
 
@@ -1828,6 +1959,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.HIBERNATE_IMMEDIATELY));
 
+        // Allow the service to finish processing state changes.
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
         expectDaemonReceivedPowerState(CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE);
         mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                 CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE);
@@ -1835,12 +1968,17 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                 CarPowerManager.STATE_SHUTDOWN_PREPARE);
         expectDaemonReceivedPowerState(CarPowerManager.STATE_HIBERNATION_ENTER);
-        // Car service should not have notified power signal listeners of state change to
-        // hibernation, as native listeners have not completed
-        assertThrows("Power signal listener should not yet be notified of state change to "
-                + "hibernation entry", IllegalStateException.class, () ->
-                mPowerSignalListener.waitFor(PowerHalService.SET_HIBERNATION_ENTRY,
-                        STATE_CHANGE_TIMEOUT_MS));
+
+        // Allow the service to finish processing state changes.
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+        assertWithMessage("Daemon should be waiting for listener completion").that(
+                mRefactoredCarPowerManagementDaemon.isWaitingForListeners(
+                        CarPowerManager.STATE_HIBERNATION_ENTER)).isTrue();
+
+        assertThrows("Power signal listener should not have received signal yet",
+                IllegalStateException.class, () ->
+                mPowerSignalListener.waitFor(PowerHalService.SET_HIBERNATION_ENTRY, 0));
+
         mRefactoredCarPowerManagementDaemon.setAllPowerStateChangeListenersComplete(
                 CarPowerManager.STATE_HIBERNATION_ENTER);
         mPowerSignalListener.waitFor(
@@ -2841,6 +2979,47 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mSystemStateInterface.waitForShutdown(WAIT_TIMEOUT_MS);
     }
 
+    @Test
+    public void testPowerStateBufferingAndReplay() throws Exception {
+        mRefactoredCarPowerManagementDaemon = new FakeRefactoredCarPowerManagementDaemon(
+                mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
+                        CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
+        setCarPowerPolicyRefactoringFeatureFlag(true);
+        if (mService != null) {
+            mService.destroy();
+        }
+        mService = new CarPowerManagementService.Builder()
+                .setContext(mContext).setResources(mResources)
+                .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
+                .setUserManager(mUserManager).setCarUserService(mUserService)
+                .setPowerManagementDaemon(mRefactoredCarPowerManagementDaemon)
+                .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
+                .setScreenOffHandler(mScreenOffHandler)
+                .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
+                .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
+                .setBootReason(NORMAL_BOOT).build();
+        CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
+        CarLocalServices.addService(CarPowerManagementService.class, mService);
+
+        mService.init();
+
+        // 1. Trigger power actions while daemon is "disconnected" (policy callback not ready)
+        // This should trigger notifyPowerStateChange(STATE_ON) which is buffered
+        mService.handleOn();
+
+        // 2. Verify it's NOT in the daemon yet
+        assertThat(mRefactoredCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
+
+        // 3. Initialize power policy (this should trigger replay)
+        mService.initializePowerPolicy();
+
+        // 4. Verify it's replayed to the daemon
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        assertThat(mRefactoredCarPowerManagementDaemon.getNotifiedPowerStates())
+                .contains(ICarPowerManagementDelegate.PowerState.ON);
+    }
+
     private void setCarPowerPolicyRefactoringFeatureFlag(boolean flagValue) {
         mFeatureFlags.setFlag(Flags.FLAG_CAR_POWER_POLICY_REFACTORING, flagValue);
     }
@@ -2882,6 +3061,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
      */
     private void setService() throws Exception {
         doReturn(mResources).when(mContext).getResources();
+        doReturn(PackageManager.PERMISSION_GRANTED).when(mContext)
+                .checkCallingOrSelfPermission(Car.PERMISSION_CAR_POWER);
+        doNothing().when(() -> AppOpsManagerHelper.setTurnScreenOnAllowed(any(), anyInt(), any(),
+                anyBoolean()));
         // During the test, changing Wifi state according to a power policy takes long time, leading
         // to timeout. Also, we don't want to actually change Wifi state.
         doReturn(mWifiManager).when(mContext).getSystemService(WifiManager.class);
@@ -2925,7 +3108,9 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.setShutdownTimersForTest(0, 0);
         mPowerHal.setSignalListener(mPowerSignalListener);
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
-        assertStateReceived(MockedPowerHalService.SET_WAIT_FOR_VHAL, 0);
+        // Wait for the VHAL notification. Use a longer timeout to prevent failures on slower
+        // devices.
+        assertStateReceived(MockedPowerHalService.SET_WAIT_FOR_VHAL, 0, WAIT_TIMEOUT_LONG_MS);
     }
 
     /**
@@ -2955,7 +3140,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.initializePowerPolicy();
         mService.setShutdownTimersForTest(0, 0);
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
-        assertStateReceived(MockedPowerHalService.SET_WAIT_FOR_VHAL, 0);
+        // Wait for the VHAL notification. Use a longer timeout to prevent failures on slower
+        // devices.
+        assertStateReceived(MockedPowerHalService.SET_WAIT_FOR_VHAL, 0, WAIT_TIMEOUT_LONG_MS);
+        waitForPowerPolicyRequestsToEmpty();
     }
 
     private void writeToTempFile(File file, String content) throws IOException {
@@ -3037,7 +3225,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
         // Should wait until Handler has finished ON processing.
-        CarServiceUtils.runOnLooperSync(mService.getHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         verify(mUserService).onResume();
 
@@ -3058,7 +3246,12 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     private void assertStateReceived(int expectedState, int expectedParam) throws Exception {
-        int[] state = mPowerHal.waitForSend(WAIT_TIMEOUT_MS);
+        assertStateReceived(expectedState, expectedParam, WAIT_TIMEOUT_MS);
+    }
+
+    private void assertStateReceived(int expectedState, int expectedParam,
+            long timeoutMs) throws Exception {
+        int[] state = mPowerHal.waitForSend(timeoutMs);
         assertThat(state[0]).isEqualTo(expectedState);
         assertThat(state[1]).isEqualTo(expectedParam);
     }
@@ -3249,6 +3442,11 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     private void assertPowerPolicyRequestRemoved() {
         assertWithMessage("Number of current power policy requests").that(
                 mService.getNumberOfCurrentPolicyRequests()).isEqualTo(0);
+    }
+
+    private void waitForPowerPolicyRequestsToEmpty() throws Exception {
+        PollingCheck.check("Power policy requests did not empty", WAIT_TIMEOUT_LONG_MS,
+                () -> mService.getNumberOfCurrentPolicyRequests() == 0);
     }
 
     private void assertDefinePowerPolicyFromCommandFailed(String[] args) {
@@ -3995,5 +4193,78 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 }
             }
         }
+    }
+
+    @Test
+    public void testAddPendingPowerAction_queueOverflow() throws Exception {
+        mFeatureFlags.setFlag(Flags.FLAG_CAR_POWER_POLICY_REFACTORING, true);
+        mService.release(); // sets policy callback ready to false and clears queue
+
+        int maxPendingActions =
+                CarPowerManagementService.PolicyCallbackHelper.MAX_PENDING_POWER_ACTIONS;
+        CountDownLatch latch = new CountDownLatch(maxPendingActions);
+        AtomicInteger lastExecutedIndex = new AtomicInteger(-1);
+        List<Integer> executedIndices = new ArrayList<>();
+
+        for (int i = 0; i < maxPendingActions; i++) {
+            final int index = i;
+            mService.mPolicyCallbackHelper.runOrSchedule(mService.getHandler(), (daemon) -> {
+                synchronized (executedIndices) {
+                    executedIndices.add(index);
+                }
+                lastExecutedIndex.set(index);
+                latch.countDown();
+            });
+        }
+
+        assertThat(mService.mPolicyCallbackHelper.getPendingPowerActionCount())
+                .isEqualTo(maxPendingActions);
+
+        assertThrows(IllegalStateException.class,
+                () -> mService.mPolicyCallbackHelper.runOrSchedule(mService.getHandler(),
+                        (daemon) -> {}));
+
+        mService.mPolicyCallbackHelper.setPolicyCallbackReady(mRefactoredCarPowerManagementDaemon);
+
+        assertWithMessage("Replay timed out")
+                .that(latch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
+
+        assertThat(lastExecutedIndex.get()).isEqualTo(maxPendingActions - 1);
+        synchronized (executedIndices) {
+            assertThat(executedIndices).containsExactlyElementsIn(
+                    IntStream.range(0,
+                            CarPowerManagementService.PolicyCallbackHelper
+                                    .MAX_PENDING_POWER_ACTIONS)
+                            .boxed().collect(Collectors.toList()));
+        }
+    }
+
+    @Test
+    public void testReplayBufferedPowerActions_differentHandlers() throws Exception {
+        mFeatureFlags.setFlag(Flags.FLAG_CAR_POWER_POLICY_REFACTORING, true);
+        mService.release(); // sets policy callback ready to false
+
+        Handler mainHandler = mService.getHandler();
+        Handler notifyHandler = mService.mStateNotificationHandler;
+
+        AtomicBoolean mainExecuted = new AtomicBoolean(false);
+        AtomicBoolean notifyExecuted = new AtomicBoolean(false);
+        CountDownLatch latch = new CountDownLatch(2);
+
+        mService.mPolicyCallbackHelper.runOrSchedule(mainHandler, (daemon) -> {
+            mainExecuted.set(true);
+            latch.countDown();
+        });
+        mService.mPolicyCallbackHelper.runOrSchedule(notifyHandler, (daemon) -> {
+            notifyExecuted.set(true);
+            latch.countDown();
+        });
+
+        mService.mPolicyCallbackHelper.setPolicyCallbackReady(mRefactoredCarPowerManagementDaemon);
+
+        assertWithMessage("Replay timed out")
+                .that(latch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
+        assertThat(mainExecuted.get()).isTrue();
+        assertThat(notifyExecuted.get()).isTrue();
     }
 }

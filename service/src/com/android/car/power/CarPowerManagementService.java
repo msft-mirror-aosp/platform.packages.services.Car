@@ -42,6 +42,7 @@ import android.car.builtin.app.ActivityManagerHelper;
 import android.car.builtin.content.pm.PackageManagerHelper;
 import android.car.builtin.os.BuildHelper;
 import android.car.builtin.os.HandlerHelper;
+import android.car.builtin.power.PowerManagerHelper;
 import android.car.builtin.os.ServiceManagerHelper;
 import android.car.builtin.os.SystemPropertiesHelper;
 import android.car.builtin.os.TraceHelper;
@@ -50,6 +51,7 @@ import android.car.builtin.util.EventLogHelper;
 import android.car.builtin.util.Slogf;
 import android.car.feature.FeatureFlags;
 import android.car.feature.FeatureFlagsImpl;
+import com.android.server.power.feature.flags.Flags;
 import android.car.hardware.power.CarPowerManager;
 import android.car.hardware.power.CarPowerPolicy;
 import android.car.hardware.power.CarPowerPolicyFilter;
@@ -130,6 +132,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedList;
@@ -219,23 +222,32 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             PowerStateNotificationHandler.class.getSimpleName();
 
     private final Object mLock = new Object();
+
     private final Object mSimulationWaitObject = new Object();
 
     private final Context mContext;
     private final PowerHalService mHal;
     private final SystemInterface mSystemInterface;
     private final String mHandlerThreadName = getClass().getSimpleName();
-    private final HandlerThread mHandlerThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(
             mHandlerThreadName);
     private final PowerHandler mHandler = new PowerHandler(mHandlerThread.getLooper(), this);
     // TODO(b/409037873): replace a handler thread with a short-living thread.
-    private final PowerStateNotificationHandler mStateNotificationHandler =
-            new PowerStateNotificationHandler(CarServiceUtils.getHandlerThread(
+    @VisibleForTesting
+    final PowerStateNotificationHandler mStateNotificationHandler =
+            new PowerStateNotificationHandler(CarServiceUtils.acquireHandlerThread(
                     POWER_STATE_NOTIFY_THREAD_NAME).getLooper());
     private final String mBroadcastHandlerThreadName = mHandlerThreadName + " broadcasts";
-    private final HandlerThread mBroadcastHandlerThread = CarServiceUtils.getHandlerThread(
+    private final HandlerThread mBroadcastHandlerThread = CarServiceUtils.acquireHandlerThread(
             mBroadcastHandlerThreadName);
     private final Handler mBroadcastHandler = new Handler(mBroadcastHandlerThread.getLooper());
+    private final String mPowerPolicyHandlerThreadName = mHandlerThreadName + " power policy";
+    private final HandlerThread mPowerPolicyHandlerThread =
+            com.android.car.CarServiceUtils.acquireHandlerThread(mPowerPolicyHandlerThreadName);
+    // Handler used to sequence callbacks from carpowerpolicyd to avoid race conditions
+    // between component state updates and policy application results.
+    private final PowerPolicyHandler mPowerPolicyHandler =
+            new PowerPolicyHandler(mPowerPolicyHandlerThread.getLooper());
     // The listeners that complete simply by returning from onStateChanged()
     private final PowerManagerCallbackList<ICarPowerStateListener> mPowerManagerListeners =
             new PowerManagerCallbackList<>(
@@ -257,7 +269,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private final LinkedList<CpmsState> mPendingPowerStates = new LinkedList<>();
     @GuardedBy("mLock")
     private final SparseArray<AsyncPolicyRequest> mRequestIdToPolicyRequest = new SparseArray<>();
-    private final PolicyCallbackHelper mPolicyCallbackHelper = new PolicyCallbackHelper();
+    @VisibleForTesting
+    final PolicyCallbackHelper mPolicyCallbackHelper = new PolicyCallbackHelper();
     private final UserManager mUserManager;
     private final CarUserService mUserService;
     private final WifiManager mWifiManager;
@@ -339,6 +352,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private CarPowerPolicy mCurrentAccumulatedPowerPolicy = getInitialAccumulatedPowerPolicy();
     private final AtomicBoolean mIsListenerWaitingCancelled = new AtomicBoolean(false);
     private final Semaphore mListenerCompletionSem = new Semaphore(/* permits= */ 0);
+    private static final long MAX_TOKEN_VALUE = Long.MAX_VALUE;
+    @GuardedBy("mLock")
+    private long mActiveWaitToken = 0;
     @GuardedBy("mLock")
     private int mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
     @GuardedBy("mLock")
@@ -354,6 +370,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private ICarResultReceiver mFactoryResetCallback;
     @GuardedBy("mLock")
     private boolean mIsEmergencyShutdown;
+    @GuardedBy("mLock")
+    @Nullable
+    private PowerManagerHelper.CarSleepLock mGlobalSleepLock;
 
     private final PowerManagerCallbackList<ICarPowerPolicyListener> mPowerPolicyListeners =
             new PowerManagerCallbackList<>(
@@ -621,9 +640,14 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @Override
     public void destroy() {
         mPolicyCallbackHelper.stop();
+        mHandler.cancelAll();
+        mPowerPolicyHandler.cancelAll();
+        mStateNotificationHandler.cancelAll();
+        mBroadcastHandler.removeCallbacksAndMessages(null);
         try {
             CarServiceUtils.releaseHandlerThread(mHandlerThreadName);
             CarServiceUtils.releaseHandlerThread(mBroadcastHandlerThreadName);
+            CarServiceUtils.releaseHandlerThread(mPowerPolicyHandlerThreadName);
             CarServiceUtils.releaseHandlerThread(POWER_STATE_NOTIFY_THREAD_NAME);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -646,7 +670,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     }
 
     @VisibleForTesting
-    protected HandlerThread getHandlerThread() {
+    protected HandlerThread acquireHandlerThread() {
         return mHandlerThread;
     }
 
@@ -675,7 +699,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         if (mBinderHandler != null) {
             mBinderHandler.unlinkToDeath();
         }
-        mPolicyCallbackHelper.setPolicyCallbackReady(false);
+        mPolicyCallbackHelper.setPolicyCallbackNotReady();
         synchronized (mLock) {
             clearWaitingForCompletion(/* clearQueue= */ false);
             mCurrentState = null;
@@ -685,7 +709,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 mCarPowerPolicyDaemon = null;
             }
             mHandler.cancelAll();
+            mPowerPolicyHandler.cancelAll();
             mStateNotificationHandler.cancelAll();
+            mBroadcastHandler.removeCallbacksAndMessages(null);
             mListenersWeAreWaitingFor.clear();
             if (NativePowerNotificationsFlag.isFeatureSupported()) {
                 mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
@@ -734,6 +760,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             writer.printf("mLastShutdownState: %d\n", mLastShutdownState);
             writer.printf("Daemon ready for callback: %b\n",
                     mPolicyCallbackHelper.isPolicyCallbackReady());
+            writer.printf("mGlobalSleepLock is held: %b\n",
+                    (mGlobalSleepLock != null && mGlobalSleepLock.isHeld()));
             if (mFeatureFlags.stopProcessBeforeSuspendToDisk()) {
                 writer.printf("Suspend to disk importance level: %d\n", getS2dImportanceLevel());
             }
@@ -922,7 +950,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             //  1. CPMS is in SHUTDOWN_PREPARE, and received state change to perform transition
             //     from PRE_SHUTDOWN_PREPARE into SHUTDOWN_PREPARE
             //  2. New SHUTDOWN_PREPARE request is received, and it is different from existing one.
-            if (newState.mState == CpmsState.SHUTDOWN_PREPARE && newState.mState == prevState.mState
+            if (prevState != null && newState.mState == CpmsState.SHUTDOWN_PREPARE
+                    && newState.mState == prevState.mState
                     && newState.mCarPowerStateListenerState == STATE_PRE_SHUTDOWN_PREPARE) {
                 // Nothing to do here, skipping clearing completion queue
             } else {
@@ -971,35 +1000,33 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             long expirationTimeMs) {
         String powerStateName = powerStateToString(newState);
         Slogf.i(TAG, "Notifying CPPD of power state (%s) with expiration duration of %d ms",
-                powerStateToString(newState), expirationTimeMs);
+                powerStateName, expirationTimeMs);
 
-        ICarPowerManagementDelegate daemon;
-        synchronized (mLock) {
-            daemon = mRefactoredCarPowerManagementDaemon;
-        }
-        if (daemon == null) {
-            Slogf.e(TAG, "Failed to notify car power management daemon of power state change "
-                    + "to %s, daemon unavailable", powerStateName);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            mPolicyCallbackHelper.runOrSchedule(mHandler, (daemon) -> {
+                int changeId = mPowerChangeIdCounter.getAndIncrement();
+                if (isCompletionAllowed(newState)
+                        && newState != CarPowerManager.STATE_SHUTDOWN_PREPARE) {
+                    synchronized (mLock) {
+                        mWaitingNativeListenerChangeId = changeId;
+                    }
+                }
+                try {
+                    daemon.notifyPowerStateChange(changeId, newState, expirationTimeMs);
+                } catch (IllegalArgumentException | SecurityException | RemoteException e) {
+                    Slogf.e(TAG, e, "Failed to notify daemon of power state(%s)", powerStateName);
+                    synchronized (mLock) {
+                        // If an exception occurs, no reason to wait on native listener completion
+                        mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
+                    }
+                }
+            });
             return;
         }
-        int changeId = mPowerChangeIdCounter.getAndIncrement();
-        if (isCompletionAllowed(newState)
-                && newState != CarPowerManager.STATE_SHUTDOWN_PREPARE) {
-            synchronized (mLock) {
-                mWaitingNativeListenerChangeId = changeId;
-            }
-        }
-        try {
-            daemon.notifyPowerStateChange(changeId, newState, expirationTimeMs);
-        } catch (IllegalArgumentException | SecurityException | RemoteException e) {
-            Slogf.e(TAG, e, "Failed to notify daemon of power state(%s)", powerStateName);
-            synchronized (mLock) {
-                // If an exception occurs, no reason to wait on native listener completion
-                mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
-            }
-        }
-    }
 
+        Slogf.w(TAG, "Failed to notify car power management daemon of power state change "
+                + "to %s, refactoring not enabled", powerStateName);
+    }
     private void handleWaitForVhal(CpmsState state) {
         @CarPowerManager.CarPowerState int carPowerStateListenerState =
                 state.mCarPowerStateListenerState;
@@ -1027,6 +1054,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 synchronized (mLock) {
                     mShutdownOnNextSuspend = false; // This cancels the "NextSuspend"
                     mIsEmergencyShutdown = false; // TODO add cancel test
+                    releaseSleepLockLocked();
                 }
                 mHal.sendShutdownCancel();
                 Slogf.d(TAG, "reset mIsEmergencyShutdown");
@@ -1034,10 +1062,12 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             case CarPowerManager.STATE_SUSPEND_EXIT:
                 lastShutdownState = CarRemoteAccessManager.NEXT_POWER_STATE_SUSPEND_TO_RAM;
                 mHal.sendSleepExit();
+                releaseSleepLock();
                 break;
             case CarPowerManager.STATE_HIBERNATION_EXIT:
                 lastShutdownState = CarRemoteAccessManager.NEXT_POWER_STATE_SUSPEND_TO_DISK;
                 mHal.sendHibernationExit();
+                releaseSleepLock();
                 break;
             default:
                 Slogf.w(TAG, "Invalid action when handling wait for VHAL: %d",
@@ -1279,7 +1309,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     ? "starting shutdown prepare without Garage Mode"
                     : "starting shutdown prepare with Garage Mode");
 
-            // in case of emergency shutdown CPMS will not wait for
+            // In case of emergency shutdown, CPMS will not wait for listeners.
             timeoutMs = mIsEmergencyShutdown ? 0 : getPreShutdownPrepareTimeoutConfig();
         }
 
@@ -1327,6 +1357,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             if (shutdownPrepareTimeOverrideInSecs >= 0) {
                 timeoutMs = shutdownPrepareTimeOverrideInSecs * 1000L;
             }
+        }
+        synchronized (mLock) {
+            acquireSleepLockLocked(timeoutMs);
         }
         makeSureNoUserInteraction();
         sendPowerManagerEvent(CarPowerManager.STATE_SHUTDOWN_PREPARE, timeoutMs);
@@ -1627,13 +1660,26 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
     }
 
+    @GuardedBy("mLock")
+    private long getNextWaitTokenLocked() {
+        mActiveWaitToken = (mActiveWaitToken % MAX_TOKEN_VALUE) + 1;
+        return mActiveWaitToken;
+    }
+
     // Waits for listeners to complete.
     // If {@code intervalMs} is non-positive value, it is ignored and the method waits up to
     // {@code timeoutMs}.
     private void waitForCompletionAsync(Runnable taskAtCompletion, Runnable taskAtInterval,
             long timeoutMs, long intervalMs) {
+        // The token is used to identify the generation of the power state transition.
+        // It prevents stale async wait threads from incorrectly executing callbacks for a newer
+        // transition.
+        final long waitToken;
+        synchronized (mLock) {
+            waitToken = getNextWaitTokenLocked();
+        }
         ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
+        var unused = executor.submit(() -> {
             long startTimeMs = SystemClock.elapsedRealtime();
             while (true) {
                 try {
@@ -1645,6 +1691,15 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     }
                     boolean isNotified = mListenerCompletionSem.tryAcquire(waitTimeMs,
                             TimeUnit.MILLISECONDS);
+                    synchronized (mLock) {
+                        if (waitToken != mActiveWaitToken) {
+                            Slogf.i(TAG,
+                                    "WaitToken mismatch (stale thread detected)! "
+                                    + "Aborting wait. waitToken: %d, activeWaitToken: %d",
+                                    waitToken, mActiveWaitToken);
+                            return;
+                        }
+                    }
                     mListenerCompletionSem.drainPermits();
                     if (!isNotified) {
                         if (isLastWait) {
@@ -2326,67 +2381,78 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         @Override
         public void updatePowerComponents(
                 android.frameworks.automotive.powerpolicy.CarPowerPolicy policy) {
-            mPowerComponentHandler.applyPowerPolicy(convertPowerPolicyFromDaemon(policy));
+            mPowerPolicyHandler.post(() ->
+                    mPowerComponentHandler.applyPowerPolicy(convertPowerPolicyFromDaemon(policy)));
         }
 
         @Override
         public void onApplyPowerPolicySucceeded(int requestId,
                 android.frameworks.automotive.powerpolicy.CarPowerPolicy accumulatedPolicy,
                 boolean deferred) {
-            Slogf.i(TAG, "onApplyPowerPolicySucceeded: requestId = %d, policyId = %s, "
-                    + "deferred = %b", requestId, accumulatedPolicy.policyId, deferred);
-            AsyncPolicyRequest policyRequest;
-            synchronized (mLock) {
-                policyRequest = mRequestIdToPolicyRequest.get(requestId);
-            }
-            if (policyRequest == null) {
-                Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
-                return;
-            }
-            CarPowerPolicy accumulatedPowerPolicy = convertPowerPolicyFromDaemon(accumulatedPolicy);
-            policyRequest.onPolicyRequestSucceeded(accumulatedPowerPolicy, deferred);
+            mPowerPolicyHandler.post(() -> {
+                Slogf.i(TAG, "onApplyPowerPolicySucceeded: requestId = %d, policyId = %s, "
+                        + "deferred = %b", requestId, accumulatedPolicy.policyId, deferred);
+                AsyncPolicyRequest policyRequest;
+                synchronized (mLock) {
+                    policyRequest = mRequestIdToPolicyRequest.get(requestId);
+                }
+                if (policyRequest == null) {
+                    Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
+                    return;
+                }
+                CarPowerPolicy accumulatedPowerPolicy =
+                        convertPowerPolicyFromDaemon(accumulatedPolicy);
+                policyRequest.onPolicyRequestSucceeded(accumulatedPowerPolicy, deferred);
+            });
         }
 
         @Override
         public void onApplyPowerPolicyFailed(int requestId, int reason) {
-            Slogf.i(TAG, "onApplyPowerPolicyFailed: requestId = %d, reason = %d", requestId,
-                    reason);
-            AsyncPolicyRequest policyRequest;
-            synchronized (mLock) {
-                policyRequest = mRequestIdToPolicyRequest.get(requestId);
-            }
-            if (policyRequest == null) {
-                Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
-                return;
-            }
-            policyRequest.onPolicyRequestFailed(reason);
+            mPowerPolicyHandler.post(() -> {
+                Slogf.i(TAG, "onApplyPowerPolicyFailed: requestId = %d, reason = %d", requestId,
+                        reason);
+                AsyncPolicyRequest policyRequest;
+                synchronized (mLock) {
+                    policyRequest = mRequestIdToPolicyRequest.get(requestId);
+                }
+                if (policyRequest == null) {
+                    Slogf.e(TAG, "No power policy request exists for request ID %d", requestId);
+                    return;
+                }
+                policyRequest.onPolicyRequestFailed(reason);
+            });
         }
 
         @Override
         public void onPowerPolicyChanged(
                 android.frameworks.automotive.powerpolicy.CarPowerPolicy accumulatedPolicy) {
-            CarPowerPolicy currentAccumulatedPolicy =
-                    convertPowerPolicyFromDaemon(accumulatedPolicy);
-            updateCurrentPowerPolicy(currentAccumulatedPolicy);
-            String policyId = accumulatedPolicy.policyId;
-            Slogf.i(TAG, "Queueing power policy notification (ID: %s) in the handler", policyId);
-            mHandler.handlePowerPolicyNotification(new PowerPolicyChangeNotification(
-                    mPowerComponentHandler.getLastModifiedComponents(),
-                    currentAccumulatedPolicy, /* legacyNotification= */ false));
+            mPowerPolicyHandler.post(() -> {
+                CarPowerPolicy currentAccumulatedPolicy =
+                        convertPowerPolicyFromDaemon(accumulatedPolicy);
+                updateCurrentPowerPolicy(currentAccumulatedPolicy);
+                String policyId = accumulatedPolicy.policyId;
+                Slogf.i(TAG, "Queueing power policy notification (ID: %s) in the handler",
+                        policyId);
+                mHandler.handlePowerPolicyNotification(new PowerPolicyChangeNotification(
+                        mPowerComponentHandler.getLastModifiedComponents(),
+                        currentAccumulatedPolicy, /* legacyNotification= */ false));
+            });
         }
 
         @Override
         public void onAllPowerStateChangeListenersComplete(int changeId) {
-            synchronized (mLock) {
-                if (changeId == mWaitingNativeListenerChangeId) {
-                    mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
-                    mListenerCompletionSem.release();
-                } else {
-                    Slogf.i(TAG, "Native power state change listeners completed for change "
-                            + "ID %d, but currently waiting for change ID %d to finish",
-                            changeId, mWaitingNativeListenerChangeId);
+            mPowerPolicyHandler.post(() -> {
+                synchronized (mLock) {
+                    if (changeId == mWaitingNativeListenerChangeId) {
+                        mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
+                        mListenerCompletionSem.release();
+                    } else {
+                        Slogf.i(TAG, "Native power state change listeners completed for change "
+                                + "ID %d, but currently waiting for change ID %d to finish",
+                                changeId, mWaitingNativeListenerChangeId);
+                    }
                 }
-            }
+            });
         }
     }
 
@@ -2440,7 +2506,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                                 + "daemon is not available");
                 return;
             }
-            mPolicyCallbackHelper.setPolicyCallbackReady(true);
+            mPolicyCallbackHelper.setPolicyCallbackReady(daemon);
             int[] registeredCustomComponents = powerPolicyInitData.registeredCustomComponents;
             Integer[] customComponents = new Integer[registeredCustomComponents.length];
             for (int i = 0; i < customComponents.length; i++) {
@@ -2470,16 +2536,6 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 notifyPowerPolicyChange(new PowerPolicyChangeNotification(
                         mPowerComponentHandler.getLastModifiedComponents(),
                         currentPowerPolicy, /* legacyNotification= */ false));
-            }
-            // To cover the case where power state changed before connecting to CPPD.
-            int currentPowerState = getPowerState();
-            if (currentPowerState != CarPowerManager.STATE_WAIT_FOR_VHAL
-                    && currentPowerState != CarPowerManager.STATE_ON) {
-                Slogf.w(TAG, "Current power state is %s, doesn't correspond to wait for VHAL "
-                        + "or on state, skipping notification of power state to daemon.",
-                        powerStateToString(currentPowerState));
-            } else {
-                mStateNotificationHandler.notifyPowerStateChange(currentPowerState);
             }
         } else {
             Slogf.i(TAG, "CPMS is taking control from carpowerpolicyd");
@@ -3046,26 +3102,69 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
     }
 
-    private static final class PolicyCallbackHelper {
+    @VisibleForTesting
+    static final class PolicyCallbackHelper {
         private static final long CAR_POWER_MANAGEMENT_DAEMON_CONNECTION_TIMEOUT_MS =
                 CAR_POWER_MANAGEMENT_DAEMON_BIND_MAX_RETRY
                         * CAR_POWER_MANAGEMENT_DAEMON_BIND_RETRY_INTERVAL_MS;
+        static final int MAX_PENDING_POWER_ACTIONS = 10;
+
         private final Object mReadyLock = new Object();
         @GuardedBy("mReadyLock")
         private boolean mCallbackReady;
         @GuardedBy("mReadyLock")
+        private ICarPowerManagementDelegate mDaemon;
+        @GuardedBy("mReadyLock")
         private boolean mStopped;
+        @GuardedBy("mReadyLock")
+        private final ArrayDeque<PendingPowerAction> mPendingPowerActions = new ArrayDeque<>();
 
-        public void setPolicyCallbackReady(boolean ready) {
+        public void setPolicyCallbackReady(ICarPowerManagementDelegate daemon) {
             synchronized (mReadyLock) {
-                mCallbackReady = ready;
+                mDaemon = daemon;
+                mCallbackReady = true;
+                while (!mPendingPowerActions.isEmpty()) {
+                    mPendingPowerActions.poll().run(daemon);
+                }
                 mReadyLock.notifyAll();
+            }
+        }
+
+        public void setPolicyCallbackNotReady() {
+            synchronized (mReadyLock) {
+                mCallbackReady = false;
+                mDaemon = null;
+                mPendingPowerActions.clear();
             }
         }
 
         public boolean isPolicyCallbackReady() {
             synchronized (mReadyLock) {
                 return mCallbackReady;
+            }
+        }
+
+        public void runOrSchedule(Handler handler, DaemonAction action) {
+            ICarPowerManagementDelegate daemon;
+            synchronized (mReadyLock) {
+                if (mCallbackReady) {
+                    daemon = mDaemon;
+                } else {
+                    if (mPendingPowerActions.size() >= MAX_PENDING_POWER_ACTIONS) {
+                        Slogf.wtf(TAG, "mPendingPowerActions exceeded capacity. "
+                                + "Current size: %d, Max limit: %d", mPendingPowerActions.size(),
+                                MAX_PENDING_POWER_ACTIONS);
+                        throw new IllegalStateException("mPendingPowerActions exceeded capacity");
+                    }
+                    mPendingPowerActions.offer(new PendingPowerAction(handler, action));
+                    return;
+                }
+            }
+            try {
+                // DaemonAction.run() throws RemoteException, which must be caught here.
+                action.run(daemon);
+            } catch (RemoteException e) {
+                Slogf.e(TAG, e, "Failed to execute daemon action");
             }
         }
 
@@ -3084,6 +3183,38 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             synchronized (mReadyLock) {
                 mStopped = true;
                 mReadyLock.notifyAll();
+            }
+        }
+
+        @VisibleForTesting
+        public int getPendingPowerActionCount() {
+            synchronized (mReadyLock) {
+                return mPendingPowerActions.size();
+            }
+        }
+
+        interface DaemonAction {
+            void run(ICarPowerManagementDelegate daemon) throws RemoteException;
+        }
+
+        private static final class PendingPowerAction {
+            private final Handler mHandler;
+            private final DaemonAction mAction;
+
+            PendingPowerAction(Handler handler, DaemonAction action) {
+                mHandler = handler;
+                mAction = action;
+            }
+
+            void run(ICarPowerManagementDelegate daemon) {
+                mHandler.post(() -> {
+                    try {
+                        // This Runnable cannot throw checked exceptions, so catch RemoteException.
+                        mAction.run(daemon);
+                    } catch (RemoteException e) {
+                        Slogf.e(TAG, e, "Failed to execute deferred daemon action");
+                    }
+                });
             }
         }
     }
@@ -3110,7 +3241,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             } else {
                 mDaemon = null;
             }
-            mPolicyCallbackHelper.setPolicyCallbackReady(false);
+            mPolicyCallbackHelper.setPolicyCallbackNotReady();
             synchronized (mLock) {
                 if (mFeatureFlags.carPowerPolicyRefactoring()) {
                     mRefactoredCarPowerManagementDaemon = null;
@@ -3229,16 +3360,25 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
 
         private void handlePowerPolicyNotification(PowerPolicyChangeNotification notification) {
+            // Buffer power policy change notifications if the daemon is not ready to process them.
+            // This prevents dropped transitions during the boot phase.
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                mHandler.post(() -> {
+                    mPolicyCallbackHelper.runOrSchedule(mHandler, (daemon) -> {
+                        CarPowerManagementService service = mService.get();
+                        if (service != null) {
+                            service.doHandlePowerPolicyNotification(notification);
+                        }
+                    });
+                });
+                return;
+            }
             Message msg = obtainMessage(MSG_POWER_POLICY_NOTIFICATION, notification);
             sendMessage(msg);
         }
 
         private void cancelAll() {
-            removeMessages(MSG_POWER_STATE_CHANGE);
-            removeMessages(MSG_DISPLAY_BRIGHTNESS_CHANGE);
-            removeMessages(MSG_DISPLAY_STATE_CHANGE);
-            removeMessages(MSG_PROCESSING_COMPLETE);
-            removeMessages(MSG_POWER_POLICY_NOTIFICATION);
+            removeCallbacksAndMessages(null);
         }
 
         @Override
@@ -3301,46 +3441,32 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 }
                 mLastNotifiedState = state;
             }
+
             if (state != CarPowerManager.STATE_ON
                     && !WAIT_FOR_VHAL_LISTENER_STATES.contains(state)) {
                 Slogf.d(TAG, "Power state does not have default power policy, skipping");
                 return;
             }
-            Message msg = obtainMessage(MSG_POWER_STATE_CHANGE);
-            msg.arg1 = state;
-            sendMessage(msg);
+
+            this.post(() -> {
+                mPolicyCallbackHelper.runOrSchedule(this, (daemon) -> {
+                    int stateToNotify = state == CarPowerManager.STATE_ON ? state :
+                            CarPowerManager.STATE_WAIT_FOR_VHAL;
+                    delegateDefaultPowerPolicyForStateToDaemon(daemon, stateToNotify);
+                });
+            });
         }
 
         private void cancelAll() {
-            removeMessages(MSG_POWER_STATE_CHANGE);
+            removeCallbacksAndMessages(null);
         }
 
         // TODO(b/384052834): Move logic into car power daemon
         private void delegateDefaultPowerPolicyForStateToDaemon(
-                @CarPowerManager.CarPowerState int powerState) {
+                ICarPowerManagementDelegate daemon, @CarPowerManager.CarPowerState int powerState) {
             String powerStateName = powerStateToString(powerState);
-            Slogf.i(TAG, "Notifying CPPD of power state(%s)", powerStateToString(powerState));
+            Slogf.i(TAG, "Notifying CPPD of power state(%s)", powerStateName);
 
-            boolean callbackReady = false;
-            try {
-                callbackReady = mPolicyCallbackHelper.waitForPolicyCallbackReady();
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
-            if (!callbackReady) {
-                Slogf.w(TAG, "Cannot request car power management daemon apply default policy for "
-                        + "power state(%s): callback to CPMS from daemon not set", powerStateName);
-                return;
-            }
-            ICarPowerManagementDelegate daemon;
-            synchronized (mLock) {
-                daemon = mRefactoredCarPowerManagementDaemon;
-            }
-            if (daemon == null) {
-                Slogf.e(TAG, "Failed to notify car power management daemon of power state change, "
-                        + "to %s, daemon unavailable", powerStateName);
-                return;
-            }
             AsyncPolicyRequest request = generateAsyncPolicyRequest(
                     DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
             int requestId = request.getRequestId();
@@ -3394,21 +3520,17 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
         @Override
         public void handleMessage(Message msg) {
-            if (msg.what != MSG_POWER_STATE_CHANGE) {
-                Slogf.w(TAG, "handleMessage invalid message type: %d", msg.what);
-                return;
-            }
-            int state = msg.arg1;
-            int stateToNotify;
-            if (state == CarPowerManager.STATE_ON) {
-                stateToNotify = state;
-            } else if (WAIT_FOR_VHAL_LISTENER_STATES.contains(state)) {
-                stateToNotify = CarPowerManager.STATE_WAIT_FOR_VHAL;
-            } else {
-                Slogf.d(TAG, "Power state does not have default power policy, skipping");
-                return;
-            }
-            delegateDefaultPowerPolicyForStateToDaemon(stateToNotify);
+            Slogf.w(TAG, "handleMessage invalid message type: %d", msg.what);
+        }
+    }
+
+    private final class PowerPolicyHandler extends Handler {
+        private PowerPolicyHandler(Looper looper) {
+            super(looper);
+        }
+
+        private void cancelAll() {
+            removeCallbacksAndMessages(null);
         }
     }
 
@@ -4341,6 +4463,43 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @VisibleForTesting
     void setSwapChangeEnabled(boolean enable) {
         mShouldChangeSwap = enable;
+    }
+
+    @GuardedBy("mLock")
+    private void acquireSleepLockLocked(long timeoutMs) {
+        if (!Flags.partialSleepWakelocks()) {
+            return;
+        }
+        if (timeoutMs <= 0) {
+            Slogf.i(TAG, "Skipping SleepLock acquisition as timeoutMs is %d", timeoutMs);
+            return;
+        }
+        if (mGlobalSleepLock == null) {
+            mGlobalSleepLock = PowerManagerHelper.newSleepLock(
+                    mContext, android.view.Display.INVALID_DISPLAY, TAG);
+        }
+        // This safely acquires the lock if unheld, OR refreshes the timeout if already held.
+        mGlobalSleepLock.acquire(timeoutMs);
+        Slogf.i(TAG, "Acquired or refreshed global SleepLock for %d ms", timeoutMs);
+    }
+
+    private void releaseSleepLock() {
+        synchronized (mLock) {
+            releaseSleepLockLocked();
+        }
+    }
+
+    @GuardedBy("mLock")
+    private void releaseSleepLockLocked() {
+        if (!Flags.partialSleepWakelocks()) {
+            return;
+        }
+        if (mGlobalSleepLock == null || !mGlobalSleepLock.isHeld()) {
+            return;
+        }
+
+        Slogf.i(TAG, "Releasing SleepLock");
+        mGlobalSleepLock.release();
     }
 
     // TODO (b/286303350): remove legacyNotification field after power policy refactor is complete
