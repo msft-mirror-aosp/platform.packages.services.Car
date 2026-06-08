@@ -44,6 +44,7 @@ import static org.mockito.Mockito.when;
 import android.car.Car;
 import android.car.CarOccupantZoneManager;
 import android.car.CarOccupantZoneManager.OccupantZoneInfo;
+import android.car.VehicleAreaSeat;
 import android.car.VehicleAreaType;
 import android.car.VehiclePropertyIds;
 import android.car.drivingstate.CarDrivingStateEvent;
@@ -758,6 +759,100 @@ public class CarUxRestrictionsManagerServiceTest {
         doReturn(PackageManager.PERMISSION_DENIED).when(mSpyContext).checkCallingOrSelfPermission(
                 eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
         mService.saveUxRestrictionsConfigurationForNextBoot(new ArrayList<>());
+    }
+
+    /**
+     * Verifies that the service correctly returns display-specific (occupant zone)
+     * UX restrictions when custom configurations are registered for different displays.
+     */
+    @Test
+    @SuppressWarnings("GuardedBy")
+    public void testGetCurrentUxRestrictions_ReturnsDisplaySpecificRestrictions()
+            throws Exception {
+        // Mock driver zone (zone 0, display 0) and passenger zone (zone 1, display 10)
+        OccupantZoneInfo driverZone = setUpOccupantZoneAndDisplay(
+                /* zoneId= */ 0,
+                CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER,
+                VehicleAreaSeat.SEAT_ROW_1_LEFT,
+                /* displayId= */ Display.DEFAULT_DISPLAY);
+        OccupantZoneInfo passengerZone = setUpOccupantZoneAndDisplay(
+                /* zoneId= */ 1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_REAR_PASSENGER,
+                VehicleAreaSeat.SEAT_ROW_2_RIGHT,
+                /* displayId= */ 10);
+        when(mMockCarOccupantZoneService.getAllOccupantZones())
+                .thenReturn(List.of(driverZone, passengerZone));
+
+        // Set up configurations for both displays
+        CarUxRestrictionsConfiguration driverConfig = createConfigForZone(
+                /* zoneId= */ 0,
+                /* requiresOpt= */ true,
+                CarUxRestrictions.UX_RESTRICTIONS_FULLY_RESTRICTED);
+        CarUxRestrictionsConfiguration passengerConfig = createConfigForZone(
+                /* zoneId= */ 1,
+                /* requiresOpt= */ false,
+                CarUxRestrictions.UX_RESTRICTIONS_BASELINE);
+        setupMockFile(CONFIG_FILENAME_PRODUCTION, List.of(driverConfig, passengerConfig));
+
+        // Initialize service
+        mService.init();
+
+        // Trigger driving state change to MOVING at 30f speed
+        triggerDrivingStateChange(DRIVING_STATE_MOVING, /* speedVal= */ 30f);
+
+        // Assert restrictions for driver display (0) and passenger display (10)
+        assertUxRestrictions(
+                /* displayId= */ Display.DEFAULT_DISPLAY,
+                /* expectedOpt= */ true,
+                UX_RESTRICTIONS_FULLY_RESTRICTED);
+        assertUxRestrictions(
+                /* displayId= */ 10,
+                /* expectedOpt= */ false,
+                UX_RESTRICTIONS_BASELINE);
+    }
+
+    private OccupantZoneInfo setUpOccupantZoneAndDisplay(int zoneId, int occupantType,
+            int seat, int displayId) {
+        OccupantZoneInfo zone = new OccupantZoneInfo(zoneId, occupantType, seat);
+        when(mMockCarOccupantZoneService.getAllDisplaysForOccupantZone(eq(zoneId)))
+                .thenReturn(new int[] { displayId });
+
+        CarOccupantZoneService.DisplayConfig displayConfig =
+                new CarOccupantZoneService.DisplayConfig(DISPLAY_TYPE_MAIN, zoneId,
+                        /* inputTypes= */ null);
+        when(mMockCarOccupantZoneService.findDisplayConfigForDisplayId(eq(displayId)))
+                .thenReturn(displayConfig);
+        return zone;
+    }
+
+    private CarUxRestrictionsConfiguration createConfigForZone(int zoneId,
+            boolean requiresOpt, int restrictions) {
+        return new CarUxRestrictionsConfiguration.Builder()
+                .setOccupantZoneId(zoneId)
+                .setDisplayType(DISPLAY_TYPE_MAIN)
+                .setUxRestrictions(DRIVING_STATE_MOVING, requiresOpt, restrictions)
+                .build();
+    }
+
+    @SuppressWarnings("GuardedBy")
+    private void triggerDrivingStateChange(int drivingState, float speedVal) {
+        CarPropertyValue<Float> speed = new CarPropertyValue<>(
+                VehicleProperty.PERF_VEHICLE_SPEED, /* areaId= */ 0, speedVal);
+        when(mMockCarPropertyService.getPropertySafe(
+                VehicleProperty.PERF_VEHICLE_SPEED, /* areaId= */ 0))
+                .thenReturn(speed);
+
+        CarDrivingStateEvent event = new CarDrivingStateEvent(drivingState, /* timestamp= */ 0);
+        mService.handleDrivingStateEventLocked(event);
+    }
+
+    private void assertUxRestrictions(int displayId, boolean expectedOpt,
+            int expectedRestrictions) {
+        CarUxRestrictions restrictions = mService.getCurrentUxRestrictions(displayId);
+        assertEquals("Requires DO mismatch for display " + displayId, expectedOpt,
+                restrictions.isRequiresDistractionOptimization());
+        assertEquals("Active restrictions mismatch for display " + displayId, expectedRestrictions,
+                restrictions.getActiveRestrictions());
     }
 
     private CarUxRestrictionsConfiguration createEmptyConfig() {
