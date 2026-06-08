@@ -598,4 +598,5 @@
     <string name="select_themed_token_pair" translatable="false">Select Themed Token Pair:</string>
     <string name="select_shape_corner_token" translatable="false">Select Shape Corner Token:</string>
     <string name="preview_label" translatable="false">Preview:</string>
+    <string name="pin_widget_button_text" translatable="false">Pin Widget</string>
 </resources>
