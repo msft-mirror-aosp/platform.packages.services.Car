@@ -1922,6 +1922,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
      * Car System UI to show the user switch UI before the user switch.
      */
     @Override
+    // systemUiUid is a standard system UID, hence direct comparison is safe.
+    @SuppressWarnings("PccUidMismatch")
     public void setUserSwitchUiCallback(@NonNull ICarResultReceiver receiver) {
         checkManageUsersPermission("setUserSwitchUiCallback");
 
