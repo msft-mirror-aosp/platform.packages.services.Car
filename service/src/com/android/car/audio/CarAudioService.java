@@ -1655,7 +1655,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             return;
         }
 
-        mHandler.post(() -> handleDisableAudioMirrorForZonesInConfig(new int[]{zoneId}, requestId));
+        postDisableAudioMirrorForZonesInConfig(new int[]{zoneId}, requestId);
     }
 
     /**
@@ -1676,7 +1676,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             return;
         }
 
-        mHandler.post(() -> handleDisableAudioMirrorForZonesInConfig(config, mirrorId));
+        postDisableAudioMirrorForZonesInConfig(config, mirrorId);
     }
 
     /**
@@ -4148,13 +4148,17 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         mCarAudioEffects.restoreAudioEffectsForUser(userId);
     }
 
+    private void postDisableAudioMirrorForZonesInConfig(int[] audioZoneIds, long requestId) {
+        mHandler.post(() -> handleDisableAudioMirrorForZonesInConfig(audioZoneIds, requestId));
+    }
+
     private void removeAudioMirrorForZoneId(int audioZoneId) {
         long requestId = mCarAudioMirrorRequestHandler.getRequestIdForAudioZone(audioZoneId);
         if (requestId == INVALID_REQUEST_ID) {
             return;
         }
         Slogf.i(TAG, "Removing audio zone mirror for zone id %s", audioZoneId);
-        handleDisableAudioMirrorForZonesInConfig(new int[]{audioZoneId}, requestId);
+        postDisableAudioMirrorForZonesInConfig(new int[]{audioZoneId}, requestId);
     }
 
     @GuardedBy("mImplLock")
