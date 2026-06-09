@@ -145,6 +145,7 @@ import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -2906,6 +2907,30 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         nonVolumeGroupMutingAudioService.setAudioEnabled(/* isAudioEnabled= */ true);
 
         verify(mAudioControlWrapperAidl, never()).onDevicesToMuteChange(any());
+    }
+
+    @Test
+    public void setAudioEnabled_forLegacyMode() throws Exception {
+        CarAudioService legacyAudioService =
+                setUpAudioServiceWithDisabledResource(audioUseDynamicRouting);
+
+        // Should not throw NullPointerException
+        legacyAudioService.setAudioEnabled(/* isAudioEnabled= */ false);
+    }
+
+    @Test
+    public void onAudioServerUp_forLegacyMode() throws Exception {
+        CarAudioService legacyAudioService =
+                setUpAudioServiceWithDisabledResource(audioUseDynamicRouting);
+        AudioServerStateCallback callback = getAudioServerStateCallback();
+
+        doThrow(new IllegalArgumentException("Not registered"))
+                .when(mMockContext).unregisterReceiver(any());
+
+        // Should not crash due to IllegalArgumentException
+        callback.onAudioServerUp();
+
+        verify(mMockContext).unregisterReceiver(any());
     }
 
     @Test
