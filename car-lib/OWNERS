@@ -51,6 +51,9 @@ per-file src/android/car/remoteaccess/* = hubertmis@google.com,pdunaj@google.com
 # StorageMonitoring
 per-file src/android/car/storagemonitoring/* = jahdiel@google.com
 
+# Telemetry
+per-file src/android/car/telemetry/* = file:platform/system/software_defined_vehicle/telemetry:/OWNERS
+
 # Watchdog
 per-file src/android/car/watchdog/* = jahdiel@google.com
 per-file src/android/car/os/* = jahdiel@google.com

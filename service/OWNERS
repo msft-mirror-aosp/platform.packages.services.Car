@@ -68,6 +68,9 @@ per-file src/com/android/systeminterface/SystemPowerControlHelper.java = pdunaj@
 per-file src/com/android/systeminterface/SystemStateInterface.java = pdunaj@google.com,hubertmis@google.com
 per-file src/com/android/systeminterface/WakeLockInterface.java = pdunaj@google.com,hubertmis@google.com
 
+# Telemetry
+per-file src/com/android/car/telemetry/* = file:platform/system/software_defined_vehicle/telemetry:/OWNERS
+
 # VHAL
 per-file src/com/android/car/*VehicleStub.java = file:platform/hardware/interfaces:/automotive/vehicle/OWNERS
 per-file src/com/android/car/hal/AidlHal*.java = file:platform/hardware/interfaces:/automotive/vehicle/OWNERS
