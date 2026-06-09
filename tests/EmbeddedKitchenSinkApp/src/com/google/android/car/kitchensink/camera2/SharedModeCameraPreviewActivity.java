@@ -29,11 +29,10 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // TODO: b/507140054 - Update with the appropriate activity once it's ready.
-        setContentView(R.layout.camera_system_activity);
+        setContentView(R.layout.camera2_shared_mode_camera_preview_activity);
 
-        Button finishButton = (Button) findViewById(R.id.finish);
-        finishButton.setOnClickListener(
+        Button quitButton = (Button) findViewById(R.id.quit_button);
+        quitButton.setOnClickListener(
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View view) {
