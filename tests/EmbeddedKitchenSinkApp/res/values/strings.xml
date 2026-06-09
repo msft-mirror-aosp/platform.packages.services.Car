@@ -544,6 +544,7 @@
     <!-- Camera2 test -->
     <string name="camera2_user0" translatable="false">Camera2 as User0</string>
     <string name="camera2_multi_camera_preview" translatable="false">Camera2 Multi-camera Preview</string>
+    <string name="camera2_shared_mode_camera_preview" translatable="false">Camera2 Multi-Client Preview</string>
     <string name="camera2_start_preview_button" translatable="false">Start Preview</string>
     <string name="camera2_start_recording_button" translatable="false">Record</string>
     <string name="camera2_stop_session_button" translatable="false">Stop Session</string>
