@@ -214,9 +214,22 @@
         <item name="android:track">@drawable/car_switch_track</item>
     </style>
 
+    <style name="Widget.DeviceDefault.ProgressBar" parent="android:Widget.Material.ProgressBar">
+        <item name="android:indeterminateTint">?oemColorPrimary</item>
+    </style>
+
     <style name="Widget.DeviceDefault.ProgressBar.Horizontal" parent="android:Widget.Material.ProgressBar.Horizontal">
         <item name="android:minHeight">@*android:dimen/car_progress_bar_height</item>
         <item name="android:maxHeight">@*android:dimen/car_progress_bar_height</item>
+        <item name="android:indeterminateTint">?oemColorPrimary</item>
+    </style>
+
+    <style name="Widget.DeviceDefault.ProgressBar.Small" parent="android:Widget.Material.ProgressBar.Small">
+        <item name="android:indeterminateTint">?oemColorPrimary</item>
+    </style>
+
+    <style name="Widget.DeviceDefault.ProgressBar.Large" parent="android:Widget.Material.ProgressBar.Large">
+        <item name="android:indeterminateTint">?oemColorPrimary</item>
     </style>
 
     <style name="Widget.DeviceDefault.SeekBar" parent="android:Widget.Material.SeekBar">
