@@ -42,6 +42,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import android.annotation.UserIdInt;
+import android.app.ActivityManager;
 import android.car.builtin.media.AudioManagerHelper;
 import android.car.test.mocks.AbstractExtendedMockitoTestCase;
 import android.hardware.automotive.audiocontrol.AudioGainConfigInfo;
@@ -223,14 +224,15 @@ public final class CarAudioVolumeGroupTest extends AbstractExtendedMockitoTestCa
 
     @Test
     public void setCurrentGainIndex_setsCurrentGainIndexForDefaultUser() {
+        int currentUser = ActivityManager.getCurrentUser();
         CarAudioSettings settings = new SettingsBuilder(ZONE_ID, ZONE_CONFIG_ID, GROUP_ID)
-                .setGainIndexForUser(UserHandle.USER_CURRENT).build();
+                .setGainIndexForUser(currentUser).build();
         CarAudioVolumeGroup carVolumeGroup = testVolumeGroupSetup(settings);
 
         carVolumeGroup.setCurrentGainIndex(MIN_GAIN);
 
         verify(settings)
-                .storeVolumeGainIndexForUser(UserHandle.USER_CURRENT, ZONE_ID, ZONE_CONFIG_ID,
+                .storeVolumeGainIndexForUser(currentUser, ZONE_ID, ZONE_CONFIG_ID,
                         GROUP_ID, MIN_GAIN);
     }
 
@@ -710,9 +712,12 @@ public final class CarAudioVolumeGroupTest extends AbstractExtendedMockitoTestCa
         contextToDeviceInfo.put(TEST_ALARM_CONTEXT_ID, mNavigationDeviceInfo);
         contextToDeviceInfo.put(TEST_NOTIFICATION_CONTEXT_ID, mNavigationDeviceInfo);
 
-        return new CarAudioVolumeGroup(TEST_CAR_AUDIO_CONTEXT, settings, contextToDeviceInfo,
-                ZONE_ID, ZONE_CONFIG_ID, GROUP_ID, GROUP_NAME, STEP_SIZE, DEFAULT_GAIN, MIN_GAIN,
-                MAX_GAIN, /* useCarVolumeGroupMute= */ false, CAR_ACTIVATION_VOLUME_CONFIG);
+        CarAudioVolumeGroup group = new CarAudioVolumeGroup(TEST_CAR_AUDIO_CONTEXT, settings,
+                contextToDeviceInfo, ZONE_ID, ZONE_CONFIG_ID, GROUP_ID, GROUP_NAME, STEP_SIZE,
+                DEFAULT_GAIN, MIN_GAIN, MAX_GAIN, /* useCarVolumeGroupMute= */ false,
+                CAR_ACTIVATION_VOLUME_CONFIG);
+        group.init();
+        return group;
     }
 
     private static final class SettingsBuilder {
