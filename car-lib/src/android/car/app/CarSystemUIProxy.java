@@ -44,4 +44,10 @@ public interface CarSystemUIProxy {
     @Hide
     @NonNull
     CarTaskViewHost createCarTaskView(@NonNull CarTaskViewClient carTaskViewClient);
+
+    /**
+     * Moves the given {@code Task} to the specified {@code Display}.
+     */
+    @Hide
+    void moveTaskToDisplay(int taskId, int displayId);
 }

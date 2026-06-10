@@ -19,6 +19,7 @@ package android.car.app;
 
 import static android.Manifest.permission.INTERACT_ACROSS_USERS;
 
+import android.annotation.FlaggedApi;
 import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.MainThread;
@@ -31,6 +32,7 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.car.Car;
 import android.car.CarManagerBase;
+import android.car.feature.Flags;
 import android.car.user.CarUserManager;
 import android.car.view.MirroredSurfaceView;
 import android.content.ActivityNotFoundException;
@@ -425,7 +427,8 @@ public final class CarActivityManager extends CarManagerBase {
     @RequiresPermission(Car.PERMISSION_REGISTER_CAR_SYSTEM_UI_PROXY)
     public void registerCarSystemUIProxy(@NonNull CarSystemUIProxy carSystemUIProxy) {
         try {
-            mService.registerCarSystemUIProxy(new CarSystemUIProxyAidlWrapper(carSystemUIProxy));
+            mService.registerCarSystemUIProxy(
+                    new CarSystemUIProxyAidlWrapper(carSystemUIProxy, getContext()));
         } catch (RemoteException e) {
             handleRemoteExceptionFromCarService(e);
         }
@@ -521,13 +524,40 @@ public final class CarActivityManager extends CarManagerBase {
      * @throws IllegalArgumentException if the given {@code taskId} or {@code displayId} is invalid
      * @throws IllegalArgumentException if the given {@code RootTask} is already in the given
      *     {@code Display}
+     * @deprecated {@link CarActivityManager#moveTaskToDisplay(int, int)} should be used
      * Note: the operation can be failed if the given {@code Display} doesn't allow for the type of
      * the given {@code RootTask} to be launched.
      */
     @RequiresPermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)
+    @Deprecated
     public void moveRootTaskToDisplay(int taskId, int displayId) {
         try {
             mService.moveRootTaskToDisplay(taskId, displayId);
+        } catch (RemoteException e) {
+            handleRemoteExceptionFromCarService(e);
+        }
+    }
+
+    /**
+     * Moves the given {@code Task}, or @{@code RootTask}, with its child {@code Activities} to the
+     * specified {@code Display}.
+     * @param taskId the id of the target {@code Task} to move
+     * @param displayId the displayId to move the {@code Task} to
+     * Note: the difference between this and {@link #moveRootTaskToDisplay(int, int)} is that this
+     * will allow either {@code Task} or {@code RootTask} to be moved
+     * Note: the operation can be failed if the given {@code Display} doesn't allow for the type of
+     * the given {@code Task} to be launched.
+     */
+    @RequiresPermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)
+    @FlaggedApi(android.car.feature.Flags.FLAG_MOVE_TASK_TO_DISPLAY)
+    public void moveTaskToDisplay(int taskId, int displayId) {
+        if (!Flags.moveTaskToDisplay()) {
+            Slog.e(TAG, "Unable to moveTaskToDisplay, flag "
+                    + "android.car.feature.move_task_to_display disabled");
+            return;
+        }
+        try {
+            mService.moveTaskToDisplay(taskId, displayId);
         } catch (RemoteException e) {
             handleRemoteExceptionFromCarService(e);
         }

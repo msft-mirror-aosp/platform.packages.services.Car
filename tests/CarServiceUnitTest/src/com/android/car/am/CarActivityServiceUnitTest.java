@@ -33,12 +33,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import android.app.ActivityManager;
 import android.car.Car;
 import android.car.app.CarActivityManager;
+import android.car.app.ICarSystemUIProxy;
+import android.car.feature.Flags;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
 import android.content.ComponentName;
 import android.content.Context;
@@ -76,6 +79,8 @@ public class CarActivityServiceUnitTest {
 
     // Comes from android.window.DisplayAreaOrganizer.FEATURE_DEFAULT_TASK_CONTAINER
     private static final int FEATURE_DEFAULT_TASK_CONTAINER = 1;
+    private static final int TASK_ID = 123;
+    private static final int DISPLAY_ID = 456;
 
     private CarActivityService mRealCarActivityService;
     private CarActivityService mCarActivityService;
@@ -95,6 +100,8 @@ public class CarActivityServiceUnitTest {
     private Resources mMockedResources;
     @Mock
     private ICarServiceHelper mICarServiceHelper;
+    @Mock
+    private ICarSystemUIProxy mMockCarSystemUIProxy;
 
     @Before
     public void setUp() {
@@ -311,5 +318,58 @@ public class CarActivityServiceUnitTest {
     @Test
     public void onRootTaskVanished_nonExistingTaskId_doesNotThrow() {
         mCarActivityService.onRootTaskVanished(999999);
+    }
+
+    @Test
+    public void moveTaskToDisplay_withoutPermission_throwsException() {
+        when(mContext.checkCallingOrSelfPermission(eq(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        assertThrows(SecurityException.class,
+                () -> mCarActivityService.moveTaskToDisplay(TASK_ID, DISPLAY_ID));
+    }
+
+    @Test
+    public void moveTaskToDisplay_proxyNotRegistered_noOp() {
+        when(mContext.checkCallingOrSelfPermission(eq(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+
+        mCarActivityService.moveTaskToDisplay(TASK_ID, DISPLAY_ID);
+
+        verifyNoInteractions(mMockCarSystemUIProxy);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MOVE_TASK_TO_DISPLAY)
+    public void moveTaskToDisplay_invokesCarSystemUIProxy() throws RemoteException {
+        when(mContext.checkCallingOrSelfPermission(eq(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+
+        IBinder mockBinder = mock(IBinder.class);
+        when(mMockCarSystemUIProxy.asBinder()).thenReturn(mockBinder);
+
+        mCarActivityService.registerCarSystemUIProxy(mMockCarSystemUIProxy);
+
+        mCarActivityService.moveTaskToDisplay(TASK_ID, DISPLAY_ID);
+
+        verify(mMockCarSystemUIProxy).moveTaskToDisplay(TASK_ID, DISPLAY_ID);
+    }
+
+    @Test
+    public void moveTaskToDisplay_proxyThrowsRemoteException_throwsRuntimeException()
+            throws RemoteException {
+        when(mContext.checkCallingOrSelfPermission(eq(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+
+        IBinder mockBinder = mock(IBinder.class);
+        when(mMockCarSystemUIProxy.asBinder()).thenReturn(mockBinder);
+
+        mCarActivityService.registerCarSystemUIProxy(mMockCarSystemUIProxy);
+
+        doThrow(new RemoteException("Test RemoteException"))
+                .when(mMockCarSystemUIProxy).moveTaskToDisplay(TASK_ID, DISPLAY_ID);
+
+        assertThrows(RuntimeException.class,
+                () -> mCarActivityService.moveTaskToDisplay(TASK_ID, DISPLAY_ID));
     }
 }
