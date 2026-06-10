@@ -990,8 +990,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 handleFinish();
                 break;
             default:
-                // Illegal state
-                // TODO(b/202414427): Add handling of illegal state
+                Slogf.e(TAG, "Invalid new power state: %s", newState);
                 break;
         }
     }
@@ -3442,6 +3441,11 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 mLastNotifiedState = state;
             }
 
+            // Skip notification for states that do not have a default power policy.
+            // This includes CarPowerManager.STATE_INVALID, which is the transient
+            // uninitialized state during early boot before the VHAL handshake completes,
+            // or the fallback state if VHAL sends an illegal state. We must not notify
+            // the daemon in these cases to prevent crashes.
             if (state != CarPowerManager.STATE_ON
                     && !WAIT_FOR_VHAL_LISTENER_STATES.contains(state)) {
                 Slogf.d(TAG, "Power state does not have default power policy, skipping");
@@ -3669,12 +3673,12 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     this.mState = SUSPEND;
                     break;
                 default:
-                    // Illegal state from PowerState.  Throw an exception?
-                    // TODO(b/202414427): Add handling of illegal state
+                    Slogf.w(TAG, "Illegal VHAL state: %d. Using WAIT_FOR_VHAL",
+                            halPowerState.mState);
                     this.mCanPostpone = false;
                     this.mShutdownType = PowerState.SHUTDOWN_TYPE_UNDEFINED;
-                    this.mCarPowerStateListenerState = 0;
-                    this.mState = 0;
+                    this.mCarPowerStateListenerState = CarPowerManager.STATE_INVALID;
+                    this.mState = WAIT_FOR_VHAL;
                     break;
             }
         }
@@ -3721,7 +3725,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
 
         private static int cpmsStateToPowerStateListenerState(int state) {
-            int powerStateListenerState = 0;
+            int powerStateListenerState = CarPowerManager.STATE_INVALID;
 
             // Set the CarPowerStateListenerState based on current state
             switch (state) {
