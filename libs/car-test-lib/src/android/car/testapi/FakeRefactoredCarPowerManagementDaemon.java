@@ -36,6 +36,9 @@ import android.util.IntArray;
 import android.util.Log;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.android.car.CarServiceUtils;
 import com.android.internal.annotations.GuardedBy;
@@ -88,10 +91,12 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
     private final int[] mCustomComponents;
     private final FileObserver mFileObserver;
     private final File mFileKernelSilentMode;
+    @GuardedBy("mLock")
     private final ComponentHandler mComponentHandler = new ComponentHandler();
     private final Handler mHandler;
-    private final Map<String, CarPowerPolicy> mPolicies = new ArrayMap<>();
-    private final Map<String, SparseArray<CarPowerPolicy>> mPowerPolicyGroups = new ArrayMap<>();
+    private final Map<String, CarPowerPolicy> mPolicies = new ConcurrentHashMap<>();
+    private final Map<String, SparseArray<CarPowerPolicy>> mPowerPolicyGroups =
+            new ConcurrentHashMap<>();
     private final ReentrantLock mNotifiedStateLock = new ReentrantLock();
     private final Condition mNotifiedStateCondition = mNotifiedStateLock.newCondition();
     @GuardedBy("mLock")
@@ -101,15 +106,21 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
     @GuardedBy("mLock")
     private final ArrayList<Integer> mPendingListeners = new ArrayList<>();
 
-    private String mLastSetPowerPolicyGroupId = POLICY_PER_STATE_GROUP_ID;
-    private String mPendingPowerPolicyId;
-    private String mLastDefinedPolicyId;
-    private String mCurrentPowerPolicyId = SYSTEM_POWER_POLICY_INITIAL_ON;
-    private boolean mSilentModeOn;
-    private boolean mHasPowerStateListenersWithCompletion = false;
-    private boolean mNotifyPowerStateChangeThrowsIllegalArgumentException;
-    private boolean mNotifyPowerStateChangeThrowsSecurityException;
-    private boolean mNotifyPowerStateChangeThrowsRemoteException;
+    private final AtomicReference<String> mLastSetPowerPolicyGroupId =
+            new AtomicReference<>(POLICY_PER_STATE_GROUP_ID);
+    private final AtomicReference<String> mPendingPowerPolicyId = new AtomicReference<>();
+    private final AtomicReference<String> mLastDefinedPolicyId = new AtomicReference<>();
+    private final AtomicReference<String> mCurrentPowerPolicyId =
+            new AtomicReference<>(SYSTEM_POWER_POLICY_INITIAL_ON);
+    private final AtomicBoolean mSilentModeOn = new AtomicBoolean(false);
+    private final AtomicBoolean mIgnoreSilentModeEvents = new AtomicBoolean(false);
+    private final AtomicBoolean mHasPowerStateListenersWithCompletion = new AtomicBoolean(false);
+    private final AtomicBoolean mNotifyPowerStateChangeThrowsIllegalArgumentException =
+            new AtomicBoolean(false);
+    private final AtomicBoolean mNotifyPowerStateChangeThrowsSecurityException =
+            new AtomicBoolean(false);
+    private final AtomicBoolean mNotifyPowerStateChangeThrowsRemoteException =
+            new AtomicBoolean(false);
     @GuardedBy("mLock")
     private ICarPowerManagementDelegateCallback mCallback;
 
@@ -139,11 +150,16 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
      * Must be called once before destroying the instance.
      */
     public void destroy() {
+        mFileObserver.stopWatching();
         try {
             CarServiceUtils.releaseHandlerThread(TAG);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    public void setIgnoreSilentModeEvents(boolean ignore) {
+        mIgnoreSilentModeEvents.set(ignore);
     }
 
     private static CarPowerPolicy createPolicy(
@@ -216,14 +232,16 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
             mCallback = callback;
         }
         PowerPolicyInitData initData = new PowerPolicyInitData();
-        initData.currentPowerPolicy = mPolicies.get(mCurrentPowerPolicyId);
+        initData.currentPowerPolicy = mPolicies.get(mCurrentPowerPolicyId.get());
         initData.registeredPolicies = new CarPowerPolicy[]{
                 mPolicies.get(SYSTEM_POWER_POLICY_INITIAL_ON),
                 mPolicies.get(SYSTEM_POWER_POLICY_ALL_ON),
                 mPolicies.get(SYSTEM_POWER_POLICY_NO_USER_INTERACTION),
                 mPolicies.get(SYSTEM_POWER_POLICY_SUSPEND_PREP)};
         initData.registeredCustomComponents = mCustomComponents;
-        mComponentHandler.applyPolicy(mPolicies.get(mCurrentPowerPolicyId));
+        synchronized (mLock) {
+            mComponentHandler.applyPolicy(mPolicies.get(mCurrentPowerPolicyId.get()));
+        }
         return initData;
     }
 
@@ -232,21 +250,24 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
             throws RemoteException {
         Log.i(TAG, "Fake refactored CPPD is attempting to apply power policy " + policyId);
 
-        boolean deferred = isPreemptivePolicy(mCurrentPowerPolicyId)
-                && !isPreemptivePolicy(policyId);
         CarPowerPolicy currentPolicy = mPolicies.get(policyId);
         if (currentPolicy == null) {
             throw new IllegalArgumentException("Power policy " + policyId + " is invalid");
         }
-        mComponentHandler.applyPolicy(currentPolicy);
-        CarPowerPolicy accumulatedPolicy = mComponentHandler.getAccumulatedPolicy(policyId);
-        ICarPowerManagementDelegateCallback callback = getPowerManagementDelegateCallback();
         mHandler.post(() -> {
+            boolean deferred = isPreemptivePolicy(mCurrentPowerPolicyId.get())
+                    && !isPreemptivePolicy(policyId);
+            CarPowerPolicy accumulatedPolicy;
+            synchronized (mLock) {
+                mComponentHandler.applyPolicy(currentPolicy);
+                accumulatedPolicy = mComponentHandler.getAccumulatedPolicy(policyId);
+            }
             try {
+                ICarPowerManagementDelegateCallback callback = getPowerManagementDelegateCallback();
                 callback.updatePowerComponents(accumulatedPolicy);
                 callback.onApplyPowerPolicySucceeded(requestId, accumulatedPolicy, deferred);
                 if (!deferred) {
-                    mCurrentPowerPolicyId = policyId;
+                    mCurrentPowerPolicyId.set(policyId);
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Cannot call onApplyPowerPolicySucceeded", e);
@@ -257,34 +278,32 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
     @Override
     public void applyPowerPolicyPerPowerStateChangeAsync(int requestId, int state)
             throws RemoteException {
-        CarPowerPolicy policy = mPowerPolicyGroups.get(mLastSetPowerPolicyGroupId).get(state);
+        CarPowerPolicy policy = mPowerPolicyGroups.get(mLastSetPowerPolicyGroupId.get()).get(state);
         if (policy == null) {
             throw new IllegalArgumentException("No default policy defined for state " + state);
         }
         ICarPowerManagementDelegateCallback callback = getPowerManagementDelegateCallback();
-        if (mSilentModeOn) {
-            mHandler.post(() -> {
-                mPendingPowerPolicyId = policy.policyId;
 
+        mHandler.post(() -> {
+            if (mSilentModeOn.get()) {
+                mPendingPowerPolicyId.set(policy.policyId);
                 Log.d(TAG, "Silent mode is on, so applying power policy for state " + state
-                        + " is deferred, setting pending power policy to " + mPendingPowerPolicyId);
+                        + " is deferred, setting pending power policy to " + policy.policyId);
                 try {
                     callback.onApplyPowerPolicySucceeded(requestId, policy, /* deferred= */ true);
                 } catch (Exception e) {
                     Log.w(TAG, "Cannot call onApplyPowerPolicySucceeded", e);
                 }
-            });
-            return;
-        }
-        mHandler.post(() -> {
+                return;
+            }
             try {
                 callback.updatePowerComponents(policy);
                 callback.onApplyPowerPolicySucceeded(requestId, policy, /* deferred= */ false);
                 synchronized (mLock) {
                     mNotifiedPowerStates.add(state);
+                    mComponentHandler.applyPolicy(policy);
                 }
-                mComponentHandler.applyPolicy(policy);
-                mCurrentPowerPolicyId = policy.policyId;
+                mCurrentPowerPolicyId.set(policy.policyId);
             } catch (Exception e) {
                 Log.w(TAG, "Cannot call onApplyPowerPolicySucceeded", e);
             }
@@ -296,7 +315,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
      * @param throwsException True if should throw IllegalArgumentException
      */
     public void notifyPowerStateChangeThrowsIllegalArgumentException(boolean throwsException) {
-        mNotifyPowerStateChangeThrowsIllegalArgumentException = throwsException;
+        mNotifyPowerStateChangeThrowsIllegalArgumentException.set(throwsException);
     }
 
     /**
@@ -304,7 +323,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
      * @param throwsException True if should throw SecurityException
      */
     public void notifyPowerStateChangeThrowsSecurityException(boolean throwsException) {
-        mNotifyPowerStateChangeThrowsSecurityException = throwsException;
+        mNotifyPowerStateChangeThrowsSecurityException.set(throwsException);
     }
 
     /**
@@ -312,7 +331,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
      * @param throwsException True if should throw RemoteException
      */
     public void notifyPowerStateChangeThrowsRemoteException(boolean throwsException) {
-        mNotifyPowerStateChangeThrowsRemoteException = throwsException;
+        mNotifyPowerStateChangeThrowsRemoteException.set(throwsException);
     }
 
     @Override
@@ -321,21 +340,21 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
         String stateName = powerStateToString(newState);
         Slogf.d(TAG, "Daemon has been notified of state change to %s with expiration of %d ms",
                 stateName, expirationTimeMs);
-        if (mNotifyPowerStateChangeThrowsIllegalArgumentException) {
+        if (mNotifyPowerStateChangeThrowsIllegalArgumentException.get()) {
             throw new IllegalArgumentException();
-        } else if (mNotifyPowerStateChangeThrowsSecurityException) {
+        } else if (mNotifyPowerStateChangeThrowsSecurityException.get()) {
             throw new SecurityException();
-        } else if (mNotifyPowerStateChangeThrowsRemoteException) {
+        } else if (mNotifyPowerStateChangeThrowsRemoteException.get()) {
             throw new RemoteException();
         }
         synchronized (mLock) {
             mNotifiedPowerStates.add(newState);
             mPowerStateChangeIds.put(newState, changeId);
-            if (mHasPowerStateListenersWithCompletion) {
+            if (mHasPowerStateListenersWithCompletion.get()) {
                 mPendingListeners.add(newState);
             }
         }
-        if (!mHasPowerStateListenersWithCompletion) {
+        if (!mHasPowerStateListenersWithCompletion.get()) {
             setAllPowerStateChangeListenersComplete(newState);
         }
         mNotifiedStateLock.lock();
@@ -355,7 +374,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
      *                     {@link setAllPowerStateChangeListenersComplete}
      */
     public void setHasListenersWithCompletion(boolean hasListeners) {
-        mHasPowerStateListenersWithCompletion = hasListeners;
+        mHasPowerStateListenersWithCompletion.set(hasListeners);
     }
 
     /**
@@ -411,14 +430,17 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
     }
 
     private void applyPowerPolicyInternal(String policyId, String errMsg) {
-        mComponentHandler.applyPolicy(mPolicies.get(policyId));
-        CarPowerPolicy accumulatedPolicy = mComponentHandler.getAccumulatedPolicy(policyId);
         mHandler.post(() -> {
+            CarPowerPolicy accumulatedPolicy;
+            synchronized (mLock) {
+                mComponentHandler.applyPolicy(mPolicies.get(policyId));
+                accumulatedPolicy = mComponentHandler.getAccumulatedPolicy(policyId);
+            }
             try {
                 ICarPowerManagementDelegateCallback callback = getPowerManagementDelegateCallback();
                 callback.onPowerPolicyChanged(accumulatedPolicy);
                 callback.updatePowerComponents(accumulatedPolicy);
-                mCurrentPowerPolicyId = policyId;
+                mCurrentPowerPolicyId.set(policyId);
             } catch (RemoteException e) {
                 Log.d(TAG, errMsg, e);
             }
@@ -434,7 +456,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
     @Override
     public void notifyPowerPolicyDefinition(String policyId, String[] enabledComponents,
                                             String[] disabledComponents) {
-        mLastDefinedPolicyId = policyId;
+        mLastDefinedPolicyId.set(policyId);
         CarPowerPolicy policy = new CarPowerPolicy();
         policy.policyId = policyId;
         policy.enabledComponents = convertIntIterableToArray(
@@ -472,13 +494,13 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
      * @return The current power policy
      */
     public CarPowerPolicy getCurrentPowerPolicy() {
-        return mPolicies.get(mCurrentPowerPolicyId);
+        return mPolicies.get(mCurrentPowerPolicyId.get());
     }
 
     @Override
     public void setPowerPolicyGroup(String policyGroupId) {
         if (mPowerPolicyGroups.containsKey(policyGroupId)) {
-            mLastSetPowerPolicyGroupId = policyGroupId;
+            mLastSetPowerPolicyGroupId.set(policyGroupId);
         } else {
             throw new IllegalArgumentException("Policy group " + policyGroupId + " doesn't exist");
         }
@@ -518,7 +540,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
     }
 
     public String getLastDefinedPolicyId() {
-        return mLastDefinedPolicyId;
+        return mLastDefinedPolicyId.get();
     }
 
     /**
@@ -559,27 +581,28 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
 
         @Override
         public void onEvent(int event, @Nullable String path) {
-            boolean silent;
+            if (mIgnoreSilentModeEvents.get()) {
+                return;
+            }
             try {
                 String contents = IoUtils.readFileAsString(
                         mFileKernelSilentMode.getPath().toString()).trim();
-                silent = contents.equals("1");
+                mSilentModeOn.set(contents.equals("1"));
             } catch (Exception e) {
                 Log.w(TAG, "Fake CPPD couldn't read kernel silent mode file");
                 return;
             }
             Log.d(TAG, "Fake CPPD observed change in silent mode kernel file, silent = "
-                    + silent);
-            if (silent) {
-                mSilentModeOn = true;
+                    + mSilentModeOn.get());
+            if (mSilentModeOn.get()) {
                 Log.d(TAG, "Fake CPPD attempting to apply silent power policy");
                 applyPowerPolicyInternal(SYSTEM_POWER_POLICY_NO_USER_INTERACTION,
                         "Fake CPPD failed to apply silent power policy");
             } else {
-                mSilentModeOn = false;
-                Log.d(TAG, "Fake CPPD attempting to apply pending power policy");
-                if (mPendingPowerPolicyId != null) {
-                    applyPowerPolicyInternal(mPendingPowerPolicyId,
+                String pendingPolicyId = mPendingPowerPolicyId.getAndSet(null);
+                if (pendingPolicyId != null) {
+                    Log.d(TAG, "Fake CPPD attempting to apply pending power policy");
+                    applyPowerPolicyInternal(pendingPolicyId,
                             "Fake CPPD failed to apply pending power policy");
                 }
             }

@@ -308,6 +308,9 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 () -> PowerManagerHelper.newSleepLock(any(), anyInt(), anyString()));
 
         mComponentStateFile = temporaryFolder.newFile("COMPONENT_STATE_FILE");
+        mFileHwStateMonitoring = temporaryFolder.newFile("HW_STATE_MONITORING");
+        mFileKernelSilentMode = temporaryFolder.newFile("KERNEL_SILENT_MODE");
+        writeToTempFile(mFileHwStateMonitoring, NONSILENT_STRING);
         mPowerHal = new MockedPowerHalService(/*isPowerStateSupported=*/true,
                 /*isDeepSleepAllowed=*/true,
                 /*isHibernationAllowed=*/true,
@@ -338,6 +341,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mIOInterface.tearDown();
         if (mRefactoredCarPowerManagementDaemon != null) {
             mRefactoredCarPowerManagementDaemon.destroy();
+            mRefactoredCarPowerManagementDaemon = null;
         }
         CarServiceUtils.releaseHandlerThread(TAG);
         mPowerHal.destroy();
@@ -2915,6 +2919,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     @Test
     public void testApplyNonPreemptivePolicyOverPreemptivePolicy() throws Exception {
         setRefactoredService();
+        mRefactoredCarPowerManagementDaemon.setIgnoreSilentModeEvents(true);
         grantPowerPolicyPermission();
         String policyId = SYSTEM_POWER_POLICY_NO_USER_INTERACTION;
         boolean isSuccess = applyPowerPolicyFromCommand(policyId);
@@ -3081,10 +3086,6 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
             mVoiceInteractionEnabled = (boolean) invocation.getArguments()[0];
             return null;
         }).when(() -> VoiceInteractionHelper.setEnabled(anyBoolean()));
-
-        mFileHwStateMonitoring = temporaryFolder.newFile("HW_STATE_MONITORING");
-        mFileKernelSilentMode = temporaryFolder.newFile("KERNEL_SILENT_MODE");
-        writeToTempFile(mFileHwStateMonitoring, NONSILENT_STRING);
         mPowerComponentHandler = new PowerComponentHandler(mContext, mSystemInterface,
                 new AtomicFile(mComponentStateFile));
         mPowerPolicyDaemon = new FakeCarPowerPolicyDaemon();
@@ -3117,6 +3118,9 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
      * Helper method to set up service for test cases that use the refactored power policy in CPMS
      */
     private void setRefactoredService() throws Exception {
+        if (mRefactoredCarPowerManagementDaemon != null) {
+            mRefactoredCarPowerManagementDaemon.destroy();
+        }
         mRefactoredCarPowerManagementDaemon = new FakeRefactoredCarPowerManagementDaemon(
                 mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
                         CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
