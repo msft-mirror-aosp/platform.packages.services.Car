@@ -589,12 +589,29 @@ public final class CarAudioVolumeGroupTest extends AbstractExtendedMockitoTestCa
         CarAudioDeviceInfo mockCarDeviceInfo = Mockito.mock(CarAudioDeviceInfo.class);
         when(mockCarDeviceInfo.getAddress()).thenReturn(TEST_MEDIA_PORT_NAME);
         when(mockCarDeviceInfo.isActive()).thenReturn(true);
+        when(mockCarDeviceInfo.audioDevicesAdded(any())).thenReturn(true);
         CarAudioVolumeGroup carVolumeGroup = getCarAudioVolumeGroupWithDevice(mockCarDeviceInfo);
 
         boolean updated = carVolumeGroup.audioDevicesAdded(List.of(mockInfo));
 
         expectWithMessage("Added devices status while active").that(updated).isFalse();
         verify(mockCarDeviceInfo, never()).audioDevicesAdded(any());
+    }
+
+    @Test
+    public void audioDevicesAdded_withMultipleDevices_succeeds() {
+        AudioDeviceInfo mockInfo1 = Mockito.mock(AudioDeviceInfo.class);
+        AudioDeviceInfo mockInfo2 = Mockito.mock(AudioDeviceInfo.class);
+        CarAudioDeviceInfo mockCarDeviceInfo = Mockito.mock(CarAudioDeviceInfo.class);
+        when(mockCarDeviceInfo.getAddress()).thenReturn(TEST_MEDIA_PORT_NAME);
+        when(mockCarDeviceInfo.audioDevicesAdded(any())).thenReturn(true);
+        CarAudioVolumeGroup carVolumeGroup = getCarAudioVolumeGroupWithDevice(mockCarDeviceInfo);
+
+        boolean updated = carVolumeGroup.audioDevicesAdded(List.of(mockInfo1, mockInfo2));
+
+        expectWithMessage("Added multiple devices status").that(updated).isTrue();
+        List<AudioDeviceInfo> devices = captureAddedDevices(mockCarDeviceInfo);
+        expectWithMessage("Devices added").that(devices).containsExactly(mockInfo1, mockInfo2);
     }
 
     @Test
@@ -619,9 +636,9 @@ public final class CarAudioVolumeGroupTest extends AbstractExtendedMockitoTestCa
         when(mockCarDeviceInfo.audioDevicesRemoved(any())).thenReturn(true);
         CarAudioVolumeGroup carVolumeGroup = getCarAudioVolumeGroupWithDevice(mockCarDeviceInfo);
 
-        boolean updated = carVolumeGroup.audioDevicesRemoved(List.of(mockInfo));
+        List<String> removed = carVolumeGroup.audioDevicesRemoved(List.of(mockInfo));
 
-        expectWithMessage("Removed devices status while active").that(updated).isTrue();
+        expectWithMessage("Removed devices status while active").that(removed).isNotEmpty();
         List<AudioDeviceInfo> devices = captureRemovedDevices(mockCarDeviceInfo);
         expectWithMessage("Devices removed").that(devices).containsExactly(mockInfo);
     }
@@ -634,9 +651,9 @@ public final class CarAudioVolumeGroupTest extends AbstractExtendedMockitoTestCa
         when(mockCarDeviceInfo.audioDevicesRemoved(any())).thenReturn(false);
         CarAudioVolumeGroup carVolumeGroup = getCarAudioVolumeGroupWithDevice(mockCarDeviceInfo);
 
-        boolean updated = carVolumeGroup.audioDevicesRemoved(List.of(mockInfo));
+        List<String> removed = carVolumeGroup.audioDevicesRemoved(List.of(mockInfo));
 
-        expectWithMessage("Removed devices status while inactive").that(updated).isFalse();
+        expectWithMessage("Removed devices status while inactive").that(removed).isEmpty();
         List<AudioDeviceInfo> devices = captureRemovedDevices(mockCarDeviceInfo);
         expectWithMessage("Devices removed").that(devices).containsExactly(mockInfo);
     }
