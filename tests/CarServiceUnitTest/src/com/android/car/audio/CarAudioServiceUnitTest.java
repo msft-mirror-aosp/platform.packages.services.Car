@@ -259,8 +259,10 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -6092,6 +6094,14 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
                 TEST_REAR_RIGHT_ZONE_ID).that(zones).asList().isEmpty();
     }
 
+    private CarAudioMirrorRequestHandler getMirrorRequestHandler(
+            CarAudioService service) throws Exception {
+        java.lang.reflect.Field field = CarAudioService.class
+                .getDeclaredField("mCarAudioMirrorRequestHandler");
+        field.setAccessible(true);
+        return (CarAudioMirrorRequestHandler) field.get(service);
+    }
+
     @Test
     public void getMirrorAudioZonesForAudioZone_afterPassengerLogout() throws Exception {
         CarAudioService service = setUpAudioService();
@@ -6108,6 +6118,69 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
 
         expectWithMessage("Mirroring zones for mirror zone %s after logout",
                 TEST_REAR_RIGHT_ZONE_ID).that(zones).asList().isEmpty();
+    }
+
+    @Test
+    public void getMirrorAudioZonesForAudioZone_afterPassengerLogout_underHighCpuLoad()
+            throws Exception {
+        CarAudioService service = setUpAudioService();
+        TestAudioZonesMirrorStatusCallbackCallback callback =
+                getAudioZonesMirrorStatusCallback(service);
+        assignOccupantToAudioZones();
+        service.enableMirrorForAudioZones(TEST_MIRROR_AUDIO_ZONES);
+        callback.waitForCallback();
+        callback.reset(1);
+
+        CountDownLatch binderBlockedLatch = new CountDownLatch(1);
+        CountDownLatch proceedLatch = new CountDownLatch(1);
+
+        // Stub setParameters to delay if called from non-handler thread
+        Mockito.doAnswer(invocation -> {
+            if (!Thread.currentThread().getName()
+                    .equals(CarAudioService.REQUEST_HANDLER_THREAD_NAME)) {
+                binderBlockedLatch.countDown();
+                try {
+                    proceedLatch.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return null;
+        }).when(mAudioManager).setParameters(ArgumentMatchers.anyString());
+
+        // Run logout trigger in a separate thread to simulate binder call
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_RIGHT_OCCUPANT_ZONE_ID))
+                .thenReturn(UserManagerHelper.USER_NULL);
+
+        ICarOccupantZoneCallback occupantZoneCallback = getOccupantZoneCallback();
+        Thread binderThread = new Thread(() -> {
+            try {
+                occupantZoneCallback.onOccupantZoneConfigChanged(
+                        CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+            } catch (RemoteException e) {
+            }
+        }, "FakeBinderThread");
+        binderThread.start();
+
+        boolean completed = callback.mStatusLatch.await(100, TimeUnit.MILLISECONDS);
+        if (!completed) {
+            binderBlockedLatch.await(1, TimeUnit.SECONDS);
+        }
+
+        // Bypassing mImplLock by using reflection to read state directly
+        CarAudioMirrorRequestHandler handler = getMirrorRequestHandler(service);
+        long requestId = handler.getRequestIdForAudioZone(TEST_REAR_RIGHT_ZONE_ID);
+        int[] zones = handler.getMirrorAudioZonesForRequest(requestId);
+        if (zones == null) {
+            zones = new int[0];
+        }
+
+        try {
+            expectWithMessage("Mirroring zones for mirror zone %s after logout",
+                    TEST_REAR_RIGHT_ZONE_ID).that(zones).asList().isEmpty();
+        } finally {
+            proceedLatch.countDown();
+        }
     }
 
     @Test
