@@ -357,17 +357,40 @@ public class CarTelemetryService extends ICarTelemetryService.Stub implements Ca
      * @param callback          to send status code to CarTelemetryManager.
      */
     @Override
-    public void addMetricsConfig(@NonNull String metricsConfigName, @NonNull byte[] config,
+    public void addMetricsConfig(
+            @NonNull String metricsConfigName,
+            @NonNull byte[] config,
             @NonNull ResultReceiver callback) {
         mContext.enforceCallingOrSelfPermission(
                 Car.PERMISSION_USE_CAR_TELEMETRY_SERVICE, "addMetricsConfig");
+        TelemetryProto.MetricsConfig metricsConfig;
+        try {
+            metricsConfig = TelemetryProto.MetricsConfig.parseFrom(config);
+        } catch (InvalidProtocolBufferException e) {
+            Slogf.e(CarLog.TAG_TELEMETRY, "Failed to parse MetricsConfig.", e);
+            callback.send(STATUS_ADD_METRICS_CONFIG_PARSE_FAILED, null);
+            return;
+        }
+
+        for (TelemetryProto.Subscriber subscriber : metricsConfig.getSubscribersList()) {
+            if (subscriber.hasPublisher() && subscriber.getPublisher().hasConnectivity()) {
+                mContext.enforceCallingOrSelfPermission(
+                        Manifest.permission.READ_NETWORK_USAGE_HISTORY,
+                        "addMetricsConfig with ConnectivityPublisher");
+                mContext.enforceCallingOrSelfPermission(
+                        Manifest.permission.INTERACT_ACROSS_USERS_FULL,
+                        "addMetricsConfig with ConnectivityPublisher");
+                break;
+            }
+        }
+
         boolean hasInteractAcrossUsersFull = mContext.checkCallingOrSelfPermission(
                 Manifest.permission.INTERACT_ACROSS_USERS_FULL)
                 == PackageManager.PERMISSION_GRANTED;
         mTelemetryHandler.post(() -> {
             mTelemetryThreadTraceLog.traceBegin("addMetricsConfig");
             int status = addMetricsConfigInternal(
-                    metricsConfigName, config, hasInteractAcrossUsersFull);
+                    metricsConfigName, metricsConfig, hasInteractAcrossUsersFull);
             callback.send(status, null);
             mTelemetryThreadTraceLog.traceEnd();
         });
@@ -375,17 +398,11 @@ public class CarTelemetryService extends ICarTelemetryService.Stub implements Ca
 
     /** Adds the MetricsConfig and returns the status. */
     private int addMetricsConfigInternal(
-            @NonNull String metricsConfigName, @NonNull byte[] config,
+            @NonNull String metricsConfigName,
+            @NonNull TelemetryProto.MetricsConfig metricsConfig,
             boolean hasInteractAcrossUsersFull) {
         Slogf.d(CarLog.TAG_TELEMETRY,
                 "Adding metrics config: " + metricsConfigName + " to car telemetry service");
-        TelemetryProto.MetricsConfig metricsConfig;
-        try {
-            metricsConfig = TelemetryProto.MetricsConfig.parseFrom(config);
-        } catch (InvalidProtocolBufferException e) {
-            Slogf.e(CarLog.TAG_TELEMETRY, "Failed to parse MetricsConfig.", e);
-            return STATUS_ADD_METRICS_CONFIG_PARSE_FAILED;
-        }
 
         if (!hasInteractAcrossUsersFull) {
             for (TelemetryProto.Subscriber subscriber : metricsConfig.getSubscribersList()) {
