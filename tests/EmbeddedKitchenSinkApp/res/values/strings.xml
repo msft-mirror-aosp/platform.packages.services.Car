@@ -551,6 +551,7 @@
     <string name="camera2_quit_button" translatable="false">Quit</string>
     <string name="camera2_details_button" translatable="false">Details</string>
     <string name="camera2_selection_checkbox" translatable="false">Camera ID: %1$s</string>
+    <string name="camera2_no_cameras_selected" translatable="false">No cameras were selected</string>
 
     <!-- Data Subscription -->
     <string name="data_subscription_inactive" translatable="false">Inactive</string>
