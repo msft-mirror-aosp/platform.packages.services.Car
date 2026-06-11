@@ -20,6 +20,7 @@ import static android.hardware.automotive.vehicle.TestVendorProperty.VENDOR_PROP
 import static android.hardware.automotive.vehicle.TestVendorProperty.VENDOR_PROPERTY_FOR_PROPERTY_STATUS_TESTING;
 
 import static com.android.car.internal.property.CarPropertyHelper.isSystemProperty;
+import static com.android.car.internal.property.CarPropertyHelper.newPropIdAreaId;
 
 import static com.google.common.truth.Truth.assertThat;
 
@@ -33,9 +34,11 @@ import android.car.feature.Flags;
 import android.car.hardware.CarPropertyConfig;
 import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.CarInternalErrorException;
+import android.car.hardware.property.CarPropertyEvent;
 import android.car.hardware.property.CarPropertyManager;
 import android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback;
 import android.car.hardware.property.ICarProperty;
+import android.car.hardware.property.ICarPropertyEventListener;
 import android.car.test.CarTestManager;
 import android.car.test.PermissionsCheckerRule;
 import android.car.test.PermissionsCheckerRule.EnsureHasPermission;
@@ -60,6 +63,7 @@ import com.android.car.internal.property.AsyncPropertyServiceRequestList;
 import com.android.car.internal.property.GetSetValueResult;
 import com.android.car.internal.property.GetSetValueResultList;
 import com.android.car.internal.property.IAsyncPropertyResultCallback;
+import com.android.car.internal.property.PropIdAreaId;
 import com.android.car.test.TestPropertyAsyncCallback;
 import com.android.compatibility.common.util.ApiTest;
 
@@ -662,6 +666,94 @@ public final class CarPropertyManagerTest extends CarApiTestBase {
 
         assertThat(vin).isNotEmpty();
         fail("Received INFO_VIN instead of DISTANCE_DISPLAY_UNITS: " + vin);
+    }
+
+    @Test
+    public void testGetAndDispatchInitialValue_missingPermission_throwsSecurityException()
+            throws Exception {
+        assertThrows(
+                SecurityException.class,
+                () -> {
+                    mCarPropertyManager.getProperty(VehiclePropertyIds.INFO_VIN, 0);
+                });
+
+        // Get the ICarProperty binder service via reflection.
+        Field serviceField = CarPropertyManager.class.getDeclaredField("mService");
+        serviceField.setAccessible(true);
+        ICarProperty carPropertyService = (ICarProperty) serviceField.get(mCarPropertyManager);
+
+        int privilegedPropertyId = VehiclePropertyIds.INFO_VIN;
+        PropIdAreaId propIdAreaId = newPropIdAreaId(privilegedPropertyId, 0);
+
+        CountDownLatch latch = new CountDownLatch(1);
+        List<CarPropertyEvent> receivedEvents = new ArrayList<>();
+
+        ICarPropertyEventListener listener =
+                new ICarPropertyEventListener.Stub() {
+                    @Override
+                    public void onEvent(List<CarPropertyEvent> events) {
+                        synchronized (receivedEvents) {
+                            receivedEvents.addAll(events);
+                        }
+                        latch.countDown();
+                    }
+                };
+
+        try {
+            carPropertyService.getAndDispatchInitialValue(List.of(propIdAreaId), listener);
+        } catch (SecurityException e) {
+            // Expected secure behavior. Test passes.
+            return;
+        }
+
+        assertThat(latch.await(5000, TimeUnit.MILLISECONDS)).isTrue();
+
+        CarPropertyEvent event;
+        synchronized (receivedEvents) {
+            assertThat(receivedEvents).hasSize(1);
+            event = receivedEvents.get(0);
+        }
+
+        assertThat(event.getEventType()).isEqualTo(CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE);
+
+        CarPropertyValue<?> returnedValue = event.getCarPropertyValue();
+
+        assertThat(returnedValue).isNotNull();
+        assertThat(returnedValue.getPropertyId()).isEqualTo(privilegedPropertyId);
+
+        Object value = returnedValue.getValue();
+
+        assertThat(value).isInstanceOf(String.class);
+
+        String vin = (String) value;
+
+        assertThat(vin).isNotEmpty();
+        fail("Received INFO_VIN without permissions: " + vin);
+    }
+
+    @Test
+    @EnsureHasPermission(Car.PERMISSION_READ_DISPLAY_UNITS)
+    public void testGetAndDispatchInitialValue_mixedPermissions_throwsSecurityException()
+            throws Exception {
+        Field serviceField = CarPropertyManager.class.getDeclaredField("mService");
+        serviceField.setAccessible(true);
+        ICarProperty carPropertyService = (ICarProperty) serviceField.get(mCarPropertyManager);
+        List<PropIdAreaId> propIdAreaIds =
+                List.of(
+                        newPropIdAreaId(VehiclePropertyIds.DISTANCE_DISPLAY_UNITS, 0), // Allowed
+                        newPropIdAreaId(VehiclePropertyIds.INFO_VIN, 0) // Privileged
+                        );
+        ICarPropertyEventListener listener =
+                new ICarPropertyEventListener.Stub() {
+                    @Override
+                    public void onEvent(List<CarPropertyEvent> events) {}
+                };
+
+        assertThrows(
+                SecurityException.class,
+                () -> {
+                    carPropertyService.getAndDispatchInitialValue(propIdAreaIds, listener);
+                });
     }
 
     private static final class TestAsyncPropertyResultCallback
