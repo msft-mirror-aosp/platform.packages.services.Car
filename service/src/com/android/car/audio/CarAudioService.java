@@ -813,7 +813,12 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         if (!runInLegacyMode()) {
             return;
         }
-        AudioManagerHelper.unregisterVolumeAndMuteReceiver(mContext, mLegacyVolumeChangedHelper);
+        try {
+            AudioManagerHelper.unregisterVolumeAndMuteReceiver(mContext,
+                    mLegacyVolumeChangedHelper);
+        } catch (IllegalArgumentException e) {
+            Slogf.w(TAG, "Legacy volume receiver was not registered", e);
+        }
     }
 
     @GuardedBy("mImplLock")
@@ -3858,8 +3863,10 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
     void setAudioEnabled(boolean isAudioEnabled) {
         Slogf.i(TAG, "Setting isAudioEnabled to %b", isAudioEnabled);
 
-        mFocusHandler.setRestrictFocus(/* isFocusRestricted= */ !isAudioEnabled);
-        if (useCarVolumeGroupMuting()) {
+        if (mFocusHandler != null) {
+            mFocusHandler.setRestrictFocus(/* isFocusRestricted= */ !isAudioEnabled);
+        }
+        if (useCarVolumeGroupMuting() && mCarVolumeGroupMuting != null) {
             mCarVolumeGroupMuting.setRestrictMuting(/* isMutingRestricted= */ !isAudioEnabled);
         }
         // TODO(b/176258537) if not using group volume, then set master mute accordingly
