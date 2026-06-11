@@ -27,6 +27,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assume.assumeTrue;
 
 import android.car.Car;
+import android.car.VehiclePropertyIds;
 import android.car.extendedapitest.testbase.CarApiTestBase;
 import android.car.feature.Flags;
 import android.car.hardware.CarPropertyConfig;
@@ -34,6 +35,7 @@ import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.CarInternalErrorException;
 import android.car.hardware.property.CarPropertyManager;
 import android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback;
+import android.car.hardware.property.ICarProperty;
 import android.car.test.CarTestManager;
 import android.car.test.PermissionsCheckerRule;
 import android.car.test.PermissionsCheckerRule.EnsureHasPermission;
@@ -53,6 +55,11 @@ import android.platform.test.flag.junit.DeviceFlagsValueProvider;
 import android.util.ArraySet;
 import android.util.Log;
 
+import com.android.car.internal.property.AsyncPropertyServiceRequest;
+import com.android.car.internal.property.AsyncPropertyServiceRequestList;
+import com.android.car.internal.property.GetSetValueResult;
+import com.android.car.internal.property.GetSetValueResultList;
+import com.android.car.internal.property.IAsyncPropertyResultCallback;
 import com.android.car.test.TestPropertyAsyncCallback;
 import com.android.compatibility.common.util.ApiTest;
 
@@ -61,6 +68,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -592,6 +600,91 @@ public final class CarPropertyManagerTest extends CarApiTestBase {
             synchronized (mLock) {
                 return List.copyOf(mCarPropertyValues.subList(1, mCarPropertyValues.size()));
             }
+        }
+    }
+
+    @Test
+    @EnsureHasPermission(Car.PERMISSION_READ_DISPLAY_UNITS)
+    public void testGetPropertiesAsync_mismatchedPropertyId() throws Exception {
+        assertThrows(
+                SecurityException.class,
+                () -> {
+                    mCarPropertyManager.getProperty(VehiclePropertyIds.INFO_VIN, 0);
+                });
+
+        // Get the ICarProperty binder service via reflection.
+        Field serviceField = CarPropertyManager.class.getDeclaredField("mService");
+        serviceField.setAccessible(true);
+        ICarProperty carPropertyService = (ICarProperty) serviceField.get(mCarPropertyManager);
+
+        int allowedPropertyId = VehiclePropertyIds.DISTANCE_DISPLAY_UNITS;
+        int privilegedPropertyId = VehiclePropertyIds.INFO_VIN;
+
+        // Mismatched CarPropertyValue (inner property ID different from outer property
+        // ID)
+        CarPropertyValue<String> mismatchedValue =
+                new CarPropertyValue.Builder<String>(privilegedPropertyId, 0).setValue("").build();
+        AsyncPropertyServiceRequest request =
+                new AsyncPropertyServiceRequest(
+                        /* requestId= */ 1, allowedPropertyId, /* areaId= */ 0, mismatchedValue);
+
+        TestAsyncPropertyResultCallback callback = new TestAsyncPropertyResultCallback();
+
+        try {
+            // Call getPropertiesAsync directly on the binder service.
+            carPropertyService.getPropertiesAsync(
+                    new AsyncPropertyServiceRequestList(List.of(request)),
+                    callback,
+                    /* timeoutInMs= */ 5000);
+        } catch (IllegalArgumentException e) {
+            // Expected secure behavior. Test passes.
+            return;
+        }
+
+        GetSetValueResultList results = callback.waitAndGetResults(10000);
+
+        assertThat(results.getList()).hasSize(1);
+
+        GetSetValueResult result = results.getList().get(0);
+
+        assertThat(result.getCarPropertyErrorCodes().isOkay()).isTrue();
+
+        CarPropertyValue<?> returnedValue = result.getCarPropertyValue();
+
+        assertThat(returnedValue).isNotNull();
+        assertThat(returnedValue.getPropertyId()).isEqualTo(allowedPropertyId);
+
+        Object value = returnedValue.getValue();
+
+        assertThat(value).isInstanceOf(String.class);
+
+        String vin = (String) value;
+
+        assertThat(vin).isNotEmpty();
+        fail("Received INFO_VIN instead of DISTANCE_DISPLAY_UNITS: " + vin);
+    }
+
+    private static final class TestAsyncPropertyResultCallback
+            extends IAsyncPropertyResultCallback.Stub {
+        private final CountDownLatch mLatch = new CountDownLatch(1);
+        private GetSetValueResultList mGetResults;
+
+        @Override
+        public void onGetValueResults(GetSetValueResultList getValueResults) {
+            mGetResults = getValueResults;
+            mLatch.countDown();
+        }
+
+        @Override
+        public void onSetValueResults(GetSetValueResultList setValueResults) {
+            // ignore
+        }
+
+        GetSetValueResultList waitAndGetResults(long timeoutMs) throws InterruptedException {
+            if (!mLatch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                throw new AssertionError("Timeout waiting for callback");
+            }
+            return mGetResults;
         }
     }
 }

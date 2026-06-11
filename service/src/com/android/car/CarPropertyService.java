@@ -1188,8 +1188,7 @@ public class CarPropertyService extends ICarProperty.Stub
         List<AsyncPropertyServiceRequest> getPropertyServiceRequests =
                 getPropertyServiceRequestsParcelable.getList();
         for (int i = 0; i < getPropertyServiceRequests.size(); i++) {
-            validateGetParameters(getPropertyServiceRequests.get(i).getPropertyId(),
-                    getPropertyServiceRequests.get(i).getAreaId());
+            validateGetAsyncParameters(getPropertyServiceRequests.get(i));
         }
         mPropertyHalService.getCarPropertyValuesAsync(
                 getPropertyServiceRequests,
@@ -1527,6 +1526,14 @@ public class CarPropertyService extends ICarProperty.Stub
         assertAreaIdIsSupported(carPropertyConfig, areaId);
         assertPropertyIsReadable(carPropertyConfig, areaId);
         assertReadPermissionGranted(propertyId);
+    }
+
+    private void validateGetAsyncParameters(AsyncPropertyServiceRequest request) {
+        requireNonNull(request, "AsyncPropertyServiceRequest must not be null");
+        Preconditions.checkArgument(
+                request.getCarPropertyValue() == null,
+                "CarPropertyValue must be null for GET request");
+        validateGetParameters(request.getPropertyId(), request.getAreaId());
     }
 
     private void validateSetParameters(CarPropertyValue<?> carPropertyValue) {
