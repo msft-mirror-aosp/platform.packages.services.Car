@@ -125,6 +125,39 @@ std::shared_ptr<IEvsEnumerator> Enumerator::connectToHidlHal(
     return ::ndk::SharedRefBase::make<AidlEnumerator>(service);
 }
 
+void Enumerator::checkAndEnumerateDisplaysLocked() {
+    if (mDisplaysEnumerated) {
+        return;
+    }
+
+    if (!mHwEnumerator) {
+        LOG(ERROR) << "EVS HAL implementation is not available.";
+        return;
+    }
+
+    // Get a list of available displays and identify the internal display
+    if (!mHwEnumerator->getDisplayIdList(&mDisplayPorts).isOk()) {
+        LOG(WARNING)
+                << "Failed to get a list of available displays. EVS Display may not work properly "
+                   "if an active EVS HAL service implements HIDL v1.1 or AIDL EVS interface.";
+    }
+
+    const size_t numDisplays = mDisplayPorts.size();
+    mDisplayPorts.erase(std::remove_if(mDisplayPorts.begin(), mDisplayPorts.end(),
+                                       [](const auto id) { return id == kExclusiveDisplayId; }),
+                        mDisplayPorts.end());
+    if (numDisplays != mDisplayPorts.size()) {
+        LOG(WARNING)
+                << kExclusiveDisplayId
+                << " is reserved for the special purpose so will not be available for EVS service.";
+    }
+
+    // The first element is the internal display if a returned list is not
+    // empty.
+    mInternalDisplayPort = mDisplayPorts.empty() ? kDisplayIdUnavailable : mDisplayPorts.front();
+    mDisplaysEnumerated = true;
+}
+
 bool Enumerator::init(const std::string_view& hardwareServiceName) {
     LOG(DEBUG) << __FUNCTION__;
 
@@ -155,26 +188,6 @@ bool Enumerator::init(const std::string_view& hardwareServiceName) {
         return false;
     }
 
-    // Get a list of available displays and identify the internal display
-    if (!mHwEnumerator->getDisplayIdList(&mDisplayPorts).isOk()) {
-        LOG(WARNING)
-                << "Failed to get a list of available displays. EVS Display may not work properly "
-                   "if an active EVS HAL service implements HIDL v1.1 or AIDL EVS interface.";
-    }
-
-    const size_t numDisplays = mDisplayPorts.size();
-    mDisplayPorts.erase(std::remove_if(mDisplayPorts.begin(), mDisplayPorts.end(),
-                                       [](const auto id) { return id == kExclusiveDisplayId; }),
-                        mDisplayPorts.end());
-    if (numDisplays != mDisplayPorts.size()) {
-        LOG(WARNING)
-                << kExclusiveDisplayId
-                << " is reserved for the special purpose so will not be available for EVS service.";
-    }
-
-    // The first element is the internal display if a returned list is not
-    // empty.
-    mInternalDisplayPort = mDisplayPorts.empty() ? kDisplayIdUnavailable : mDisplayPorts.front();
     mDisplayOwnedExclusively = false;
 
     // Starts the statistics collection
@@ -468,6 +481,7 @@ ScopedAStatus Enumerator::openDisplay(int32_t id, std::shared_ptr<IEvsDisplay>* 
 
     {
         std::lock_guard lock(mLock);
+        checkAndEnumerateDisplaysLocked();
         if (mDisplayOwnedExclusively) {
             if (!mActiveDisplay.expired()) {
                 LOG(ERROR) << "Display is owned exclusively by another client.";
@@ -916,26 +930,6 @@ bool Enumerator::init(std::shared_ptr<IEvsEnumerator>& hwEnumerator, bool enable
         LOG(WARNING) << "Failed to register a device status callback";
     }
 
-    // Get a list of available displays and identify the internal display
-    if (!hwEnumerator->getDisplayIdList(&mDisplayPorts).isOk()) {
-        LOG(WARNING)
-                << "Failed to get a list of available displays. EVS Display may not work properly "
-                   "if an active EVS HAL service implements HIDL v1.1 or AIDL EVS interface.";
-    }
-
-    const size_t numDisplays = mDisplayPorts.size();
-    mDisplayPorts.erase(std::remove_if(mDisplayPorts.begin(), mDisplayPorts.end(),
-                                       [](const auto id) { return id == kExclusiveDisplayId; }),
-                        mDisplayPorts.end());
-    if (numDisplays != mDisplayPorts.size()) {
-        LOG(WARNING)
-                << kExclusiveDisplayId
-                << " is reserved for the special purpose so will not be available for EVS service.";
-    }
-
-    // The first element is the internal display if a returned list is not
-    // empty.
-    mInternalDisplayPort = mDisplayPorts.empty() ? kDisplayIdUnavailable : mDisplayPorts.front();
     mDisplayOwnedExclusively = false;
     mHwEnumerator = hwEnumerator;
 
