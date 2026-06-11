@@ -90,6 +90,8 @@ public final class InputSanitizationUtils {
         if (resolution == 0.0f) {
             return;
         }
+        Preconditions.checkArgument(Float.isFinite(resolution),
+                "resolution must be finite. Instead, got: " + resolution);
         // Reject tiny resolutions to prevent float overflow in VHAL sanitization.
         Preconditions.checkArgument(resolution >= 1e-7f,
                 "resolution must be at least 1e-7. Instead, got: " + resolution);
