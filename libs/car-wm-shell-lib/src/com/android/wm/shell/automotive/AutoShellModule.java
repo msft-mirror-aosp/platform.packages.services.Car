@@ -30,7 +30,6 @@ import com.android.wm.shell.automotive.mumd.host.CarWmShellHost;
 import com.android.wm.shell.automotive.mumd.host.CarWmShellHostInjector;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoCaptionController;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoDecorManager;
-import com.android.wm.shell.automotive.mumd.remote.RemoteAutoHomeTaskMonitor;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoLayoutManager;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoTaskRepository;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoTaskStackControllerImpl;
@@ -123,24 +122,6 @@ public abstract class AutoShellModule {
     @IntoSet
     abstract AutoShellInitializable bindAutoTaskStackControllerInitializer(
             AutoTaskStackControllerImpl autoTaskStackController);
-
-    @WMSingleton
-    @Provides
-    static AutoHomeTaskMonitor provideAutoHomeTaskMonitor(AutoTaskRepository autoTaskRepository,
-            ShellTaskOrganizer shellTaskOrganizer,
-            Optional<CarWmShellProxyInjector> proxyInjectorOptional) {
-        if (isSecondaryMUMDScalableUIEnabled()
-                && proxyInjectorOptional.isPresent()) {
-            return new RemoteAutoHomeTaskMonitor(autoTaskRepository,
-                    proxyInjectorOptional.get().getShellTaskOrganizerProxy());
-        } else {
-            return new AutoHomeTaskMonitor(autoTaskRepository, shellTaskOrganizer);
-        }
-    }
-
-    @Binds
-    @IntoSet
-    abstract AutoShellInitializable bindHomeTaskMonitor(AutoHomeTaskMonitor homeTaskMonitor);
 
     @Binds
     @IntoSet

@@ -149,7 +149,7 @@ public final class CarAudioManager extends CarManagerBase {
      *      AudioZonesMirrorStatusCallback)},
      * {@code CarAudioManager#clearAudioZonesMirrorStatusCallback()},
      * {@code CarAudioManager#canEnableAudioMirror()},
-     * {@code CarAudioManager##enableMirrorForAudioZones(List)},
+     * {@code CarAudioManager#enableMirrorForAudioZones(List)},
      * {@code CarAudioManager#extendAudioMirrorRequest(long, List)},
      * {@code CarAudioManager#disableAudioMirrorForZone(int)},
      * {@code CarAudioManager#disableAudioMirror(long)},
@@ -174,7 +174,8 @@ public final class CarAudioManager extends CarManagerBase {
      * {@link #isAudioFeatureEnabled(int)}
      *
      * <p>If this feature is enabled, the fade and balance values set using
-     * {@link #setFadeTowardFront(float)} and {@link #setBalanceTowardRight(float)} will be:
+     * {@code CarAudioManager#setFadeTowardFront(float)} and
+     * {@code CarAudioManager#setBalanceTowardRight(float)} will be:
      * <ul>
      *     <li>Persisted per user.</li>
      *     <li>Persistence occurs across ignition cycles.</li>

@@ -131,6 +131,11 @@ stubs_defaults {
     libs: [
         "android.car",
     ],
+    check_api: {
+        current: {
+            default_in_droid: true,
+        },
+    },
 }
 
 droidstubs {

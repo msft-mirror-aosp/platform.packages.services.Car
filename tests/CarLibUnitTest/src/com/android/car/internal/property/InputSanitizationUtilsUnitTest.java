@@ -232,6 +232,15 @@ public final class InputSanitizationUtilsUnitTest {
         assertThrows(IllegalArgumentException.class,
                 () -> InputSanitizationUtils.sanitizeResolution(featureFlags,
                         config, -0.1f));
+        assertThrows(IllegalArgumentException.class,
+                () -> InputSanitizationUtils.sanitizeResolution(featureFlags,
+                        config, Float.NaN));
+        assertThrows(IllegalArgumentException.class,
+                () -> InputSanitizationUtils.sanitizeResolution(featureFlags,
+                        config, Float.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class,
+                () -> InputSanitizationUtils.sanitizeResolution(featureFlags,
+                        config, Float.NEGATIVE_INFINITY));
     }
 
     private static CarSubscription newCarSubscription(int propertyId, int[] areaIds,
