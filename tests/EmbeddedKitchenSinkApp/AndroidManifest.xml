@@ -15,8 +15,10 @@
 -->
 
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+     xmlns:tools="http://schemas.android.com/tools"
      android:sharedUserId="com.google.android.car.uid.kitchensink"
      package="com.google.android.car.kitchensink">
+    <uses-permission android:name="android.permission.KILL_UID"/>
     <uses-permission android:name="android.car.permission.ACCESS_CAR_PROJECTION_STATUS"/>
     <uses-permission android:name="android.car.permission.CAR_CAMERA"/>
     <uses-permission android:name="android.car.permission.CAR_CONTROL_AUDIO_SETTINGS"/>
@@ -383,10 +385,24 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".camera2.SharedModeCameraPreviewActivity"
+        <activity android:name=".camera2.PrimarySharedModeCameraPreviewActivity"
             android:label="@string/camera2_shared_mode_camera_preview"
             android:theme="@style/KitchenSinkActivityTheme"
             android:showForAllUsers="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".camera2.SecondarySharedModeCameraPreviewActivity"
+            android:label="@string/camera2_shared_mode_camera_secondary_process"
+            android:theme="@style/KitchenSinkActivityTheme"
+            android:showForAllUsers="true"
+            android:taskAffinity="com.google.android.car.kitchensink.camera2.secondary"
+            android:process=":camera2_shared_mode_secondary_client"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

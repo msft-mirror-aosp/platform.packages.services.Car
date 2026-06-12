@@ -545,6 +545,7 @@
     <string name="camera2_user0" translatable="false">Camera2 as User0</string>
     <string name="camera2_multi_camera_preview" translatable="false">Camera2 Multi-camera Preview</string>
     <string name="camera2_shared_mode_camera_preview" translatable="false">Camera2 Multi-Client Preview</string>
+    <string name="camera2_shared_mode_camera_secondary_process" translatable="false">Camera2 Shared Mode Secondary Process</string>
     <string name="camera2_start_preview_button" translatable="false">Start Preview</string>
     <string name="camera2_start_recording_button" translatable="false">Record</string>
     <string name="camera2_stop_session_button" translatable="false">Stop Session</string>
@@ -552,6 +553,7 @@
     <string name="camera2_details_button" translatable="false">Details</string>
     <string name="camera2_selection_checkbox" translatable="false">Camera ID: %1$s</string>
     <string name="camera2_no_cameras_selected" translatable="false">No cameras were selected</string>
+    <string name="camera2_client_label_with_pid" translatable="false">Camera client (PID: %1$s)</string>
 
     <!-- Data Subscription -->
     <string name="data_subscription_inactive" translatable="false">Inactive</string>
