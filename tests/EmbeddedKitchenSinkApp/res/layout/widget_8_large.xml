@@ -26,7 +26,8 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Large Size Layout - Shows more information"
+        android:text="Widget 8\nResponsive (Large - Shows more info)"
         android:textColor="#000000"
-        android:textSize="20sp" />
+        android:gravity="center"
+        android:textSize="14sp" />
 </LinearLayout>
