@@ -20,6 +20,7 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraSharedCaptureSession;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.OutputConfiguration;
@@ -30,6 +31,7 @@ import android.os.Looper;
 import android.os.Message;
 import android.util.Log;
 import android.util.Size;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
@@ -57,6 +59,7 @@ final class SharedModeCameraPreviewManager {
     private final Handler mSessionHandler;
     private final Handler mConfigHandler;
     private boolean mIsSurfaceCreated;
+    private volatile boolean mIsPrimaryClientConnected;
     private volatile boolean mIsCameraConnected;
     private volatile boolean mIsPreviewSessionRequested;
     private volatile boolean mIsPreviewSessionInitiated;
@@ -158,10 +161,22 @@ final class SharedModeCameraPreviewManager {
         Log.d(TAG, "Attempting to stop current preview session of camera " + mCameraId);
         try {
             if (mCaptureSession != null) {
-                try {
-                    mCaptureSession.stopRepeating();
-                } catch (Exception e) {
-                    Log.e(TAG, "Failed to stop the stream", e);
+                if (mIsPrimaryClientConnected) {
+                    // `stopRepeating()` is meant to be called by the primary client.
+                    try {
+                        mCaptureSession.stopRepeating();
+                    } catch (Exception e) {
+                        Log.e(TAG, "Failed to stop the stream from the primary client", e);
+                    }
+                } else {
+                    // For secondary clients, use `stopStreaming()` instead.
+                    CameraSharedCaptureSession sharedCaptureSession =
+                            (CameraSharedCaptureSession) mCaptureSession;
+                    try {
+                        sharedCaptureSession.stopStreaming();
+                    } catch (Exception e) {
+                        Log.w(TAG, "Failed to stop the stream from a secondary client", e);
+                    }
                 }
 
                 try {
@@ -235,8 +250,25 @@ final class SharedModeCameraPreviewManager {
                             + ". Is Primary Client? "
                             + isPrimaryClient);
             mCameraDevice = camera;
+            mIsPrimaryClientConnected = isPrimaryClient;
             mIsCameraConnected = true;
             mConfigHandler.sendEmptyMessage(MSG_SHARED_CAMERA_OPENED);
+        }
+
+        @Override
+        public void onClientSharedAccessPriorityChanged(
+                CameraDevice camera, boolean isPrimaryClient) {
+            if (mIsPrimaryClientConnected == isPrimaryClient) {
+                return;
+            }
+
+            Log.i(
+                    TAG,
+                    "Client shared access priority changed for camera "
+                            + mCameraId
+                            + ". New primary client status: "
+                            + isPrimaryClient);
+            mIsPrimaryClientConnected = isPrimaryClient;
         }
 
         @Override
@@ -291,11 +323,6 @@ final class SharedModeCameraPreviewManager {
         mIsPreviewSessionInitiated = true;
 
         try {
-            CaptureRequest.Builder captureRequestBuilder =
-                    mCameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            captureRequestBuilder.addTarget(mSurfaceView.getHolder().getSurface());
-            mCaptureRequest = captureRequestBuilder.build();
-
             List<OutputConfiguration> outputs = new ArrayList<>();
             outputs.add(new OutputConfiguration(mSurfaceView.getHolder().getSurface()));
             // Since the camera can be shared across processes, set up the config that way.
@@ -306,7 +333,15 @@ final class SharedModeCameraPreviewManager {
                             new SessionExecutor(mSessionHandler),
                             mSessionStateListener);
 
-            sessionConfig.setSessionParameters(mCaptureRequest);
+            // Only primary clients can create and modify the capture parameters.
+            if (mIsPrimaryClientConnected) {
+                CaptureRequest.Builder captureRequestBuilder =
+                        mCameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                captureRequestBuilder.addTarget(mSurfaceView.getHolder().getSurface());
+                mCaptureRequest = captureRequestBuilder.build();
+                sessionConfig.setSessionParameters(mCaptureRequest);
+            }
+
             mCameraDevice.createCaptureSession(sessionConfig);
             Log.d(TAG, "Created preview capture session for camera " + mCameraId);
         } catch (CameraAccessException | IllegalStateException e) {
@@ -321,8 +356,22 @@ final class SharedModeCameraPreviewManager {
             mCaptureSession = session;
             try {
                 mSessionCaptureListener.resetFrameCount();
-                mCaptureSession.setRepeatingRequest(
-                        mCaptureRequest, mSessionCaptureListener, mSessionHandler);
+
+                if (mIsPrimaryClientConnected) {
+                    // For the primary camera, start the stream.
+                    mCaptureSession.setRepeatingRequest(
+                            mCaptureRequest, mSessionCaptureListener, mSessionHandler);
+                } else {
+                    // Since this is not a primary camera, and a stream has already started, join
+                    // it via the shared capture session.
+                    CameraSharedCaptureSession sharedCaptureSession =
+                            (CameraSharedCaptureSession) session;
+                    List<Surface> surfaces = List.of(mSurfaceView.getHolder().getSurface());
+                    Executor executor = new SessionExecutor(mSessionHandler);
+                    sharedCaptureSession.startStreaming(
+                            surfaces, executor, mSessionCaptureListener);
+                }
+
                 if (mIsPreviewSessionRequested) {
                     Log.d(TAG, "Successfully started preview session with camera " + mCameraId);
                 }
