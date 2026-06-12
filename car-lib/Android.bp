@@ -139,6 +139,11 @@ droidstubs {
     flags: [
         "--hide UnavailableSymbol",
         "--hide HiddenSuperclass",
+        // Metalava has a bug where package-level removals (RemovedPackage) cannot
+        // be successfully matched against the baseline file. We hide it globally
+        // here to allow the build to pass.
+        // TODO(b/427483879): Track Metalava baseline bug and re-enable.
+        "--hide RemovedPackage",
         "--stub-packages android.car*",
         "--error UnflaggedApi",
     ],
@@ -148,6 +153,12 @@ droidstubs {
         last_released: {
             api_file: ":android.car.api.combined.public.latest",
             removed_api_file: ":android.car-removed.api.combined.public.latest",
+            // Reference the baseline for historic breaks since version 2.
+            // TODO(b/427483879): Version 2 is extremely old (Android R). We are
+            // currently missing prebuilts for S, T, and U, which leaves APIs
+            // introduced in those versions unprotected by this check. We need
+            // to import modern prebuilts and update this baseline.
+            baseline_file: "api/released-baseline.txt",
         },
         current: {
             api_file: "api/current.txt",
@@ -169,6 +180,11 @@ droidstubs {
         "--hide CallbackInterface",
         "--hide UnavailableSymbol",
         "--hide HiddenSuperclass",
+        // Metalava has a bug where package-level removals (RemovedPackage) cannot
+        // be successfully matched against the baseline file. We hide it globally
+        // here to allow the build to pass.
+        // TODO(b/427483879): Track Metalava baseline bug and re-enable.
+        "--hide RemovedPackage",
         "--stub-packages android.car*",
         "--error UnflaggedApi",
     ],
@@ -178,6 +194,12 @@ droidstubs {
         last_released: {
             api_file: ":android.car.api.combined.system.latest",
             removed_api_file: ":android.car-removed.api.combined.system.latest",
+            // Reference the baseline for historic breaks since version 2.
+            // TODO(b/427483879): Version 2 is extremely old (Android R). We are
+            // currently missing prebuilts for S, T, and U, which leaves APIs
+            // introduced in those versions unprotected by this check. We need
+            // to import modern prebuilts and update this baseline.
+            baseline_file: "api/system-released-baseline.txt",
         },
         current: {
             api_file: "api/system-current.txt",
@@ -205,14 +227,6 @@ droidstubs {
         current: {
             api_file: "api/test-current.txt",
             removed_api_file: "api/test-removed.txt",
-        },
-
-        // Use the compatibility check properties to supply the previously released API to which
-        // flagged APIs can be reverted but disable the compatibility check as it is not required.
-        last_released: {
-            enabled: false,
-            api_file: ":android.car.api.combined.test.latest",
-            removed_api_file: ":android.car-removed.api.combined.test.latest",
         },
     },
 }
