@@ -270,6 +270,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_APPLY_POWER_POLICY = "apply-power-policy";
     private static final String COMMAND_DEFINE_POWER_POLICY_GROUP = "define-power-policy-group";
     private static final String COMMAND_SET_POWER_POLICY_GROUP = "set-power-policy-group";
+    private static final String COMMAND_REMOVE_POWER_POLICY = "remove-power-policy";
+    private static final String COMMAND_REMOVE_POWER_POLICY_GROUP = "remove-power-policy-group";
     private static final String COMMAND_GET_CURRENT_POWER_POLICY = "get-current-power-policy";
     private static final String COMMAND_APPLY_CTS_VERIFIER_POWER_OFF_POLICY =
             "apply-cts-verifier-power-off-policy";
@@ -423,6 +425,10 @@ class CarShellCommand extends BasicShellCommandHandler {
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_DEFINE_POWER_POLICY_GROUP,
                 PERMISSION_CAR_POWER);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_SET_POWER_POLICY_GROUP,
+                PERMISSION_CONTROL_CAR_POWER_POLICY);
+        USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_REMOVE_POWER_POLICY,
+                PERMISSION_CONTROL_CAR_POWER_POLICY);
+        USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_REMOVE_POWER_POLICY_GROUP,
                 PERMISSION_CONTROL_CAR_POWER_POLICY);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_APPLY_CTS_VERIFIER_POWER_OFF_POLICY,
                 PERMISSION_CONTROL_CAR_POWER_POLICY);
@@ -931,6 +937,14 @@ class CarShellCommand extends BasicShellCommandHandler {
 
         pw.printf("\t%s\n", COMMAND_GET_CURRENT_POWER_POLICY);
         pw.println("\t  Gets the current power policy.");
+
+        pw.printf("\t%s <POLICY_ID>\n", COMMAND_REMOVE_POWER_POLICY);
+        pw.println("\t  Removes a power policy. System policies and the currently active policy");
+        pw.println("\t  cannot be removed. Policies referenced by a group cannot be removed.");
+
+        pw.printf("\t%s <POLICY_GROUP_ID>\n", COMMAND_REMOVE_POWER_POLICY_GROUP);
+        pw.println("\t  Removes a power policy group. The default group and the currently active");
+        pw.println("\t  group cannot be removed.");
 
         pw.printf("\t%s [%s] [%s]\n", COMMAND_POWER_OFF, PARAM_SKIP_GARAGEMODE, PARAM_REBOOT);
         pw.println("\t  Powers off the car.");
@@ -1531,6 +1545,10 @@ class CarShellCommand extends BasicShellCommandHandler {
                 return definePowerPolicyGroup(args, writer);
             case COMMAND_SET_POWER_POLICY_GROUP:
                 return setPowerPolicyGroup(args, writer);
+            case COMMAND_REMOVE_POWER_POLICY:
+                return removePowerPolicy(args, writer);
+            case COMMAND_REMOVE_POWER_POLICY_GROUP:
+                return removePowerPolicyGroup(args, writer);
             case COMMAND_GET_CURRENT_POWER_POLICY:
                 getCurrentPowerPolicy(writer);
                 break;
@@ -3518,6 +3536,38 @@ class CarShellCommand extends BasicShellCommandHandler {
         writer.printf("\nUsage: cmd car_service %s <POLICY_ID> [--enable COMP1,COMP2,...] "
                 + "[--disable COMP1,COMP2,...]\n", COMMAND_DEFINE_POWER_POLICY);
         return RESULT_ERROR;
+    }
+
+    private int removePowerPolicy(String[] args, IndentingPrintWriter writer) {
+        if (args.length < 2) {
+            writer.printf("\nUsage: cmd car_service %s <POLICY_ID>\n",
+                    COMMAND_REMOVE_POWER_POLICY);
+            return RESULT_ERROR;
+        }
+        try {
+            mCarPowerManagementService.removePowerPolicy(args[1]);
+            writer.printf("Power policy(%s) is successfully removed.\n", args[1]);
+            return RESULT_OK;
+        } catch (Exception e) {
+            writer.printf("Failed to remove power policy: %s\n", e.getMessage());
+            return RESULT_ERROR;
+        }
+    }
+
+    private int removePowerPolicyGroup(String[] args, IndentingPrintWriter writer) {
+        if (args.length < 2) {
+            writer.printf("\nUsage: cmd car_service %s <POLICY_GROUP_ID>\n",
+                    COMMAND_REMOVE_POWER_POLICY_GROUP);
+            return RESULT_ERROR;
+        }
+        try {
+            mCarPowerManagementService.removePowerPolicyGroup(args[1]);
+            writer.printf("Power policy group(%s) is successfully removed.\n", args[1]);
+            return RESULT_OK;
+        } catch (Exception e) {
+            writer.printf("Failed to remove power policy group: %s\n", e.getMessage());
+            return RESULT_ERROR;
+        }
     }
 
     private int applyPowerPolicy(String[] args, IndentingPrintWriter writer) {

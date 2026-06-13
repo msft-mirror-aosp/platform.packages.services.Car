@@ -489,6 +489,16 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
         mPowerPolicyGroups.put(policyGroupId, policyGroup);
     }
 
+    @Override
+    public void notifyPowerPolicyRemoval(String policyId) {
+        mPolicies.remove(policyId);
+    }
+
+    @Override
+    public void notifyPowerPolicyGroupRemoval(String policyGroupId) {
+        mPowerPolicyGroups.remove(policyGroupId);
+    }
+
     /**
      * Get the current power policy
      * @return The current power policy

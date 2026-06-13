@@ -4271,4 +4271,145 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         assertThat(mainExecuted.get()).isTrue();
         assertThat(notifyExecuted.get()).isTrue();
     }
+
+    @Test
+    public void testRemovePowerPolicy_success_refactorDisabled() {
+        grantPowerPolicyPermission();
+        int status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
+                new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
+        assertThat(status).isEqualTo(PolicyOperationStatus.OK);
+
+        mService.removePowerPolicy(POWER_POLICY_VALID_1);
+
+        // Trying to define it again should succeed now that it is removed
+        status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
+                new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
+        assertThat(status).isEqualTo(PolicyOperationStatus.OK);
+    }
+
+    @Test
+    public void testRemovePowerPolicy_success_refactorEnabled() throws Exception {
+        setRefactoredService();
+        grantPowerPolicyPermission();
+        int status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
+                new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
+        assertThat(status).isEqualTo(PolicyOperationStatus.OK);
+
+        mService.removePowerPolicy(POWER_POLICY_VALID_1);
+
+        // Re-defining should succeed after removal in service and daemon
+        status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
+                new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
+        assertThat(status).isEqualTo(PolicyOperationStatus.OK);
+    }
+
+    @Test
+    public void testRemovePowerPolicy_systemPolicy_fails() {
+        grantPowerPolicyPermission();
+        assertThrows(IllegalArgumentException.class,
+                () -> mService.removePowerPolicy("system_power_policy_all_on"));
+    }
+
+    @Test
+    public void testRemovePowerPolicyGroup_success_refactorDisabled() {
+        grantPowerPolicyPermission();
+        mService.definePowerPolicy("policy_vhal", new String[]{}, new String[]{});
+        mService.definePowerPolicy("policy_on", new String[]{}, new String[]{});
+
+        String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, "test_group",
+                POWER_POLICY_GROUP_CMD_VHAL_PREFIX + "policy_vhal",
+                POWER_POLICY_GROUP_CMD_ON_PREFIX + "policy_on"};
+        boolean defineStatus = definePowerPolicyGroupFromCommand(args);
+        assertThat(defineStatus).isTrue();
+
+        mService.removePowerPolicyGroup("test_group");
+
+        // Re-defining should succeed
+        defineStatus = definePowerPolicyGroupFromCommand(args);
+        assertThat(defineStatus).isTrue();
+    }
+
+    @Test
+    public void testRemovePowerPolicyGroup_success_refactorEnabled() throws Exception {
+        setRefactoredService();
+        grantPowerPolicyPermission();
+        mService.definePowerPolicy("policy_vhal", new String[]{}, new String[]{});
+        mService.definePowerPolicy("policy_on", new String[]{}, new String[]{});
+
+        String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, "test_group",
+                POWER_POLICY_GROUP_CMD_VHAL_PREFIX + "policy_vhal",
+                POWER_POLICY_GROUP_CMD_ON_PREFIX + "policy_on"};
+        boolean defineStatus = definePowerPolicyGroupFromCommand(args);
+        assertThat(defineStatus).isTrue();
+
+        mService.removePowerPolicyGroup("test_group");
+
+        // Re-defining should succeed
+        defineStatus = definePowerPolicyGroupFromCommand(args);
+        assertThat(defineStatus).isTrue();
+    }
+
+    @Test
+    public void testRemovePowerPolicyGroup_defaultGroup_fails() throws Exception {
+        grantPowerPolicyPermission();
+        String defaultGroup = "system_default_group";
+        PolicyReader policyReader = mService.getPolicyReader();
+
+        java.lang.reflect.Field defaultGroupIdField = PolicyReader.class
+                .getDeclaredField("mDefaultPolicyGroupId");
+        defaultGroupIdField.setAccessible(true);
+        defaultGroupIdField.set(policyReader, defaultGroup);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> mService.removePowerPolicyGroup(defaultGroup));
+    }
+
+    @Test
+    public void testRemovePowerPolicyGroup_activeGroup_fails() throws Exception {
+        grantPowerPolicyPermission();
+        String activeGroup = "active_group";
+
+        // Set active group in service via reflection
+        java.lang.reflect.Field activeGroupIdField = CarPowerManagementService.class
+                .getDeclaredField("mCurrentPowerPolicyGroupId");
+        activeGroupIdField.setAccessible(true);
+        activeGroupIdField.set(mService, activeGroup);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> mService.removePowerPolicyGroup(activeGroup));
+    }
+
+    @Test
+    public void testRemovePowerPolicy_referencedByGroup_fails() throws Exception {
+        grantPowerPolicyPermission();
+        mService.definePowerPolicy("policy_in_group", new String[]{}, new String[]{});
+
+        // Define a group that references the policy
+        mService.definePowerPolicy("policy_on", new String[]{}, new String[]{});
+        String[] args = new String[]{COMMAND_DEFINE_POLICY_GROUP, "test_group",
+                POWER_POLICY_GROUP_CMD_VHAL_PREFIX + "policy_in_group",
+                POWER_POLICY_GROUP_CMD_ON_PREFIX + "policy_on"};
+        boolean defineStatus = definePowerPolicyGroupFromCommand(args);
+        assertThat(defineStatus).isTrue();
+
+        // Attempting to remove the policy should fail because it's referenced by "test_group"
+        assertThrows(IllegalArgumentException.class,
+                () -> mService.removePowerPolicy("policy_in_group"));
+    }
+
+    @Test
+    public void testRemovePowerPolicy_activePolicy_fails() throws Exception {
+        grantPowerPolicyPermission();
+        String activePolicy = "active_policy";
+        mService.definePowerPolicy(activePolicy, new String[]{}, new String[]{});
+
+        // Set active policy in service via reflection
+        java.lang.reflect.Field activePolicyIdField = CarPowerManagementService.class
+                .getDeclaredField("mCurrentPowerPolicyId");
+        activePolicyIdField.setAccessible(true);
+        activePolicyIdField.set(mService, activePolicy);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> mService.removePowerPolicy(activePolicy));
+    }
 }

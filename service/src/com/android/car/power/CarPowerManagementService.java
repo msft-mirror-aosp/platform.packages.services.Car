@@ -2234,6 +2234,87 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
     }
 
+    public void removePowerPolicy(String policyId) {
+        CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CONTROL_CAR_POWER_POLICY);
+        Preconditions.checkArgument(policyId != null, "policyId cannot be null");
+        if (PolicyReader.isSystemPowerPolicy(policyId)) {
+            throw new IllegalArgumentException("System power policy cannot be removed");
+        }
+        ICarPowerManagementDelegate daemon = null;
+        synchronized (mLock) {
+            verifyPolicyRemovabilityLocked(policyId);
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+        }
+        if (daemon != null) {
+            try {
+                daemon.notifyPowerPolicyRemoval(policyId);
+            } catch (IllegalArgumentException e) {
+                Slogf.w(TAG, e, "Daemon failed to remove power policy");
+                throw e;
+            } catch (RemoteException e) {
+                Slogf.w(TAG, e, "Failed to notify daemon of power policy removal");
+            }
+        }
+        synchronized (mLock) {
+            // Re-verify conditions since the lock was released during the daemon IPC call
+            // and the state (specifically mCurrentPowerPolicyId) might have changed.
+            verifyPolicyRemovabilityLocked(policyId);
+            mPolicyReader.removePowerPolicy(policyId);
+        }
+    }
+
+    public void removePowerPolicyGroup(String policyGroupId) {
+        CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CONTROL_CAR_POWER_POLICY);
+        Preconditions.checkArgument(policyGroupId != null, "policyGroupId cannot be null");
+        ICarPowerManagementDelegate daemon = null;
+        synchronized (mLock) {
+            verifyPolicyGroupRemovabilityLocked(policyGroupId);
+            if (mFeatureFlags.carPowerPolicyRefactoring()) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+        }
+        if (daemon != null) {
+            try {
+                daemon.notifyPowerPolicyGroupRemoval(policyGroupId);
+            } catch (IllegalArgumentException e) {
+                Slogf.w(TAG, e, "Daemon failed to remove power policy group");
+                throw e;
+            } catch (RemoteException e) {
+                Slogf.w(TAG, e, "Failed to notify daemon of power policy group removal");
+            }
+        }
+        synchronized (mLock) {
+            // Re-verify conditions since the lock was released during the daemon IPC call
+            // and the state (specifically mCurrentPowerPolicyGroupId) might have changed.
+            verifyPolicyGroupRemovabilityLocked(policyGroupId);
+            mPolicyReader.removePowerPolicyGroup(policyGroupId);
+        }
+    }
+
+    @GuardedBy("mLock")
+    private void verifyPolicyRemovabilityLocked(String policyId) {
+        if (policyId.equals(mCurrentPowerPolicyId)) {
+            throw new IllegalArgumentException("Active power policy cannot be removed");
+        }
+        if (mPolicyReader.isPolicyReferencedByAnyGroup(policyId)) {
+            throw new IllegalArgumentException(
+                    "Power policy " + policyId + " is referenced by a group and cannot be removed");
+        }
+    }
+
+    @GuardedBy("mLock")
+    private void verifyPolicyGroupRemovabilityLocked(String policyGroupId) {
+        String defaultGroup = mPolicyReader.getDefaultPowerPolicyGroup();
+        if (policyGroupId.equals(defaultGroup)) {
+            throw new IllegalArgumentException("Default power policy group cannot be removed");
+        }
+        if (policyGroupId.equals(mCurrentPowerPolicyGroupId)) {
+            throw new IllegalArgumentException("Active power policy group cannot be removed");
+        }
+    }
+
     @VisibleForTesting
     String getCurrentPowerPolicyGroupId() {
         synchronized (mLock) {
@@ -2796,20 +2877,23 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             }
             Trace.traceEnd(TraceHelper.TRACE_TAG_CAR_SERVICE);
         } else {
-            CarPowerPolicy policy = mPolicyReader.getPowerPolicy(policyId);
+            CarPowerPolicy policy;
+            synchronized (mLock) {
+                policy = mPolicyReader.getPowerPolicy(policyId);
+                if (policy != null) {
+                    if (mIsPowerPolicyLocked) {
+                        Slogf.i(TAG, "Power policy is locked. The request policy(%s) will be "
+                                + "applied when power policy becomes unlocked", policyId);
+                        mPendingPowerPolicyId = policyId;
+                        return PolicyOperationStatus.OK;
+                    }
+                    mCurrentPowerPolicyId = policyId;
+                }
+            }
             if (policy == null) {
                 int error = PolicyOperationStatus.ERROR_NOT_REGISTERED_POWER_POLICY_ID;
                 Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
                 return error;
-            }
-            synchronized (mLock) {
-                if (mIsPowerPolicyLocked) {
-                    Slogf.i(TAG, "Power policy is locked. The request policy(%s) will be applied "
-                            + "when power policy becomes unlocked", policyId);
-                    mPendingPowerPolicyId = policyId;
-                    return PolicyOperationStatus.OK;
-                }
-                mCurrentPowerPolicyId = policyId;
             }
             mPowerComponentHandler.applyPowerPolicy(policy);
             PowerPolicyChangeNotification notification = new PowerPolicyChangeNotification(
@@ -2829,18 +2913,21 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     @PolicyOperationStatus.ErrorCode
     private int applyPreemptivePowerPolicy(String policyId) {
-        CarPowerPolicy policy = mPolicyReader.getPreemptivePowerPolicy(policyId);
+        CarPowerPolicy policy;
+        synchronized (mLock) {
+            policy = mPolicyReader.getPreemptivePowerPolicy(policyId);
+            if (policy != null) {
+                mIsPowerPolicyLocked = true;
+                if (!mPolicyReader.isPreemptivePowerPolicy(mCurrentPowerPolicyId)) {
+                    mPendingPowerPolicyId = mCurrentPowerPolicyId;
+                }
+                mCurrentPowerPolicyId = policyId;
+            }
+        }
         if (policy == null) {
             int error = PolicyOperationStatus.ERROR_NOT_REGISTERED_POWER_POLICY_ID;
             Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error, policyId));
             return error;
-        }
-        synchronized (mLock) {
-            mIsPowerPolicyLocked = true;
-            if (!mPolicyReader.isPreemptivePowerPolicy(mCurrentPowerPolicyId)) {
-                mPendingPowerPolicyId = mCurrentPowerPolicyId;
-            }
-            mCurrentPowerPolicyId = policyId;
         }
         mPowerComponentHandler.applyPowerPolicy(policy);
         notifyPowerPolicyChange(new PowerPolicyChangeNotification(policyId,
@@ -2909,10 +2996,12 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             notifyPowerPolicyChangeToDaemon(policyId, force);
         }
         // Notify Java clients
-        CarPowerPolicy appliedPolicy = mPolicyReader.isPreemptivePowerPolicy(policyId)
-                ? mPolicyReader.getPreemptivePowerPolicy(policyId)
-                : mPolicyReader.getPowerPolicy(policyId);
-        CarPowerPolicy accumulatedPolicy = mPowerComponentHandler.getAccumulatedPolicy();
+        CarPowerPolicy appliedPolicy;
+        synchronized (mLock) {
+            appliedPolicy = mPolicyReader.isPreemptivePowerPolicy(policyId)
+                    ? mPolicyReader.getPreemptivePowerPolicy(policyId)
+                    : mPolicyReader.getPowerPolicy(policyId);
+        }
         notifyPowerPolicyChangeToListeners(policyChangeNotification, appliedPolicy);
     }
 
@@ -2928,7 +3017,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 return null;
             }
         }
-        return mPolicyReader.getPowerPolicy(policyId);
+        synchronized (mLock) {
+            return mPolicyReader.getPowerPolicy(policyId);
+        }
     }
 
     private void notifyPowerPolicyChange(PowerPolicyChangeNotification policyChangeNotification) {
@@ -3919,14 +4010,20 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         Preconditions.checkArgument(!powerPolicyId.startsWith(
                 PolicyReader.SYSTEM_POWER_POLICY_PREFIX),
                 "System power policy cannot be defined by apps");
-        int status = mPolicyReader.definePowerPolicy(powerPolicyId,
-                enabledComponents, disabledComponents);
+        int status;
+        Collection<Integer> customComponents = null;
+        synchronized (mLock) {
+            status = mPolicyReader.definePowerPolicy(powerPolicyId,
+                    enabledComponents, disabledComponents);
+            if (status == PolicyOperationStatus.OK) {
+                customComponents = new ArrayList<>(mPolicyReader.getCustomComponents().values());
+            }
+        }
         if (status != PolicyOperationStatus.OK) {
             return status;
         }
         // Get custom power components and update components list in PowerComponentHandler
-        Collection<Integer> customComponents = mPolicyReader.getCustomComponents().values();
-        if (customComponents.size() > 0) {
+        if (customComponents != null && customComponents.size() > 0) {
             mPowerComponentHandler.registerCustomComponents(
                     customComponents.toArray(new Integer[customComponents.size()]));
         }
@@ -3995,7 +4092,10 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             status = applyPowerPolicy(powerPolicyId, /* delayNotification= */ false,
                     /* upToDaemon= */ false, /* force= */ false);
         } else {
-            boolean isPreemptive = mPolicyReader.isPreemptivePowerPolicy(powerPolicyId);
+            boolean isPreemptive;
+            synchronized (mLock) {
+                isPreemptive = mPolicyReader.isPreemptivePowerPolicy(powerPolicyId);
+            }
             status = isPreemptive ? applyPreemptivePowerPolicy(powerPolicyId)
                     : applyPowerPolicy(powerPolicyId, /* delayNotification= */ false,
                             /* upToDaemon= */ true, /* force= */ false);
@@ -4064,8 +4164,11 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 return false;
             }
         }
-        int status = mPolicyReader.definePowerPolicyGroup(policyGroupId,
-                defaultPolicyPerState);
+        int status;
+        synchronized (mLock) {
+            status = mPolicyReader.definePowerPolicyGroup(policyGroupId,
+                    defaultPolicyPerState);
+        }
         if (status != PolicyOperationStatus.OK) {
             writer.println(PolicyOperationStatus.errorCodeToString(status));
             return false;

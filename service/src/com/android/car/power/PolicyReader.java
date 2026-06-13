@@ -314,6 +314,26 @@ public final class PolicyReader {
         return PolicyOperationStatus.OK;
     }
 
+    void removePowerPolicy(String policyId) {
+        mRegisteredPowerPolicies.remove(policyId);
+    }
+
+    void removePowerPolicyGroup(String policyGroupId) {
+        mPolicyGroups.remove(policyGroupId);
+    }
+
+    boolean isPolicyReferencedByAnyGroup(String policyId) {
+        for (int i = 0; i < mPolicyGroups.size(); i++) {
+            SparseArray<String> group = mPolicyGroups.valueAt(i);
+            for (int j = 0; j < group.size(); j++) {
+                if (policyId.equals(group.valueAt(j))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     @ExcludeFromCodeCoverageGeneratedReport(reason = DUMP_INFO)
     void dump(IndentingPrintWriter writer) {
         int size = mCustomComponents.size();

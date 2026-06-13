@@ -700,6 +700,37 @@ Result<void> PolicyManager::definePowerPolicyGroup(
     return {};
 }
 
+bool PolicyManager::isPolicyReferencedByAnyGroup(const std::string& policyId) const {
+    for (const auto& groupIt : mPolicyGroups) {
+        for (const auto& stateIt : groupIt.second) {
+            if (stateIt.second == policyId) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+Result<void> PolicyManager::removePowerPolicy(const std::string& policyId) {
+    if (isSystemPowerPolicy(policyId)) {
+        return Error() << "System power policy cannot be removed";
+    }
+    if (isPolicyReferencedByAnyGroup(policyId)) {
+        return Error() << "Power policy " << policyId
+                       << " is referenced by a group and cannot be removed";
+    }
+    mRegisteredPowerPolicies.erase(policyId);
+    return {};
+}
+
+Result<void> PolicyManager::removePowerPolicyGroup(const std::string& policyGroupId) {
+    if (policyGroupId == mDefaultPolicyGroup) {
+        return Error() << "Default power policy group cannot be removed";
+    }
+    mPolicyGroups.erase(policyGroupId);
+    return {};
+}
+
 Result<void> PolicyManager::dump(int fd, const Vector<String16>& /*args*/) {
     const char* indent = "  ";
     const char* doubleIndent = "    ";
