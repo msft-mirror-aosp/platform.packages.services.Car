@@ -1959,30 +1959,27 @@ public final class VehiclePropertyIds {
      *
      * <p>{@link android.car.hardware.property.AreaIdConfig#hasMinSupportedValue()} and {@link
      * android.car.hardware.property.AreaIdConfig#hasMaxSupportedValue()} will be {@code true} for
-     * all areaIds.
-     *
-     * <p>For each areaId, the result for {@code getMinMaxSupportedValue} indicates the range of
-     * HVAC temperature in Celsius.
+     * all areaIds. For each areaId, the result for {@code getMinMaxSupportedValue} indicates the
+     * range of supported HVAC temperature values in Celsius.
      *
      * <p>The vehicle may not support setting a continuous range of temperature values in between
-     * the min and max values.
-     *
-     * <p>Therefore, if the vehicle supports {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION}, the
-     * application should use that property to get a supported value before setting {@code
-     * HVAC_TEMPERATURE_SET}. The application should also use {@link
-     * #HVAC_TEMPERATURE_VALUE_SUGGESTION} for converting the temperature from Celsius to Fahrenheit
-     * and vice versa for this vehicle.
+     * the min and max values. Therefore, if the vehicle supports {@link
+     * #HVAC_TEMPERATURE_VALUE_SUGGESTION}, the application should use that property to get a
+     * supported value before setting {@code HVAC_TEMPERATURE_SET}. The application should also use
+     * {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} for converting the temperature from Celsius to
+     * Fahrenheit and vice versa for this vehicle.
      *
      * <p>If {@link android.car.hardware.property.AreaIdConfig#hasSupportedValuesList()} is
      * {@code true}, {@link android.car.hardware.property.CarPropertyManager#getSupportedValuesList}
      * specifies the supported temperatures that the user may set in Celsius, e.g.,
-     * [16.0, 16.5, 17, ...]. If {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION}, the supported
-     * temperatures match the result returned by {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION}.
+     * [16.0, 16.5, 17, ...]. If {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} is supported, the
+     * supported temperatures will match the result returned by {@link
+     * #HVAC_TEMPERATURE_VALUE_SUGGESTION}.
      *
      * <p>If the {@link android.car.hardware.CarPropertyConfig#getConfigArray()} is defined,
      * it describes a lookup table to convert the temperature from Celsius to Fahrenheit and
-     * vice versa for this vehicle. If {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION}, the config array
-     * matches the result returned by {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION}.
+     * vice versa for this vehicle. If {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} is supported, the
+     * config array will match the result returned by {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION}.
      *
      * <p>The {@code configArray} is set as follows:
      * <ul>
@@ -1998,29 +1995,8 @@ public final class VehiclePropertyIds {
      *      <li>{@code configArray[5]} is [the increment in Fahrenheit] * 10.
      * </ul>
      *
-     * <p>The {@link android.car.hardware.property.CarPropertyManager#getSupportedValuesList} must
-     * be consistent with the config array.
-     *
-     * <p>For example, if the vehicle supports temperature values as:
-     * <pre>
-     * [16.0, 16.5, 17.0 ,..., 28.0] in Celsius
-     * [60.5, 61.5, 62.5 ,..., 84.5] in Fahrenheit
-     * </pre>
-     *
-     * <p>The {@code configArray} should be:
-     * <pre>
-     * {@code configArray = {160, 280, 5, 605, 845, 10}}
-     * </pre>
-     *
-     * <p>The supported values list should be: [16, 16.5, 17, 17.5, ..., 27.5, 28]
-     *
-     * <p>If the {@code configArray} is defined, applications should not use any other method for
-     * converting temperature values besides {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION}, such as the
-     * standard unit conversion formula of {@code F = (9/5) * C + 32}. Any value set that is not
-     * contained within the list of valid values is considered undefined behavior and may result in
-     * inconsistencies in the value set by the application and the value set in the VHAL.
-     *
-     * <p>For converting the temperature from Celsius to Fahrenheit use the following:
+     * <p>When using the {@code configArray} for converting the temperature from Celsius to
+     * Fahrenheit, do the following:
      * <pre>
      * {@code
      * // Given tempC and configArray
@@ -2036,9 +2012,35 @@ public final class VehiclePropertyIds {
      * <p>For converting the temperature from Fahrenheit to Celsius, use the same method as above
      * except changing the Celsius values to the relevant Fahrenheit values.
      *
-     * <p>Othwerise, if neither {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} nor the {@code
+     * <p>When either {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} or the {@code configArray} are
+     * defined, applications must only use {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} or the method
+     * provided above for converting temperature values. Methods such as the standard unit
+     * conversion formula of {@code F = (9/5) * C + 32} must not be used in this scenario. Any value
+     * set that is not contained within the list of valid values is considered undefined behavior
+     * and may result in inconsistencies in the value set by the application and the value set in
+     * the VHAL.
+     *
+     * <p>On the other hand, if neither {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} nor the {@code
      * configArray} are defined, the application should use the standard unit conversion formula of
      * {@code F = (9/5) * C + 32}.
+     *
+     * <p>If both {@link android.car.hardware.property.AreaIdConfig#hasSupportedValuesList()} is
+     * {@code true} and {@link android.car.hardware.CarPropertyConfig#getConfigArray()} is defined,
+     * the {@link android.car.hardware.property.CarPropertyManager#getSupportedValuesList} will be
+     * consistent with the config array.
+     *
+     * <p>For example, if the vehicle supports temperature values as:
+     * <pre>
+     * [16.0, 16.5, 17.0 ,..., 28.0] in Celsius
+     * [60.5, 61.5, 62.5 ,..., 84.5] in Fahrenheit
+     * </pre>
+     *
+     * <p>The {@code configArray} will be:
+     * <pre>
+     * {@code configArray = {160, 280, 5, 605, 845, 10}}
+     * </pre>
+     *
+     * <p>The supported values list will be: [16, 16.5, 17, 17.5, ..., 27.5, 28]
      *
      * <p>Property Config:
      * <ul>
