@@ -2068,7 +2068,7 @@ public final class VehiclePropertyIds {
      *      <li>{@code floatValues[0]} is the requested value that an application wants to set a
      *      temperature to.
      *      <li>{@code floatValues[1]} is the unit for {@code floatValues[0]}. It should be one of
-     *      ({@link VehicleUnit#CELSIUS}, {@link VehicleUnit#FAHRENHEIT}).
+     *      ({@link VehicleUnit#CELSIUS}, {@link VehicleUnit#FAHRENHEIT}) cast to float.
      *      <li>{@code floatValues[2]} is the value OEMs suggested in CELSIUS. This value is not
      *      included in the request.
      *      <li>{@code floatValues[3]} is the value OEMs suggested in FAHRENHEIT. This value is not
