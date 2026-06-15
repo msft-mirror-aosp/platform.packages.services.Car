@@ -27,7 +27,8 @@
         android:id="@+id/widget_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Widget 2\nResizable Info"
+        android:text="Widget 2\nFully resizable widget (1x1 min size)"
         android:textColor="#000000"
-        android:textSize="14sp" />
+        android:gravity="center"
+        android:textSize="12sp" />
 </LinearLayout>

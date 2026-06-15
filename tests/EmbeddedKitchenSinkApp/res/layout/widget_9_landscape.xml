@@ -26,7 +26,8 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Landscape Layout"
+        android:text="Widget 9\nOrientation (Landscape)"
         android:textColor="#000000"
-        android:textSize="16sp" />
+        android:gravity="center"
+        android:textSize="12sp" />
 </LinearLayout>

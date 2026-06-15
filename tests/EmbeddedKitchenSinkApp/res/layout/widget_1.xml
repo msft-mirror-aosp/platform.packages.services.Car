@@ -27,7 +27,8 @@
         android:id="@+id/widget_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Widget 1 (2x1)"
+        android:text="Widget 1\nBasic non-resizable widget (2x1)"
         android:textColor="#000000"
-        android:textSize="16sp" />
+        android:gravity="center"
+        android:textSize="14sp" />
 </LinearLayout>
