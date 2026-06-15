@@ -119,6 +119,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     @Test
     public void testFeatureDisabled() throws Exception {
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
 
         assertThat(mCarOemProxyService.isOemServiceEnabled()).isFalse();
     }
@@ -127,6 +128,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     public void testFeatureEnabled() throws Exception {
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
 
         assertThat(mCarOemProxyService.isOemServiceEnabled()).isTrue();
         assertThat(mCarOemProxyService.getOemServiceName()).isEqualTo(COMPONENT_NAME);
@@ -136,6 +138,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     public void testOemServiceCalledPriorToInit() throws Exception {
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
         mockServiceConnection();
 
         assertThrows(IllegalStateException.class,
@@ -146,6 +149,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     public void getCarOemAudioVolumeService_priorToInit_fails() throws Exception {
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
         mockServiceConnection();
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
@@ -159,6 +163,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     public void getCarOemAudioDuckingService_priorToInit_fails() throws Exception {
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
         mockServiceConnection();
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
@@ -174,6 +179,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext,
                 mCarOemProxyServiceHelper, mHandler);
+        mCarOemProxyService.init();
 
         //call will wait for OEM service connected
         mCarOemProxyService.onInitComplete();
@@ -181,9 +187,8 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
 
         // First it will call crash with "OEM Service not connected", as it is mocked, it would
         // continue with other calls.
-        verify(mCarOemProxyServiceHelper, times(2)).crashCarService(mReasonCapture.capture());
-        assertThat(mReasonCapture.getAllValues()).containsExactly("OEM Service not connected",
-                "OEM Service not ready");
+        verify(mCarOemProxyServiceHelper, times(1)).crashCarService(mReasonCapture.capture());
+        assertThat(mReasonCapture.getAllValues()).containsExactly("OEM Service not connected");
     }
 
     @Test
@@ -192,6 +197,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext,
                 mCarOemProxyServiceHelper, mHandler);
+        mCarOemProxyService.init();
         mockServiceConnection();
 
         //call will wait for OEM service ready
@@ -205,6 +211,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     public void testOemServiceIsReady() throws Exception {
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
         mockServiceConnection();
         mockServiceReady();
         mCarOemProxyService.onInitComplete();
@@ -219,6 +226,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     public void getCarOemAudioVolumeService_withServiceReady() throws Exception {
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
         mockServiceConnection();
         mockServiceReady();
         mCarOemProxyService.onInitComplete();
@@ -234,6 +242,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
     public void getCarOemAudioDuckingService_withServiceReady() throws Exception {
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
         mockServiceConnection();
         mockServiceReady();
         mCarOemProxyService.onInitComplete();
@@ -250,6 +259,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         CountDownLatch latch = new CountDownLatch(1);
         mockOemCarServiceComponent();
         mCarOemProxyService = new CarOemProxyService(mContext);
+        mCarOemProxyService.init();
         mockServiceConnection();
         mockServiceReady();
 
