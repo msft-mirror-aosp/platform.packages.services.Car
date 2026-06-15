@@ -29,6 +29,7 @@ import android.car.user.CarUserManager.UserLifecycleListener;
 import android.car.user.UserLifecycleEventFilter;
 import android.content.Intent;
 import android.os.IBinder;
+import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.util.Log;
 
@@ -37,6 +38,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class SampleRearViewService extends Service {
 
     private static final String TAG = "SampleRearViewService";
+    private static final String PROPERTY_REAR_VIEW_SERVICE_ENABLED =
+            "persist.car.rear_view_service_enabled";
     private Car mCar;
     private CarPropertyManager mCarPropertyManager;
     private CarUserManager mCarUserManager;
@@ -82,6 +85,26 @@ public class SampleRearViewService extends Service {
             stopSelf();
             return;
         }
+
+        boolean defaultEnabled = getResources().getBoolean(
+                R.bool.config_defaultRearViewServiceEnabled);
+
+        // Read the persistent property
+        boolean isServiceEnabled = SystemProperties.getBoolean(
+                PROPERTY_REAR_VIEW_SERVICE_ENABLED, defaultEnabled);
+
+        if (!isServiceEnabled) {
+            Log.i(TAG, PROPERTY_REAR_VIEW_SERVICE_ENABLED
+                    + " property is disabled. Gracefully exiting.");
+            stopSelf();
+            return;
+        }
+
+        initialize();
+    }
+
+    private void initialize() {
+        Log.i(TAG, "Initializing SampleRearViewService...");
         mCar = Car.createCar(this);
         mCarPropertyManager = (CarPropertyManager) mCar.getCarManager(Car.PROPERTY_SERVICE);
         if (mCarPropertyManager != null) {
