@@ -1690,6 +1690,65 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
+    public void testUnsetPowerPolicyGroup_powerPolicyRefactorFlagDisabled() throws Exception {
+        grantPowerPolicyPermission();
+        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
+        mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[0], new String[0]);
+        definePowerPolicyGroup(
+                POWER_POLICY_GROUP_VALID, POWER_POLICY_VALID_1, POWER_POLICY_VALID_2);
+        mService.setPowerPolicyGroup(POWER_POLICY_GROUP_VALID);
+        assertPowerPolicyGroupSet(POWER_POLICY_GROUP_VALID);
+
+        mService.unsetPowerPolicyGroup();
+
+        assertPowerPolicyGroupUnset();
+    }
+
+    @Test
+    public void testUnsetPowerPolicyGroup_powerPolicyRefactorFlagEnabled() throws Exception {
+        setRefactoredService();
+        grantPowerPolicyPermission();
+        mService.definePowerPolicy(POWER_POLICY_VALID_1, new String[0], new String[0]);
+        mService.definePowerPolicy(POWER_POLICY_VALID_2, new String[0], new String[0]);
+        definePowerPolicyGroup(
+                POWER_POLICY_GROUP_VALID, POWER_POLICY_VALID_1, POWER_POLICY_VALID_2);
+        mService.setPowerPolicyGroup(POWER_POLICY_GROUP_VALID);
+        assertPowerPolicyGroupSet(POWER_POLICY_GROUP_VALID);
+
+        mService.unsetPowerPolicyGroup();
+
+        assertPowerPolicyGroupUnset();
+        assertWithMessage("Fake daemon power policy group").that(
+                mRefactoredCarPowerManagementDaemon.getLastSetPowerPolicyGroupId()
+        ).isEqualTo(FakeRefactoredCarPowerManagementDaemon.POLICY_PER_STATE_GROUP_ID);
+    }
+
+    @Test
+    public void testUnsetPowerPolicyGroup_daemonNull_throwsIllegalStateException()
+            throws Exception {
+        setCarPowerPolicyRefactoringFeatureFlag(true);
+        CarPowerManagementService serviceNoDaemon = new CarPowerManagementService.Builder()
+                .setContext(mContext).setResources(mResources)
+                .setPowerHalService(mPowerHal).setSystemInterface(mSystemInterface)
+                .setUserManager(mUserManager).setCarUserService(mUserService)
+                .setPowerManagementDaemon(null)
+                .setPowerComponentHandler(mPowerComponentHandler).setFeatureFlags(mFeatureFlags)
+                .setScreenOffHandler(mScreenOffHandler)
+                .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
+                .build();
+        grantPowerPolicyPermission();
+
+        try {
+            assertThrows("Unset power policy group with null daemon throws exception",
+                    IllegalStateException.class,
+                    () -> serviceNoDaemon.unsetPowerPolicyGroup());
+        } finally {
+            serviceNoDaemon.release();
+            serviceNoDaemon.destroy();
+        }
+    }
+
+    @Test
     public void testSetNotRegisteredPowerPolicyGroup_powerPolicyRefactorFlagDisabled() {
         grantPowerPolicyPermission();
         assertThrows("Set unregistered power policy group throws exception",
@@ -3442,6 +3501,11 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     private void assertPowerPolicyGroupSet(String policyGroupId) {
         assertWithMessage("Current power policy group id").that(
                 mService.getCurrentPowerPolicyGroupId()).isEqualTo(policyGroupId);
+    }
+
+    private void assertPowerPolicyGroupUnset() {
+        assertWithMessage("Current power policy group id").that(
+                mService.getCurrentPowerPolicyGroupId()).isNull();
     }
 
     private void assertPowerPolicyRequestRemoved() {

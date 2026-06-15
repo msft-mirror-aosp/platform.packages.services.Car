@@ -1799,7 +1799,7 @@ Result<bool> CarPowerPolicyServer::applyPowerPolicyInternal(const std::string& p
 
 Result<void> CarPowerPolicyServer::setPowerPolicyGroupInternal(const std::string& groupId) {
     std::lock_guard<std::mutex> lock(mMutex);
-    if (!mPolicyManager.isPowerPolicyGroupAvailable(groupId)) {
+    if (!groupId.empty() && !mPolicyManager.isPowerPolicyGroupAvailable(groupId)) {
         return Error(EX_ILLEGAL_ARGUMENT)
                 << StringPrintf("Power policy group(%s) is not available", groupId.c_str());
     }
