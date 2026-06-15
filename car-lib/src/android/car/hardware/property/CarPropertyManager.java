@@ -4082,8 +4082,8 @@ public class CarPropertyManager extends CarManagerBase {
             carSubscription.propertyId = propertyId;
             carSubscription.areaIds = subscribeOption.areaIds;
             if (carSubscription.areaIds.length == 0) {
-                // Subscribe to all areaIds if not specified.
-                carSubscription.areaIds = carPropertyConfig.getAreaIds();
+                // Subscribe to all readable areaIds if not specified.
+                carSubscription.areaIds = getReadableAreaIds(carPropertyConfig);
             }
             carSubscription.enableVariableUpdateRate =
                     subscribeOption.enableVariableUpdateRate;
@@ -4096,6 +4096,19 @@ public class CarPropertyManager extends CarManagerBase {
                     mFeatureFlags, carPropertyConfig, carSubscription));
         }
         return output;
+    }
+
+    private int[] getReadableAreaIds(CarPropertyConfig<?> config) {
+        int[] areaIds = config.getAreaIds();
+        IntArray readable = new IntArray(areaIds.length);
+        for (int areaId : areaIds) {
+            int access = config.getAreaIdConfig(areaId).getAccess();
+            if (access == CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ
+                    || access == CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE) {
+                readable.add(areaId);
+            }
+        }
+        return readable.toArray();
     }
 
     /**

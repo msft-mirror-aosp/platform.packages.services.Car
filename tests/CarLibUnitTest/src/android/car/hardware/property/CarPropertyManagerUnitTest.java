@@ -256,24 +256,45 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
         when(mContext.checkSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE))
                 .thenReturn(PackageManager.PERMISSION_GRANTED);
 
-        mContinuousCarPropertyConfig = CarPropertyConfig.newBuilder(Integer.class,
-                VENDOR_CONTINUOUS_PROPERTY, VEHICLE_AREA_TYPE_GLOBAL)
-                .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS)
-                .setMinSampleRate(MIN_UPDATE_RATE_HZ)
-                .setMaxSampleRate(MAX_UPDATE_RATE_HZ)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(0)
-                        .setSupportVariableUpdateRate(true).build())
-                .build();
-        mOnChangeCarPropertyConfig = CarPropertyConfig.newBuilder(Integer.class,
-                VENDOR_ON_CHANGE_PROPERTY, VEHICLE_AREA_TYPE_GLOBAL)
-                .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(0).build())
-                .build();
-        mStaticCarPropertyConfig = CarPropertyConfig.newBuilder(Integer.class,
-                VENDOR_STATIC_PROPERTY, VEHICLE_AREA_TYPE_GLOBAL)
-                .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(0).build())
-                .build();
+        mContinuousCarPropertyConfig =
+                CarPropertyConfig.newBuilder(
+                                Integer.class, VENDOR_CONTINUOUS_PROPERTY, VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS)
+                        .setMinSampleRate(MIN_UPDATE_RATE_HZ)
+                        .setMaxSampleRate(MAX_UPDATE_RATE_HZ)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Integer>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .setSupportVariableUpdateRate(true)
+                                        .build())
+                        .build();
+        mOnChangeCarPropertyConfig =
+                CarPropertyConfig.newBuilder(
+                                Integer.class, VENDOR_ON_CHANGE_PROPERTY, VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Integer>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .build();
+        mStaticCarPropertyConfig =
+                CarPropertyConfig.newBuilder(
+                                Integer.class, VENDOR_STATIC_PROPERTY, VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Integer>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .build();
 
         when(mICarProperty.getPropertyConfigList(any())).thenAnswer((invocation) -> {
             Object[] args = invocation.getArguments();
@@ -2847,12 +2868,22 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
                 new CarPropertyEvent(CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE,
                         almostFreshValue)
         );
-        CarPropertyConfig config = CarPropertyConfig.newBuilder(Float.class, HVAC_TEMPERATURE_SET,
-                        VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Float>(0).build())
-                .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS)
-                .setMinSampleRate(0f)
-                .setMaxSampleRate(10f).build();
+        CarPropertyConfig config =
+                CarPropertyConfig.newBuilder(
+                                Float.class,
+                                HVAC_TEMPERATURE_SET,
+                                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Float>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .setChangeMode(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS)
+                        .setMinSampleRate(0f)
+                        .setMaxSampleRate(10f)
+                        .build();
         addCarPropertyConfig(config);
         ICarPropertyEventListener listener = getCarPropertyEventListener();
         ArgumentCaptor<CarPropertyValue> valueCaptor =
@@ -3345,9 +3376,19 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
     @Test
     public void testOnErrorEvent_callbackIsCalledWithErrorEvent() throws RemoteException {
         List<CarPropertyEvent> eventList = createErrorCarPropertyEventList();
-        CarPropertyConfig config = CarPropertyConfig.newBuilder(Float.class, HVAC_TEMPERATURE_SET,
-                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Float>(0).build()).build();
+        CarPropertyConfig config =
+                CarPropertyConfig.newBuilder(
+                                Float.class,
+                                HVAC_TEMPERATURE_SET,
+                                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Float>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .build();
         addCarPropertyConfig(config);
         ICarPropertyEventListener listener = getCarPropertyEventListener();
 
@@ -3361,9 +3402,19 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
     @Test
     public void testOnChangeEvent_callbackIsCalledWithEvent() throws RemoteException {
         List<CarPropertyEvent> eventList = createCarPropertyEventList();
-        CarPropertyConfig config = CarPropertyConfig.newBuilder(Float.class, HVAC_TEMPERATURE_SET,
-                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Float>(0).build()).build();
+        CarPropertyConfig config =
+                CarPropertyConfig.newBuilder(
+                                Float.class,
+                                HVAC_TEMPERATURE_SET,
+                                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Float>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .build();
         addCarPropertyConfig(config);
         ICarPropertyEventListener listener = getCarPropertyEventListener();
         ArgumentCaptor<CarPropertyValue> value = ArgumentCaptor.forClass(CarPropertyValue.class);
@@ -3396,9 +3447,19 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
                 CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, value);
 
         List<CarPropertyEvent> eventList = List.of(carPropertyEvent);
-        CarPropertyConfig config = CarPropertyConfig.newBuilder(Float.class, HVAC_TEMPERATURE_SET,
-                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Float>(0).build()).build();
+        CarPropertyConfig config =
+                CarPropertyConfig.newBuilder(
+                                Float.class,
+                                HVAC_TEMPERATURE_SET,
+                                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Float>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .build();
         addCarPropertyConfig(config);
         ICarPropertyEventListener listener = getCarPropertyEventListener();
         ArgumentCaptor<CarPropertyValue> captor = ArgumentCaptor.forClass(CarPropertyValue.class);
@@ -3431,9 +3492,19 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
                 CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, value);
 
         List<CarPropertyEvent> eventList = List.of(carPropertyEvent);
-        CarPropertyConfig config = CarPropertyConfig.newBuilder(Float.class, HVAC_TEMPERATURE_SET,
-                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Float>(0).build()).build();
+        CarPropertyConfig config =
+                CarPropertyConfig.newBuilder(
+                                Float.class,
+                                HVAC_TEMPERATURE_SET,
+                                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Float>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .build();
         addCarPropertyConfig(config);
         ICarPropertyEventListener listener = getCarPropertyEventListener();
         ArgumentCaptor<CarPropertyValue> captor = ArgumentCaptor.forClass(CarPropertyValue.class);
@@ -3463,9 +3534,19 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
                 CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, value);
 
         List<CarPropertyEvent> eventList = List.of(carPropertyEvent);
-        CarPropertyConfig config = CarPropertyConfig.newBuilder(Float.class, HVAC_TEMPERATURE_SET,
-                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
-                .addAreaIdConfig(new AreaIdConfig.Builder<Float>(0).build()).build();
+        CarPropertyConfig config =
+                CarPropertyConfig.newBuilder(
+                                Float.class,
+                                HVAC_TEMPERATURE_SET,
+                                VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)
+                        .setAccess(CarPropertyConfig.VEHICLE_PROPERTY_ACCESS_READ_WRITE)
+                        .addAreaIdConfig(
+                                new AreaIdConfig.Builder<Float>(
+                                                CarPropertyConfig
+                                                        .VEHICLE_PROPERTY_ACCESS_READ_WRITE,
+                                                0)
+                                        .build())
+                        .build();
         addCarPropertyConfig(config);
         ICarPropertyEventListener listener = getCarPropertyEventListener();
         ArgumentCaptor<CarPropertyValue> captor = ArgumentCaptor.forClass(CarPropertyValue.class);
