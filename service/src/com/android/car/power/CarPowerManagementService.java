@@ -1029,6 +1029,11 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private void handleWaitForVhal(CpmsState state) {
         @CarPowerManager.CarPowerState int carPowerStateListenerState =
                 state.mCarPowerStateListenerState;
+        if (carPowerStateListenerState == CarPowerManager.STATE_SHUTDOWN_CANCELLED
+                || carPowerStateListenerState == CarPowerManager.STATE_SUSPEND_EXIT
+                || carPowerStateListenerState == CarPowerManager.STATE_HIBERNATION_EXIT) {
+            releaseSleepLock();
+        }
         // TODO(b/177478420): Restore Wifi, Audio, Location, and Bluetooth, if they are artificially
         // modified for S2R.
         mSilentModeHandler.querySilentModeHwState();
@@ -1053,7 +1058,6 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 synchronized (mLock) {
                     mShutdownOnNextSuspend = false; // This cancels the "NextSuspend"
                     mIsEmergencyShutdown = false; // TODO add cancel test
-                    releaseSleepLockLocked();
                 }
                 mHal.sendShutdownCancel();
                 Slogf.d(TAG, "reset mIsEmergencyShutdown");
@@ -1061,12 +1065,10 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             case CarPowerManager.STATE_SUSPEND_EXIT:
                 lastShutdownState = CarRemoteAccessManager.NEXT_POWER_STATE_SUSPEND_TO_RAM;
                 mHal.sendSleepExit();
-                releaseSleepLock();
                 break;
             case CarPowerManager.STATE_HIBERNATION_EXIT:
                 lastShutdownState = CarRemoteAccessManager.NEXT_POWER_STATE_SUSPEND_TO_DISK;
                 mHal.sendHibernationExit();
-                releaseSleepLock();
                 break;
             default:
                 Slogf.w(TAG, "Invalid action when handling wait for VHAL: %d",
@@ -3646,6 +3648,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         boolean isSuspendToDisk = suspendTarget.equals("Suspend-to-Disk");
         long retryIntervalMs = INITIAL_SUSPEND_RETRY_INTERVAL_MS;
         long totalWaitDurationMs = 0;
+        releaseSleepLock();
+
         while (true) {
             long suspendStartTime = SystemClock.elapsedRealtime();
             Slogf.i(TAG, "Entering %s", suspendTarget);
