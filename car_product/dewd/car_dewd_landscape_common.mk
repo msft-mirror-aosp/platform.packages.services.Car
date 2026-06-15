@@ -13,10 +13,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-PRODUCT_PACKAGES += \
-    StubCarLauncher // TODO(b/432217693) remove once dedicated visibility barrier is present
+PRODUCT_PACKAGES_DEBUG += \
+    InitialLauncherWidgetsRRO \
+    LeftNavBarSysUiRRO \
+    LeftNavBarWindowRRO
 
 PRODUCT_COPY_FILES += \
     packages/services/Car/car_product/dewd/car_dewd_hardware.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/car_dewd_hardware.xml
 
-$(call inherit-product, packages/services/Car/car_product/dewd/rro/rro.mk)
+# Product packages
+PRODUCT_PACKAGES += \
+    CarUpdatableDewdRRO
+
+$(call inherit-product-if-exists, packages/apps/Car/References/scalable-ui/dewd_reference.mk)
