@@ -484,8 +484,10 @@ public final class CarPropertyManagerTest extends CarApiTestBase {
             }
         } finally {
             running.set(false);
-            executor.shutdownNow();
-            executor.awaitTermination(5, TimeUnit.SECONDS);
+            executor.shutdown();
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
         }
     }
 
