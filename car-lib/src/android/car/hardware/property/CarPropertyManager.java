@@ -78,6 +78,7 @@ import com.android.car.internal.property.GetPropertyConfigListResult;
 import com.android.car.internal.property.GetSetValueResult;
 import com.android.car.internal.property.GetSetValueResultList;
 import com.android.car.internal.property.IAsyncPropertyResultCallback;
+import com.android.car.internal.property.ICancellationSignal;
 import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.InputSanitizationUtils;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
@@ -3194,23 +3195,24 @@ public class CarPropertyManager extends CarManagerBase {
      * <p>When the signal is cancelled, car service will remove the stored state for the specified
      * pending request IDs and ignore all the future results.
      */
-    private void setOnCancelListener(CancellationSignal cancellationSignal,
-            List<Integer> requestIds) {
-        cancellationSignal.setOnCancelListener(() -> {
-            int[] requestIdsArray = new int[requestIds.size()];
-            synchronized (mLock) {
-                for (int i = 0; i < requestIds.size(); i++) {
-                    int requestId = requestIds.get(i);
-                    requestIdsArray[i] = requestId;
-                    mRequestIdToAsyncRequestInfo.remove(requestId);
-                }
-            }
-            try {
-                mService.cancelRequests(requestIdsArray);
-            } catch (RemoteException e) {
-                handleRemoteExceptionFromCarService(e);
-            }
-        });
+    private void setOnCancelListener(
+            CancellationSignal cancellationSignal,
+            List<Integer> requestIds,
+            ICancellationSignal remoteToken) {
+        cancellationSignal.setOnCancelListener(
+                () -> {
+                    synchronized (mLock) {
+                        for (int i = 0; i < requestIds.size(); i++) {
+                            int requestId = requestIds.get(i);
+                            mRequestIdToAsyncRequestInfo.remove(requestId);
+                        }
+                    }
+                    try {
+                        remoteToken.cancel();
+                    } catch (RemoteException e) {
+                        handleRemoteExceptionFromCarService(e);
+                    }
+                });
     }
 
     @Hide
@@ -3338,12 +3340,16 @@ public class CarPropertyManager extends CarManagerBase {
         List<Integer> requestIds = storePendingRequestInfo(getPropertyRequests, callbackExecutor,
                 getPropertyCallback);
 
+        ICancellationSignal remoteToken = null;
         try {
             if (DBG) {
                 Slog.d(TAG, "calling CarPropertyService.getPropertiesAsync");
             }
-            mService.getPropertiesAsync(new AsyncPropertyServiceRequestList(
-                    getPropertyServiceRequests), mAsyncPropertyResultCallback, timeoutInMs);
+            remoteToken =
+                    mService.getPropertiesAsync(
+                            new AsyncPropertyServiceRequestList(getPropertyServiceRequests),
+                            mAsyncPropertyResultCallback,
+                            timeoutInMs);
             if (DBG) {
                 Slog.d(TAG, "CarPropertyService.getPropertiesAsync succeed");
             }
@@ -3354,8 +3360,8 @@ public class CarPropertyManager extends CarManagerBase {
             clearRequestIdToAsyncRequestInfo(getPropertyRequests);
             throw e;
         }
-        if (cancellationSignal != null) {
-            setOnCancelListener(cancellationSignal, requestIds);
+        if (cancellationSignal != null && remoteToken != null) {
+            setOnCancelListener(cancellationSignal, requestIds, remoteToken);
         }
     }
 
@@ -3458,12 +3464,16 @@ public class CarPropertyManager extends CarManagerBase {
         List<Integer> requestIds = storePendingRequestInfo(setPropertyRequests, callbackExecutor,
                 setPropertyCallback);
 
+        ICancellationSignal remoteToken = null;
         try {
             if (DBG) {
                 Slog.d(TAG, "calling CarPropertyService.setPropertiesAsync");
             }
-            mService.setPropertiesAsync(new AsyncPropertyServiceRequestList(
-                    setPropertyServiceRequests), mAsyncPropertyResultCallback, timeoutInMs);
+            remoteToken =
+                    mService.setPropertiesAsync(
+                            new AsyncPropertyServiceRequestList(setPropertyServiceRequests),
+                            mAsyncPropertyResultCallback,
+                            timeoutInMs);
             if (DBG) {
                 Slog.d(TAG, "CarPropertyService.setPropertiesAsync succeed");
             }
@@ -3474,8 +3484,8 @@ public class CarPropertyManager extends CarManagerBase {
             clearRequestIdToAsyncRequestInfo(setPropertyRequests);
             throw e;
         }
-        if (cancellationSignal != null) {
-            setOnCancelListener(cancellationSignal, requestIds);
+        if (cancellationSignal != null && remoteToken != null) {
+            setOnCancelListener(cancellationSignal, requestIds, remoteToken);
         }
     }
 
