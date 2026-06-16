@@ -105,3 +105,8 @@ $(call inherit-product-if-exists, packages/apps/Car/SystemUI/samples/systemui_sa
 
 # Displaycompat
 $(call inherit-product, packages/services/Car/car_product/displaycompat/display_compat_product.mk)
+
+# Scalable UI configuration
+ifneq ($(FORCE_SKIP_DEWD_LANDSCAPE_CONFIG), true)
+$(call inherit-product, packages/services/Car/car_product/dewd/car_dewd_landscape_common.mk)
+endif

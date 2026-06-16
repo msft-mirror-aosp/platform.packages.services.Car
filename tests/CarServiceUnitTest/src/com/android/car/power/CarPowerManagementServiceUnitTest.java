@@ -288,7 +288,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
             .spyStatic(ActivityManagerHelper.class)
             .spyStatic(VoiceInteractionHelper.class)
             .spyStatic(AppOpsManagerHelper.class)
-            .spyStatic(PowerManagerHelper.class);
+            .spyStatic(PowerManagerHelper.class)
+            .spyStatic(com.android.server.power.feature.flags.Flags.class);
     }
 
     @Before
@@ -4030,6 +4031,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         public void waitForDeepSleepEntry(long waitTimeoutMs) throws InterruptedException {
             waitForSemaphore(mSleepWait, waitTimeoutMs);
         }
+
+        void wakeup() {
+            mSleepExitWait.release();
+        }
     }
 
     private static final class MockWakeLockInterface implements WakeLockInterface {
@@ -4411,5 +4416,132 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
         assertThrows(IllegalArgumentException.class,
                 () -> mService.removePowerPolicy(activePolicy));
+    }
+
+    @Test
+    public void testSleepLockReleasedBeforeSuspendAndOnSuspendExit() throws Exception {
+        doReturn(true).when(() ->
+                com.android.server.power.feature.flags.Flags.partialSleepWakelocks());
+        when(mCarSleepLock.isHeld()).thenReturn(true);
+
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_EXIT);
+
+        // Transition to ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        // Request suspend
+        mPowerHal.setCurrentPowerState(
+                new PowerState(
+                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.SLEEP_IMMEDIATELY));
+
+        // Wait for CPMS to finish preparation and send SET_DEEP_SLEEP_ENTRY to HAL
+        mPowerSignalListener.waitFor(
+                PowerHalService.SET_DEEP_SLEEP_ENTRY, WAIT_TIMEOUT_MS);
+
+        // SleepLock should be acquired during preparation
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS)).acquire(anyLong());
+
+        // Send the finished signal from HAL to CPMS to trigger suspend
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.FINISHED, 0));
+
+        // Wait for sleep entry (blocks in enterDeepSleep)
+        mSystemStateInterface.waitForDeepSleepEntry(WAIT_TIMEOUT_MS);
+
+        // Verify SleepLock is released BEFORE suspend (in suspendWithRetries)
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS)).release();
+
+        // Wake up
+        mSystemStateInterface.wakeup();
+        mPowerSignalListener.waitFor(
+                PowerHalService.SET_DEEP_SLEEP_EXIT, WAIT_TIMEOUT_MS);
+
+        // Verify SleepLock is released again on resume (early in handleWaitForVhal)
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS).times(2)).release();
+    }
+
+    @Test
+    public void testSleepLockReleasedOnCancel() throws Exception {
+        doReturn(true).when(() ->
+                com.android.server.power.feature.flags.Flags.partialSleepWakelocks());
+
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_CANCELLED);
+
+        // Start in ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        // Request shutdown/suspend (starts preparation)
+        mPowerHal.setCurrentPowerState(
+                new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+
+        // Verify SleepLock is acquired during preparation
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS)).acquire(anyLong());
+
+        // Cancel shutdown
+        mPowerHal.setCurrentPowerState(
+                new PowerState(VehicleApPowerStateReq.CANCEL_SHUTDOWN, 0));
+
+        // Wait for cancel to complete
+        mPowerSignalListener.waitFor(
+                PowerHalService.SET_SHUTDOWN_CANCELLED, WAIT_TIMEOUT_MS);
+
+        // Verify SleepLock is released on cancel (early in handleWaitForVhal)
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS)).release();
+    }
+
+    @Test
+    public void testSleepLockReleasedBeforeHibernationAndOnResume() throws Exception {
+        setStopProcessBeforeSuspendToDisk(true);
+        setChangeSwapDuringSuspendToDiskToFalse();
+        when(mResources.getString(R.string.config_suspend_to_disk_memory_savings))
+                .thenReturn("none");
+        doReturn(true).when(() ->
+                com.android.server.power.feature.flags.Flags.partialSleepWakelocks());
+        when(mCarSleepLock.isHeld()).thenReturn(true);
+
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_HIBERNATION_ENTRY);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_HIBERNATION_EXIT);
+
+        // Transition to ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        // Request hibernation
+        mPowerHal.setCurrentPowerState(
+                new PowerState(
+                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.HIBERNATE_IMMEDIATELY));
+
+        // Wait for CPMS to finish preparation and send SET_HIBERNATION_ENTRY to HAL
+        mPowerSignalListener.waitFor(
+                PowerHalService.SET_HIBERNATION_ENTRY, WAIT_TIMEOUT_MS);
+
+        // SleepLock should be acquired during preparation
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS)).acquire(anyLong());
+
+        // Send the finished signal from HAL to CPMS to trigger hibernation
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.FINISHED, 0));
+
+        // Wait for sleep entry (blocks in enterHibernation)
+        mSystemStateInterface.waitForDeepSleepEntry(WAIT_TIMEOUT_MS);
+
+        // Verify SleepLock is released BEFORE hibernation (in suspendWithRetries)
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS)).release();
+
+        // Wake up
+        mSystemStateInterface.wakeup();
+        mPowerSignalListener.waitFor(
+                PowerHalService.SET_HIBERNATION_EXIT, WAIT_TIMEOUT_MS);
+
+        // Verify SleepLock is released again on resume (early in handleWaitForVhal)
+        verify(mCarSleepLock, timeout(WAIT_TIMEOUT_MS).times(2)).release();
     }
 }

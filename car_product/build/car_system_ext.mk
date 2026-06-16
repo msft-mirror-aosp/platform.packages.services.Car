@@ -53,3 +53,13 @@ PRODUCT_SYSTEM_EXT_PROPERTIES += \
     ro.carrier=unknown \
     ro.com.android.dataroaming?=true \
     ro.hardware.type=automotive \
+
+# Scalable UI configuration
+ifneq ($(FORCE_SKIP_DEWD_LANDSCAPE_CONFIG), true)
+PRODUCT_PACKAGES += \
+    CarSystemUIDewdLandRRO \
+    StubCarLauncher \
+    CarFrameworkDewdRRO \
+    CarSystemUIDewdUIRRO \
+    CarNotificationDewdRRO
+endif

@@ -16,7 +16,6 @@
 
 package com.android.car.user;
 
-import static android.car.feature.Flags.FLAG_SUPPORTS_SECURE_PASSENGER_USERS;
 import static android.car.test.mocks.AndroidMockitoHelper.mockAmStartUserInBackground;
 import static android.car.test.mocks.AndroidMockitoHelper.mockAmStartUserInBackgroundVisibleOnDisplay;
 import static android.car.test.mocks.AndroidMockitoHelper.mockAmSwitchUser;
@@ -2724,27 +2723,11 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    public void testStartUser_securePassenger_unsupported() throws Exception {
-        doReturn(true).when(() -> LockPatternHelper.isSecure(any(), anyInt()));
-        initUserAndDisplay(TEST_USER_ID, TEST_DISPLAY_ID);
-
-        mSetFlagsRule.disableFlags(FLAG_SUPPORTS_SECURE_PASSENGER_USERS);
-        UserStartRequest request = new UserStartRequest.Builder(UserHandle.of(TEST_USER_ID))
-                .setDisplayId(TEST_DISPLAY_ID).build();
-        startUser(request, mUserStartResultCallbackImpl);
-
-        assertThat(getUserStartResponse().getStatus())
-                .isEqualTo(UserStartResponse.STATUS_UNSUPPORTED_PLATFORM_FAILURE);
-        assertThat(getUserStartResponse().isSuccess()).isFalse();
-    }
-
-    @Test
     public void testStartUser_securePassenger_supported() throws Exception {
         doReturn(false).when(() -> StorageManagerHelper.isUserStorageUnlocked(TEST_USER_ID));
         doReturn(true).when(() -> LockPatternHelper.isSecure(any(), anyInt()));
         initUserAndDisplay(TEST_USER_ID, TEST_DISPLAY_ID);
 
-        mSetFlagsRule.enableFlags(FLAG_SUPPORTS_SECURE_PASSENGER_USERS);
         UserStartRequest request = new UserStartRequest.Builder(UserHandle.of(TEST_USER_ID))
                 .setDisplayId(TEST_DISPLAY_ID).build();
         startUser(request, mUserStartResultCallbackImpl);
@@ -2760,7 +2743,6 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         doReturn(true).when(() -> LockPatternHelper.isSecure(any(), anyInt()));
         initUserAndDisplay(TEST_USER_ID, TEST_DISPLAY_ID);
 
-        mSetFlagsRule.enableFlags(FLAG_SUPPORTS_SECURE_PASSENGER_USERS);
         UserStartRequest request = new UserStartRequest.Builder(UserHandle.of(TEST_USER_ID))
                 .setDisplayId(TEST_DISPLAY_ID).build();
         startUser(request, mUserStartResultCallbackImpl);

@@ -17,6 +17,7 @@
 package com.android.car.vms;
 
 import static org.junit.Assert.assertEquals;
+import static com.google.common.truth.Truth.assertThat;
 
 import android.car.vms.VmsLayer;
 import android.hardware.automotive.vehicle.VmsBaseMessageIntegerValuesIndex;
@@ -92,7 +93,7 @@ public class VmsHalServiceSubscriptionEventTest extends MockedVmsTestBase {
             int version = v[start++];
             receivedLayers.add(new VmsLayer(type, subtype, version));
         }
-        assertEquals(new HashSet<>(layers), new HashSet<>(receivedLayers));
+        assertThat(receivedLayers).containsExactlyElementsIn(layers);
     }
 
     /**

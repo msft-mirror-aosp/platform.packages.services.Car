@@ -2381,12 +2381,6 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             return UserStartResponse.STATUS_USER_DOES_NOT_EXIST;
         }
 
-        if (!Flags.supportsSecurePassengerUsers() && LockPatternHelper.isSecure(mContext, userId)) {
-            // Passenger lock screen not currently supported - reject user start
-            Slogf.w(TAG, "Secure user %d cannot be started as a passenger", userId);
-            return UserStartResponse.STATUS_UNSUPPORTED_PLATFORM_FAILURE;
-        }
-
         // If the specified display is not a valid display for assigning user to.
         // Note: In passenger only system, users will be allowed on the DEFAULT_DISPLAY.
         if (displayId == Display.DEFAULT_DISPLAY) {
@@ -2416,7 +2410,7 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             return UserStartResponse.STATUS_USER_ASSIGNED_TO_ANOTHER_DISPLAY;
         }
 
-        if (Flags.supportsSecurePassengerUsers() && LockPatternHelper.isSecure(mContext, userId)
+        if (LockPatternHelper.isSecure(mContext, userId)
                 && StorageManagerHelper.isUserStorageUnlocked(userId)) {
             if (DBG) {
                 Slogf.d(TAG,
