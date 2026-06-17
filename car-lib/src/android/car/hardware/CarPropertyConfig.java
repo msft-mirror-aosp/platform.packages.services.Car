@@ -25,6 +25,7 @@ import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.RemovedFromApi;
 import android.annotation.SystemApi;
 import android.car.VehicleAreaType;
 import android.car.VehicleAreaType.VehicleAreaTypeValue;
@@ -649,8 +650,9 @@ public final class CarPropertyConfig<T> implements Parcelable {
          * function.
          *
          * @return Builder<T>
-         * @removed - use {@link #addAreaIdConfig(AreaIdConfig)} instead.
+         * @deprecated use {@link #addAreaIdConfig(AreaIdConfig)} instead.
          */
+        @RemovedFromApi
         @Deprecated
         public Builder<T> addAreas(int[] areaIds) {
             for (int areaId : areaIds) {
@@ -669,8 +671,9 @@ public final class CarPropertyConfig<T> implements Parcelable {
          * function.
          *
          * @return Builder<T>
-         * @removed - use {@link #addAreaIdConfig(AreaIdConfig)} instead.
+         * @deprecated use {@link #addAreaIdConfig(AreaIdConfig)} instead.
          */
+        @RemovedFromApi
         @Deprecated
         public Builder<T> addArea(int areaId) {
             AreaIdConfig.Builder<T> areaIdConfigBuilder =
@@ -687,8 +690,9 @@ public final class CarPropertyConfig<T> implements Parcelable {
          * function.
          *
          * @return Builder<T>
-         * @removed - use {@link #addAreaIdConfig(AreaIdConfig)} instead.
+         * @deprecated use {@link #addAreaIdConfig(AreaIdConfig)} instead.
          */
+        @RemovedFromApi
         @Deprecated
         public Builder<T> addAreaConfig(int areaId, T min, T max) {
             AreaIdConfig.Builder<T> areaIdConfigBuilder =
