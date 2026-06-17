@@ -77,6 +77,7 @@ import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
 import com.android.car.internal.property.PropIdAreaId;
 import com.android.car.internal.property.RawPropertyValue;
+import com.android.car.internal.util.FunctionalUtils.ThrowingRunnable;
 import com.android.car.internal.util.Lists;
 import com.android.car.logging.HistogramFactoryInterface;
 import com.android.modules.expresslog.Histogram;
@@ -95,7 +96,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -2090,29 +2091,12 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
                 .when(mContext)
                 .checkCallingOrSelfPermission(Car.PERMISSION_READ_PROPERTY_VENDOR_ERROR_CODE);
 
-        Executor executor = Executors.newFixedThreadPool(16);
-        for (int i = 0; i < 16; i++) {
-            executor.execute(() -> {
-                mService.setProperty(
-                        new CarPropertyValue(WRITE_ONLY_INT_PROPERTY_ID, GLOBAL_AREA_ID,
-                                Integer.valueOf(11)),
-                        mICarPropertyEventListener);
-                finishCd.countDown();
-            });
-        }
-
-        // Wait until 16 requests are ongoing.
-        startCd.await(10, TimeUnit.SECONDS);
-
-        // The 17th request must throw exception.
-        Exception e = assertThrows(ServiceSpecificException.class, () -> mService.getProperty(
-                CONTINUOUS_READ_ONLY_PROPERTY_ID, /* areaId= */ 0));
-        assertThat(((ServiceSpecificException) e).errorCode).isEqualTo(SYNC_OP_LIMIT_TRY_AGAIN);
-
-        // Unblock the operations.
-        returnCd.countDown();
-        assertWithMessage("All setProperty operations finished within 10 seconds")
-                .that(finishCd.await(10, TimeUnit.SECONDS)).isTrue();
+        runWithSyncOperationLimit(startCd, finishCd, returnCd, () -> {
+            // The 17th request must throw exception.
+            Exception e = assertThrows(ServiceSpecificException.class, () -> mService.getProperty(
+                    CONTINUOUS_READ_ONLY_PROPERTY_ID, /* areaId= */ 0));
+            assertThat(((ServiceSpecificException) e).errorCode).isEqualTo(SYNC_OP_LIMIT_TRY_AGAIN);
+        });
     }
 
     @Test
@@ -2730,42 +2714,58 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
                 .setProperty(any());
 
         // Start 16 concurrent sync operations to reach the limit
-        Executor executor = Executors.newFixedThreadPool(16);
-        for (int i = 0; i < 16; i++) {
-            executor.execute(
-                    () -> {
-                        mService.setProperty(
-                                new CarPropertyValue<>(
-                                        WRITE_ONLY_INT_PROPERTY_ID,
-                                        GLOBAL_AREA_ID,
-                                        Integer.valueOf(11)),
-                                mICarPropertyEventListener);
-                        finishCd.countDown();
-                    });
+        runWithSyncOperationLimit(startCd, finishCd, returnCd, () -> {
+            // Now call getAndDispatchInitialValue
+            ICarPropertyEventListener mockListener = createMockEventListener();
+            List<PropIdAreaId> propIdAreaIds = List.of(newPropIdAreaId(SPEED_ID, 0));
+
+            mService.getAndDispatchInitialValue(propIdAreaIds, mockListener);
+
+            // Verify that the listener receives a CarPropertyEvent with STATUS_AVAILABLE
+            verify(mockListener, timeout(DEFAULT_CALLBACK_TIMEOUT))
+                    .onEvent(mPropertyEventCaptor.capture());
+
+            List<CarPropertyEvent> events = mPropertyEventCaptor.getValue();
+
+            assertThat(events).hasSize(1);
+            assertThat(events.get(0).getCarPropertyValue().getStatus())
+                    .isEqualTo(CarPropertyValue.STATUS_AVAILABLE);
+        });
+    }
+
+    // Runs a test action under conditions where the sync operation limit of the service
+    // has been reached by executing 16 blocking concurrent setProperty operations, and
+    // ensures proper cleanup of executor services and latches.
+    private void runWithSyncOperationLimit(CountDownLatch startCd, CountDownLatch finishCd,
+            CountDownLatch returnCd, ThrowingRunnable testAction) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(16);
+        try {
+            for (int i = 0; i < 16; i++) {
+                executor.execute(() -> {
+                    mService.setProperty(
+                            new CarPropertyValue<>(WRITE_ONLY_INT_PROPERTY_ID, GLOBAL_AREA_ID,
+                                    Integer.valueOf(11)),
+                            mICarPropertyEventListener);
+                    finishCd.countDown();
+                });
+            }
+
+            // Wait until 16 requests are ongoing.
+            startCd.await(10, TimeUnit.SECONDS);
+
+            testAction.run();
+
+            // Unblock the operations.
+            returnCd.countDown();
+            assertWithMessage("All setProperty operations finished within 10 seconds")
+                    .that(finishCd.await(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            returnCd.countDown();
+            executor.shutdown();
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
         }
-
-        // Wait until 16 requests are ongoing
-        startCd.await(10, TimeUnit.SECONDS);
-
-        // Now call getAndDispatchInitialValue
-        ICarPropertyEventListener mockListener = createMockEventListener();
-        List<PropIdAreaId> propIdAreaIds = List.of(newPropIdAreaId(SPEED_ID, 0));
-
-        mService.getAndDispatchInitialValue(propIdAreaIds, mockListener);
-
-        // Verify that the listener receives a CarPropertyEvent with STATUS_AVAILABLE
-        verify(mockListener, timeout(DEFAULT_CALLBACK_TIMEOUT))
-                .onEvent(mPropertyEventCaptor.capture());
-
-        List<CarPropertyEvent> events = mPropertyEventCaptor.getValue();
-
-        assertThat(events).hasSize(1);
-        assertThat(events.get(0).getCarPropertyValue().getStatus())
-                .isEqualTo(CarPropertyValue.STATUS_AVAILABLE);
-
-        // Unblock the operations
-        returnCd.countDown();
-        finishCd.await(10, TimeUnit.SECONDS);
     }
 
     private ICarPropertyEventListener createMockEventListener() {

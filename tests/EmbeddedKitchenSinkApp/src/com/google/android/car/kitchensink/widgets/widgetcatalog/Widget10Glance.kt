@@ -26,6 +26,8 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.text.TextAlign
 
 class Widget10Receiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = Widget10Glance()
@@ -35,7 +37,10 @@ class Widget10Glance : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Widget 10 (Glance)")
+                Text(
+                    text = "Widget 10\nJetpack Glance (Compose)",
+                    style = TextStyle(textAlign = TextAlign.Center)
+                )
             }
         }
     }

@@ -132,6 +132,7 @@ android.car.app CarActivityManager int ERROR_CODE_ACTIVITY_NOT_FOUND
 android.car.app CarActivityManager int LAUNCH_BEHAVIOR_DEFAULT
 android.car.app CarActivityManager int LAUNCH_BEHAVIOR_REMAIN_IN_SOURCE_ROOT_TASK
 android.car.app CarActivityManager int LAUNCH_BEHAVIOR_REPARENT_TO_SOURCE_ROOT_TASK
+android.car.app CarActivityManager void getCarTaskViewController(Context hostContext, CarTaskViewControllerHostLifecycle carTaskViewControllerHostLifecycle, Executor callbackExecutor, CarTaskViewControllerCallback carTaskViewControllerCallback)
 android.car.app CarActivityManager void onCarDisconnected()
 android.car.app CarActivityManager void onRootTaskAppeared(String name, ActivityManager.RunningTaskInfo taskInfo, IBinder rootTaskToken)
 android.car.app CarActivityManager void onRootTaskCreated(String name, ActivityManager.RunningTaskInfo taskInfo, IBinder token)
