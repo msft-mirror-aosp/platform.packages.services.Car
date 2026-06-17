@@ -36,26 +36,3 @@ runtime_resource_overlay {
         "oem-token-lib",
     ],
 }
-
-runtime_resource_overlay {
-    name: "OEMDesignTokenCwFrameworkResRRO",
-    resource_dirs: [
-        "res",
-    ],
-    certificate: "platform",
-    manifest: "AndroidManifest.xml",
-    sdk_version: "current",
-    aaptflags: [
-        "--no-resource-deduping",
-        "--no-resource-removal",
-    ],
-    resource_libs: [
-        "token-shared-lib-prebuilt",
-    ],
-    static_libs: [
-        "CwBase",
-        "oem-token-lib",
-    ],
-    overrides: ["OEMDesignTokenFrameworkResRRO"],
-}
-
