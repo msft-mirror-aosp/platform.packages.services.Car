@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (C) 2025 The Android Open Source Project
+<!-- Copyright (C) 2026 The Android Open Source Project
 
  Licensed under the Apache License, Version 2.0 (the "License");
  you may not use this file except in compliance with the License.
@@ -15,6 +15,6 @@
 -->
 
 <resources>
-    <bool name="is_light_theme">true</bool>
+    <!-- Specifies that the app theme has a dark background with light text on top -->
+    <bool name="car_ui_is_light_theme">false</bool>
 </resources>
-
