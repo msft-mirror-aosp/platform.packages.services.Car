@@ -16,6 +16,7 @@
 
 package com.google.android.car.samplerearviewservice;
 
+import android.annotation.NonNull;
 import android.app.Service;
 import android.car.Car;
 import android.car.VehicleGear;
@@ -77,6 +78,18 @@ public class SampleRearViewService extends Service {
                 }
             };
 
+    private final Car.CarServiceLifecycleListener mCarLifecycleListener =
+            new Car.CarServiceLifecycleListener() {
+                @Override
+                public void onLifecycleChanged(@NonNull Car car, boolean ready) {
+                    if (ready) {
+                        onCarServiceReady(car);
+                    } else {
+                        cleanupCarManagers();
+                    }
+                }
+            };
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -104,9 +117,15 @@ public class SampleRearViewService extends Service {
     }
 
     private void initialize() {
-        Log.i(TAG, "Initializing SampleRearViewService...");
-        mCar = Car.createCar(this);
-        mCarPropertyManager = (CarPropertyManager) mCar.getCarManager(Car.PROPERTY_SERVICE);
+        Log.i(TAG, "Initializing SampleRearViewService (async)...");
+        mCar = Car.createCar(this, /* handler= */ null,
+                Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT, mCarLifecycleListener);
+    }
+
+    private void onCarServiceReady(Car car) {
+        Log.i(TAG, "Car service is ready. Setting up managers...");
+        mCar = car;
+        mCarPropertyManager = (CarPropertyManager) car.getCarManager(Car.PROPERTY_SERVICE);
         if (mCarPropertyManager != null) {
             try {
                 int currentGear = mCarPropertyManager.getIntProperty(
@@ -121,12 +140,32 @@ public class SampleRearViewService extends Service {
             mCarPropertyManager.registerCallback(
                     mGearCallback, VehiclePropertyIds.GEAR_SELECTION, /* updateRateHz= */ 0);
         }
-        mCarUserManager = mCar.getCarManager(CarUserManager.class);
+        mCarUserManager = car.getCarManager(CarUserManager.class);
         if (mCarUserManager != null) {
             UserLifecycleEventFilter filter = new UserLifecycleEventFilter.Builder()
                     .addEventType(CarUserManager.USER_LIFECYCLE_EVENT_TYPE_UNLOCKED)
                     .build();
             mCarUserManager.addListener(getMainExecutor(), filter, mUserLifecycleListener);
+        }
+    }
+
+    private void cleanupCarManagers() {
+        Log.i(TAG, "Cleaning up Car managers...");
+        if (mCarUserManager != null) {
+            try {
+                mCarUserManager.removeListener(mUserLifecycleListener);
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "Failed to remove user lifecycle listener", e);
+            }
+            mCarUserManager = null;
+        }
+        if (mCarPropertyManager != null) {
+            try {
+                mCarPropertyManager.unregisterCallback(mGearCallback);
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "Failed to unregister gear callback", e);
+            }
+            mCarPropertyManager = null;
         }
     }
 
@@ -152,12 +191,7 @@ public class SampleRearViewService extends Service {
 
     @Override
     public void onDestroy() {
-        if (mCarUserManager != null) {
-            mCarUserManager.removeListener(mUserLifecycleListener);
-        }
-        if (mCarPropertyManager != null) {
-            mCarPropertyManager.unregisterCallback(mGearCallback);
-        }
+        cleanupCarManagers();
         if (mCar != null) {
             mCar.disconnect();
         }
