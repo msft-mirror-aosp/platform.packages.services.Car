@@ -270,6 +270,7 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_APPLY_POWER_POLICY = "apply-power-policy";
     private static final String COMMAND_DEFINE_POWER_POLICY_GROUP = "define-power-policy-group";
     private static final String COMMAND_SET_POWER_POLICY_GROUP = "set-power-policy-group";
+    private static final String COMMAND_UNSET_POWER_POLICY_GROUP = "unset-power-policy-group";
     private static final String COMMAND_REMOVE_POWER_POLICY = "remove-power-policy";
     private static final String COMMAND_REMOVE_POWER_POLICY_GROUP = "remove-power-policy-group";
     private static final String COMMAND_GET_CURRENT_POWER_POLICY = "get-current-power-policy";
@@ -422,11 +423,13 @@ class CarShellCommand extends BasicShellCommandHandler {
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_DEFINE_POWER_POLICY, PERMISSION_CAR_POWER);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_APPLY_POWER_POLICY,
                 PERMISSION_CONTROL_CAR_POWER_POLICY);
+        USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_REMOVE_POWER_POLICY,
+                PERMISSION_CONTROL_CAR_POWER_POLICY);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_DEFINE_POWER_POLICY_GROUP,
                 PERMISSION_CAR_POWER);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_SET_POWER_POLICY_GROUP,
                 PERMISSION_CONTROL_CAR_POWER_POLICY);
-        USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_REMOVE_POWER_POLICY,
+        USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_UNSET_POWER_POLICY_GROUP,
                 PERMISSION_CONTROL_CAR_POWER_POLICY);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_REMOVE_POWER_POLICY_GROUP,
                 PERMISSION_CONTROL_CAR_POWER_POLICY);
@@ -926,6 +929,9 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  Sets power policy group which is defined in "
                 + "/vendor/etc/automotive/power_policy.xml ");
         pw.printf("\t  or by %s command\n", COMMAND_DEFINE_POWER_POLICY_GROUP);
+
+        pw.printf("\t%s\n", COMMAND_UNSET_POWER_POLICY_GROUP);
+        pw.println("\t  Unsets the active power policy group.");
 
         pw.printf("\t%s\n", COMMAND_APPLY_CTS_VERIFIER_POWER_OFF_POLICY);
         pw.println("\t  Define and apply the cts_verifier_off power policy with "
@@ -1545,6 +1551,8 @@ class CarShellCommand extends BasicShellCommandHandler {
                 return definePowerPolicyGroup(args, writer);
             case COMMAND_SET_POWER_POLICY_GROUP:
                 return setPowerPolicyGroup(args, writer);
+            case COMMAND_UNSET_POWER_POLICY_GROUP:
+                return unsetPowerPolicyGroup(args, writer);
             case COMMAND_REMOVE_POWER_POLICY:
                 return removePowerPolicy(args, writer);
             case COMMAND_REMOVE_POWER_POLICY_GROUP:
@@ -3591,6 +3599,16 @@ class CarShellCommand extends BasicShellCommandHandler {
         if (result) return RESULT_OK;
         writer.printf("\nUsage: cmd car_service %s <POLICY_GROUP_ID>\n",
                 COMMAND_SET_POWER_POLICY_GROUP);
+        return RESULT_ERROR;
+    }
+
+    private int unsetPowerPolicyGroup(String[] args, IndentingPrintWriter writer) {
+        if (args.length != 1) {
+            writer.println("unset-power-policy-group takes no arguments");
+            return RESULT_ERROR;
+        }
+        boolean result = mCarPowerManagementService.unsetPowerPolicyGroupFromCommand(writer);
+        if (result) return RESULT_OK;
         return RESULT_ERROR;
     }
 

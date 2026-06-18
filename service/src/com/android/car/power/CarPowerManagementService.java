@@ -2236,6 +2236,43 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
     }
 
+    /**
+     * Unsets the current power policy group.
+     */
+    public void unsetPowerPolicyGroup() throws RemoteException {
+        Slogf.i(TAG, "unsetPowerPolicyGroup()");
+        CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CONTROL_CAR_POWER_POLICY);
+        if (mFeatureFlags.carPowerPolicyRefactoring()) {
+            ICarPowerManagementDelegate daemon;
+            synchronized (mLock) {
+                daemon = mRefactoredCarPowerManagementDaemon;
+            }
+            if (daemon == null) {
+                throw new IllegalStateException("Car power policy daemon is not available");
+            }
+            try {
+                // NOTE: Binder call is made outside the lock to prevent deadlocks.
+                // There is a theoretical race condition if set/unset are called concurrently,
+                // which mirrors the behavior of setPowerPolicyGroup.
+                daemon.setPowerPolicyGroup("");
+                synchronized (mLock) {
+                    mCurrentPowerPolicyGroupId = null;
+                }
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException(
+                        "Failed to unset policy group: daemon rejected empty string", e);
+            } catch (SecurityException e) {
+                Slogf.e(TAG, e, "Failed to unset power policy group, insufficient permissions");
+                throw e;
+            }
+        } else {
+            int status = setCurrentPowerPolicyGroup(null);
+            if (status != PolicyOperationStatus.OK) {
+                throw new IllegalArgumentException(PolicyOperationStatus.errorCodeToString(status));
+            }
+        }
+    }
+
     public void removePowerPolicy(String policyId) {
         CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CONTROL_CAR_POWER_POLICY);
         Preconditions.checkArgument(policyId != null, "policyId cannot be null");
@@ -2676,7 +2713,13 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     }
 
     @PolicyOperationStatus.ErrorCode
-    private int setCurrentPowerPolicyGroup(String policyGroupId) {
+    private int setCurrentPowerPolicyGroup(@Nullable String policyGroupId) {
+        if (policyGroupId == null || policyGroupId.isEmpty()) {
+            synchronized (mLock) {
+                mCurrentPowerPolicyGroupId = null;
+            }
+            return PolicyOperationStatus.OK;
+        }
         if (!mPolicyReader.isPowerPolicyGroupAvailable(policyGroupId)) {
             int error = PolicyOperationStatus.ERROR_SET_POWER_POLICY_GROUP;
             Slogf.w(TAG, PolicyOperationStatus.errorCodeToString(error,
@@ -4209,6 +4252,25 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             }
         }
         writer.printf("Setting power policy group(%s) is successful.\n", policyGroupId);
+        return true;
+    }
+
+    /**
+     * Manually unsets the power policy group.
+     *
+     * @return {@code true}, if successful. Otherwise, {@code false}.
+     */
+    public boolean unsetPowerPolicyGroupFromCommand(IndentingPrintWriter writer) {
+        try {
+            unsetPowerPolicyGroup();
+        } catch (RemoteException e) {
+            writer.println("RemoteException encountered when unsetting power policy group");
+            return false;
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
+            writer.println(e.getMessage());
+            return false;
+        }
+        writer.println("Unsetting power policy group is successful.");
         return true;
     }
 
