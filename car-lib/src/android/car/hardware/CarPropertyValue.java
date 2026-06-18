@@ -29,6 +29,7 @@ import android.annotation.FlaggedApi;
 import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
+import android.annotation.RemovedFromApi;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
 import android.annotation.TestApi;
@@ -146,10 +147,11 @@ public final class CarPropertyValue<T> implements Parcelable {
     public static final int STATUS_NOT_AVAILABLE_SUBSYSTEM_NOT_CONNECTED = 8;
 
     /**
-     * @removed accidentally exposed previously
+     * accidentally exposed previously
      *
      * This is now deprecated and not used any more. Internally we use CarPropertyStatus instead.
      */
+    @RemovedFromApi
     @IntDef({
         STATUS_AVAILABLE,
         STATUS_UNAVAILABLE,
