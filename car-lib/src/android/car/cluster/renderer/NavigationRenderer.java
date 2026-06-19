@@ -18,6 +18,7 @@ package android.car.cluster.renderer;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
 import android.annotation.Nullable;
+import android.annotation.RemovedFromApi;
 import android.annotation.SystemApi;
 import android.annotation.UiThread;
 import android.car.navigation.CarNavigationInstrumentCluster;
@@ -40,8 +41,9 @@ public abstract class NavigationRenderer {
     /**
      * Called when a navigation state change is received.
      *
-     * @removed Replaced by {@link #onNavigationStateChanged(Bundle)}
+     * Replaced by {@link #onNavigationStateChanged(Bundle)}
      */
+    @RemovedFromApi
     public void onEvent(int eventType, Bundle bundle) {
     }
 

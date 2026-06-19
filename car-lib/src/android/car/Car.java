@@ -28,6 +28,7 @@ import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.RemovedFromApi;
 import android.annotation.RequiresPermission;
 import android.annotation.SdkConstant;
 import android.annotation.SdkConstant.SdkConstantType;
@@ -1461,9 +1462,10 @@ public final class Car implements ICarBase {
     /**
      *
      * @deprecated Use {@link #CAR_EXTRA_MEDIA_COMPONENT} instead.
-     * @removed Using this for specifying MediaBrowserService was not supported since API level 29
+     * Using this for specifying MediaBrowserService was not supported since API level 29
      * and above. Apps must use {@link #CAR_EXTRA_MEDIA_COMPONENT} instead.
      */
+    @RemovedFromApi
     @Deprecated
     public static final String CAR_EXTRA_MEDIA_PACKAGE = "android.car.intent.extra.MEDIA_PACKAGE";
 

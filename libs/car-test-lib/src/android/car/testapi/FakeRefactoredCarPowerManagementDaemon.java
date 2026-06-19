@@ -85,7 +85,7 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
     public static final String SYSTEM_POWER_POLICY_SUSPEND_PREP =
             "system_power_policy_suspend_prep";
 
-    private static final String POLICY_PER_STATE_GROUP_ID = "default_policy_per_state";
+    public static final String POLICY_PER_STATE_GROUP_ID = "default_policy_per_state";
 
     private final Object mLock = new Object();
     private final int[] mCustomComponents;
@@ -509,6 +509,10 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
 
     @Override
     public void setPowerPolicyGroup(String policyGroupId) {
+        if (policyGroupId == null || policyGroupId.isEmpty()) {
+            mLastSetPowerPolicyGroupId.set(POLICY_PER_STATE_GROUP_ID);
+            return;
+        }
         if (mPowerPolicyGroups.containsKey(policyGroupId)) {
             mLastSetPowerPolicyGroupId.set(policyGroupId);
         } else {
@@ -659,6 +663,10 @@ public final class FakeRefactoredCarPowerManagementDaemon extends
         synchronized (mLock) {
             return mPendingListeners.contains(state);
         }
+    }
+
+    public String getLastSetPowerPolicyGroupId() {
+        return mLastSetPowerPolicyGroupId.get();
     }
 
 }

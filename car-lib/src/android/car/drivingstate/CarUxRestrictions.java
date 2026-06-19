@@ -21,6 +21,7 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BO
 import android.annotation.Hide;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
+import android.annotation.RemovedFromApi;
 import android.os.Parcel;
 import android.os.Parcelable;
 
@@ -145,7 +146,8 @@ public final class CarUxRestrictions implements Parcelable {
                     | UX_RESTRICTIONS_NO_SETUP | UX_RESTRICTIONS_NO_TEXT_MESSAGE
                     | UX_RESTRICTIONS_NO_VOICE_TRANSCRIPTION;
 
-    /** @removed accidentally exposed previously */
+    /** accidentally exposed previously */
+    @RemovedFromApi
     @IntDef(flag = true,
             prefix = {"UX_RESTRICTIONS_"},
             value = {UX_RESTRICTIONS_BASELINE,

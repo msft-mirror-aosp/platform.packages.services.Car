@@ -30,9 +30,9 @@ import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentat
 import static com.android.car.CarUxRestrictionsManagerService.CONFIG_FILENAME_PRODUCTION;
 import static com.android.car.CarUxRestrictionsManagerService.CONFIG_FILENAME_STAGED;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static com.google.common.truth.Truth.assertThat;
+import static com.google.common.truth.Truth.assertWithMessage;
+
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
@@ -40,6 +40,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
+import static org.junit.Assert.assertThrows;
 
 import android.car.Car;
 import android.car.CarOccupantZoneManager;
@@ -73,7 +74,6 @@ import com.android.car.systeminterface.SystemInterface;
 import com.android.dx.mockito.inline.extended.ExtendedMockito;
 
 import org.junit.After;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -168,7 +168,8 @@ public class CarUxRestrictionsManagerServiceTest {
         File staged = setupMockFile(CONFIG_FILENAME_STAGED, null);
         CarUxRestrictionsConfiguration config = createEmptyConfig();
 
-        assertTrue(mService.saveUxRestrictionsConfigurationForNextBoot(Arrays.asList(config)));
+        assertThat(mService.saveUxRestrictionsConfigurationForNextBoot(Arrays.asList(config)))
+                .isTrue();
 
         String expectedConfig = "{\"schema_version\":2,\"restrictions\":[{\"physical_port\":null,"
                 + "\"occupant_zone_id\":null,\"display_type\":null,"
@@ -178,9 +179,9 @@ public class CarUxRestrictionsManagerServiceTest {
                 + "\"restrictions\":511}],\"moving_restrictions\":[{\"req_opt\":true,"
                 + "\"restrictions\":511}],\"unknown_restrictions\":[{\"req_opt\":true,"
                 + "\"restrictions\":511}]}}]}";
-        assertEquals(expectedConfig, readFile(staged.toPath()));
+        assertThat(readFile(staged.toPath())).isEqualTo(expectedConfig);
         // Verify prod config file was not created.
-        assertFalse(new File(mTempSystemCarDir, CONFIG_FILENAME_PRODUCTION).exists());
+        assertThat(new File(mTempSystemCarDir, CONFIG_FILENAME_PRODUCTION).exists()).isFalse();
     }
 
     @Test
@@ -188,7 +189,8 @@ public class CarUxRestrictionsManagerServiceTest {
         CarUxRestrictionsConfiguration spyConfig = spy(createEmptyConfig());
         doThrow(new IOException()).when(spyConfig).writeJson(any(JsonWriter.class));
 
-        assertFalse(mService.saveUxRestrictionsConfigurationForNextBoot(Arrays.asList(spyConfig)));
+        assertThat(mService.saveUxRestrictionsConfigurationForNextBoot(Arrays.asList(spyConfig)))
+                .isFalse();
     }
 
     /**
@@ -219,10 +221,10 @@ public class CarUxRestrictionsManagerServiceTest {
 
         // The passenger app calls saveUxRestrictionsConfigurationForNextBoot.
         // This should throw SecurityException.
-        SecurityException e = Assert.assertThrows(SecurityException.class,
+        SecurityException e = assertThrows(SecurityException.class,
                 () -> mService.saveUxRestrictionsConfigurationForNextBoot(
                         Arrays.asList(driverConfig)));
-        assertTrue(e.getMessage().contains("is not allowed to set configuration for zone"));
+        assertThat(e.getMessage()).contains("is not allowed to set configuration for zone");
     }
 
     /**
@@ -240,11 +242,14 @@ public class CarUxRestrictionsManagerServiceTest {
         }
 
         // This should return false.
-        assertFalse("Large payload should fail",
-                mService.saveUxRestrictionsConfigurationForNextBoot(largeConfigs));
+        assertWithMessage("Large payload should fail")
+                .that(mService.saveUxRestrictionsConfigurationForNextBoot(largeConfigs))
+                .isFalse();
 
         File staged = new File(mTempSystemCarDir, CONFIG_FILENAME_STAGED);
-        assertFalse("Staged file should not exist for large payload", staged.exists());
+        assertWithMessage("Staged file should not exist for large payload")
+                .that(staged.exists())
+                .isFalse();
     }
 
     /**
@@ -272,12 +277,13 @@ public class CarUxRestrictionsManagerServiceTest {
                         .setDisplayType(DISPLAY_TYPE_MAIN)
                         .build();
 
-        assertTrue("Driver should be able to save any config",
-                mService.saveUxRestrictionsConfigurationForNextBoot(
-                        Arrays.asList(passengerConfig)));
+        assertWithMessage("Driver should be able to save any config")
+                .that(mService.saveUxRestrictionsConfigurationForNextBoot(
+                        Arrays.asList(passengerConfig)))
+                .isTrue();
 
         File staged = new File(mTempSystemCarDir, CONFIG_FILENAME_STAGED);
-        assertTrue(staged.exists());
+        assertThat(staged.exists()).isTrue();
     }
 
     /**
@@ -305,12 +311,12 @@ public class CarUxRestrictionsManagerServiceTest {
                         .setDisplayType(DISPLAY_TYPE_MAIN)
                         .build();
 
-        assertTrue("Passenger should be able to save config for their own zone",
-                mService.saveUxRestrictionsConfigurationForNextBoot(
-                        Arrays.asList(ownConfig)));
+        assertWithMessage("Passenger should be able to save config for their own zone")
+                .that(mService.saveUxRestrictionsConfigurationForNextBoot(Arrays.asList(ownConfig)))
+                .isTrue();
 
         File staged = new File(mTempSystemCarDir, CONFIG_FILENAME_STAGED);
-        assertTrue(staged.exists());
+        assertThat(staged.exists()).isTrue();
     }
 
     /**
@@ -339,12 +345,12 @@ public class CarUxRestrictionsManagerServiceTest {
                         .build();
 
         // Directly call validateConfigs.
-        SecurityException e = Assert.assertThrows(SecurityException.class,
+        SecurityException e = assertThrows(SecurityException.class,
                 () -> mService.validateConfigs(Arrays.asList(driverConfig)));
-        assertTrue(e.getMessage().contains("is not allowed to set configuration for zone"));
+        assertThat(e.getMessage()).contains("is not allowed to set configuration for zone");
     }
 
-    // TODO(b/241589812): Change assertions to go/truth expectatons.
+
     @Test
     public void testLoadConfig_UseDefaultConfigWhenNoSavedConfigFileNoXml() {
         // Prevent R.xml.car_ux_restrictions_map being returned.
@@ -355,19 +361,21 @@ public class CarUxRestrictionsManagerServiceTest {
         for (CarUxRestrictionsConfiguration config : mService.loadConfig()) {
             CarUxRestrictions movingRestrictions = config.getUxRestrictions(DRIVING_STATE_MOVING,
                     MAX_SPEED);
-            assertTrue(movingRestrictions.isRequiresDistractionOptimization());
-            assertEquals(UX_RESTRICTIONS_FULLY_RESTRICTED,
-                    movingRestrictions.getActiveRestrictions());
+            assertThat(movingRestrictions.isRequiresDistractionOptimization()).isTrue();
+            assertThat(movingRestrictions.getActiveRestrictions())
+                    .isEqualTo(UX_RESTRICTIONS_FULLY_RESTRICTED);
 
             CarUxRestrictions parkedRestrictions = config.getUxRestrictions(DRIVING_STATE_PARKED,
                     0f);
-            assertFalse(parkedRestrictions.isRequiresDistractionOptimization());
-            assertEquals(UX_RESTRICTIONS_BASELINE, parkedRestrictions.getActiveRestrictions());
+            assertThat(parkedRestrictions.isRequiresDistractionOptimization()).isFalse();
+            assertThat(parkedRestrictions.getActiveRestrictions())
+                    .isEqualTo(UX_RESTRICTIONS_BASELINE);
 
             CarUxRestrictions idlingRestrictions = config.getUxRestrictions(DRIVING_STATE_IDLING,
                     0f);
-            assertFalse(idlingRestrictions.isRequiresDistractionOptimization());
-            assertEquals(UX_RESTRICTIONS_BASELINE, idlingRestrictions.getActiveRestrictions());
+            assertThat(idlingRestrictions.isRequiresDistractionOptimization()).isFalse();
+            assertThat(idlingRestrictions.getActiveRestrictions())
+                    .isEqualTo(UX_RESTRICTIONS_BASELINE);
         }
     }
 
@@ -379,7 +387,7 @@ public class CarUxRestrictionsManagerServiceTest {
 
         List<CarUxRestrictionsConfiguration> actual = mService.loadConfig();
 
-        assertTrue(actual.equals(expected));
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test
@@ -389,7 +397,7 @@ public class CarUxRestrictionsManagerServiceTest {
 
         CarUxRestrictionsConfiguration actual = mService.loadConfig().get(0);
 
-        assertEquals(expected, actual);
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test
@@ -454,7 +462,7 @@ public class CarUxRestrictionsManagerServiceTest {
                                 .setRestrictions(510)
                                 .setMode(UX_RESTRICTION_MODE_PASSENGER))
                 .build();
-        assertEquals(expectedConfig, actual);
+        assertThat(actual).isEqualTo(expectedConfig);
     }
 
     @Test
@@ -467,9 +475,8 @@ public class CarUxRestrictionsManagerServiceTest {
 
         CarUxRestrictionsConfiguration actual = mService.loadConfig().get(0);
 
-        // Staged file should be moved as production.
-        assertFalse(staged.exists());
-        assertEquals(expected, actual);
+        assertThat(staged.exists()).isFalse();
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test
@@ -482,9 +489,8 @@ public class CarUxRestrictionsManagerServiceTest {
         setUpMockDrivingStateWithFakeSpeed(30f);
         CarUxRestrictionsConfiguration actual = mService.loadConfig().get(0);
 
-        // Staged file should be untouched.
-        assertTrue(staged.exists());
-        assertEquals(expected, actual);
+        assertThat(staged.exists()).isTrue();
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test
@@ -497,9 +503,8 @@ public class CarUxRestrictionsManagerServiceTest {
         setUpMockDrivingStateWithFakeSpeed(-30f);
         CarUxRestrictionsConfiguration actual = mService.loadConfig().get(0);
 
-        // Staged file should be untouched.
-        assertTrue(staged.exists());
-        assertEquals(expected, actual);
+        assertThat(staged.exists()).isTrue();
+        assertThat(actual).isEqualTo(expected);
     }
 
     @Test
@@ -537,7 +542,9 @@ public class CarUxRestrictionsManagerServiceTest {
                 /*reqOpt= */ true,
                 CarUxRestrictions.UX_RESTRICTIONS_FULLY_RESTRICTED,
                 SystemClock.elapsedRealtimeNanos()).build();
-        assertTrue(restrictions.toString(), expected.isSameRestrictions(restrictions));
+        assertWithMessage(restrictions.toString())
+                .that(expected.isSameRestrictions(restrictions))
+                .isTrue();
     }
 
     // This test only involves calling a few methods and should finish very quickly. If it doesn't
@@ -596,7 +603,7 @@ public class CarUxRestrictionsManagerServiceTest {
                             // never progress past this line.
                             initCompleteSignal.await();
                         } catch (InterruptedException e) {
-                            Assert.fail("onDrivingStateChanged thread interrupted");
+                            assertWithMessage("onDrivingStateChanged thread interrupted").fail();
                         }
 
                         // Attempt to access CarUxRestrictionsManagerService. If
@@ -639,7 +646,7 @@ public class CarUxRestrictionsManagerServiceTest {
         try {
             thread.join(5000);
         } catch (InterruptedException e) {
-            Assert.fail("Thread failed to join");
+            assertWithMessage("Thread failed to join").fail();
         }
 
         drivingStateService.destroy();
@@ -692,7 +699,7 @@ public class CarUxRestrictionsManagerServiceTest {
                             // never progress past this line.
                             initCompleteSignal.await();
                         } catch (InterruptedException e) {
-                            Assert.fail("onDrivingStateChanged thread interrupted");
+                            assertWithMessage("onDrivingStateChanged thread interrupted").fail();
                         }
                     }
                 });
@@ -732,7 +739,7 @@ public class CarUxRestrictionsManagerServiceTest {
         try {
             thread.join(5000);
         } catch (InterruptedException e) {
-            Assert.fail("Thread failed to join");
+            assertWithMessage("Thread failed to join").fail();
         }
 
         drivingStateService.destroy();
@@ -849,10 +856,12 @@ public class CarUxRestrictionsManagerServiceTest {
     private void assertUxRestrictions(int displayId, boolean expectedOpt,
             int expectedRestrictions) {
         CarUxRestrictions restrictions = mService.getCurrentUxRestrictions(displayId);
-        assertEquals("Requires DO mismatch for display " + displayId, expectedOpt,
-                restrictions.isRequiresDistractionOptimization());
-        assertEquals("Active restrictions mismatch for display " + displayId, expectedRestrictions,
-                restrictions.getActiveRestrictions());
+        assertWithMessage("Requires DO mismatch for display " + displayId)
+                .that(restrictions.isRequiresDistractionOptimization())
+                .isEqualTo(expectedOpt);
+        assertWithMessage("Active restrictions mismatch for display " + displayId)
+                .that(restrictions.getActiveRestrictions())
+                .isEqualTo(expectedRestrictions);
     }
 
     private CarUxRestrictionsConfiguration createEmptyConfig() {
@@ -891,7 +900,7 @@ public class CarUxRestrictionsManagerServiceTest {
     private File setupMockFile(String filename, List<CarUxRestrictionsConfiguration> configs)
             throws IOException {
         File f = new File(mTempSystemCarDir, filename);
-        assertTrue(f.createNewFile());
+        assertThat(f.createNewFile()).isTrue();
 
         if (configs != null) {
             try (JsonWriter writer = new JsonWriter(
@@ -905,7 +914,7 @@ public class CarUxRestrictionsManagerServiceTest {
     private File setupMockFileFromString(String filename, String config)
             throws IOException {
         File f = new File(mTempSystemCarDir, filename);
-        assertTrue(f.createNewFile());
+        assertThat(f.createNewFile()).isTrue();
 
         if (config != null) {
             try (FileOutputStream writer = new FileOutputStream(f)) {
