@@ -26,8 +26,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -45,6 +47,7 @@ import android.view.Display;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import com.android.car.hal.HalPropValueBuilder;
 import com.android.car.hal.VehicleHal;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.car.pm.CarPackageManagerService;
@@ -1304,6 +1307,11 @@ public class CarShellCommandTest extends MockedCarTestBase {
         int invalidPropId = 12345;
         int requestSize = 10;
 
+        HalPropValueBuilder mockBuilder = mock(HalPropValueBuilder.class);
+        when(mVehicleHal.getHalPropValueBuilder()).thenReturn(mockBuilder);
+        when(mockBuilder.build(eq(invalidPropId), anyInt(), any(byte[].class)))
+                .thenThrow(new IllegalArgumentException("Not supported"));
+
         // Execute the command with an invalid property ID
         int resultCode = mCarShellCommand.exec(
                 new String[]{"test-echo-reverse-bytes", String.valueOf(invalidPropId),
@@ -1313,7 +1321,7 @@ public class CarShellCommandTest extends MockedCarTestBase {
         // Verify that the command completes successfully but skips the operation
         assertThat(resultCode).isEqualTo(RESULT_OK);
         verify(mIndentingPrintWriter).println(
-                org.mockito.ArgumentMatchers.startsWith("Test Skipped: The property: "
+                startsWith("Test Skipped: The property: "
                         + invalidPropId + " is not supported"));
     }
 }
