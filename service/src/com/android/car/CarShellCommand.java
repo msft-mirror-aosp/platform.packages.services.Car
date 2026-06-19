@@ -1773,10 +1773,6 @@ class CarShellCommand extends BasicShellCommandHandler {
      * {@code RESULT_ERROR} (-1) for syntax or execution failures.
      */
     private int runDisplayDensityScaleFactor(String[] args, IndentingPrintWriter writer) {
-        if (!Flags.displayCompatibilityV2()) {
-            writer.println("command is unavailable");
-            return RESULT_ERROR;
-        }
         // args[0] is always either COMMAND_GET_DENSITY_SCALE_FACTOR or
         // COMMAND_SET_DENSITY_SCALE_FACTOR.
         String command = args[0];

@@ -15,8 +15,6 @@
  */
 package com.android.car;
 
-import static android.car.feature.Flags.FLAG_DISPLAY_COMPATIBILITY_V2;
-
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doReturn;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
 import static com.google.common.truth.Truth.assertThat;
@@ -35,9 +33,7 @@ import static org.mockito.Mockito.when;
 import android.annotation.UserIdInt;
 import android.car.VehiclePropertyIds;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.os.Process;
-import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.car.builtin.os.BuildHelper;
 import android.car.builtin.util.Slogf;
@@ -126,7 +122,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_validPkg_defaultUserDisplay() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -144,7 +139,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_invalidPkg_defaultUserDisplay() {
         String testPkg = "test.displaycompat.invalid";
         int userId = CURRENT_USER_ID;
@@ -160,7 +154,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_validPkgUser_defaultDisplay() {
         String testPkg = "test.displaycompat";
         int userId = 20;
@@ -179,7 +172,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_validPkg_inValidUser_defaultDisplay() {
         String testPkg = "test.displaycompat";
         int userId = 100;
@@ -196,7 +188,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_validPkgDisplay_defaultUser() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -215,7 +206,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_validPkg_invalidDisplay_defaultUser() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -232,7 +222,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_nullPkg_validUserDisplay() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -251,7 +240,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void getDensityScaleFactor_multiplePkg_validUserDisplay() {
         String testPkg1 = "test.displaycompat.1";
         String testPkg2 = "test.displaycompat.2";
@@ -274,7 +262,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_validPkg_defaultUserDisplay() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -292,7 +279,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_invalidPkg_defaultUserDisplay() {
         String testPkg = "test.displaycompat.invalid";
         int userId = CURRENT_USER_ID;
@@ -311,7 +297,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_validPkgUser_defaultDisplay() {
         String testPkg = "test.displaycompat";
         int userId = 20;
@@ -330,7 +315,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_validPkg_inValidUser_defaultDisplay() {
         String testPkg = "test.displaycompat";
         int userId = 100;
@@ -350,7 +334,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_validPkgDisplay_defaultUser() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -369,7 +352,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_validPkg_invalidDisplay_defaultUser() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -389,7 +371,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_nullPkg_validUserDisplay() {
         int userId = CURRENT_USER_ID;
         int displayId = 100;
@@ -406,7 +387,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_multiplePkg_validUserDisplay() {
         String testPkg1 = "test.displaycompat.1";
         String testPkg2 = "test.displaycompat.2";
@@ -425,7 +405,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_nullScaleFactor_validPkgUserDisplay() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -442,7 +421,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_invalidScaleFactor_validPkgUserDisplay() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;
@@ -460,7 +438,6 @@ public class CarShellCommandTest extends MockedCarTestBase {
     }
 
     @Test
-    @EnableFlags({FLAG_DISPLAY_COMPATIBILITY_V2})
     public void setDensityScaleFactor_multipleScaleFactor_validPkgUserDisplay() {
         String testPkg = "test.displaycompat";
         int userId = CURRENT_USER_ID;

@@ -16,8 +16,6 @@
 
 package com.android.wm.shell.automotive;
 
-import static android.car.feature.Flags.FLAG_DISPLAY_COMPATIBILITY_V2;
-
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
 
 import static com.google.common.truth.Truth.assertThat;
@@ -157,7 +155,6 @@ public class AutoCaptionControllerTest {
         }
     }
 
-    @EnableFlags(FLAG_DISPLAY_COMPATIBILITY_V2)
     @Test
     public void testSetAndRemoveSafeRegionForRootTask() {
         int rootTaskId = 1;
@@ -181,7 +178,6 @@ public class AutoCaptionControllerTest {
         assertThat(mController.getCaptionRegionInfoPerRootTask().size()).isEqualTo(0);
     }
 
-    @EnableFlags(FLAG_DISPLAY_COMPATIBILITY_V2)
     @Test
     public void testSetAndRemoveSafeRegionForDisplay() {
         int displayId = 1;
@@ -201,7 +197,6 @@ public class AutoCaptionControllerTest {
         assertThat(mController.getCaptionRegionInfoPerRootTask().size()).isEqualTo(0);
     }
 
-    @EnableFlags(FLAG_DISPLAY_COMPATIBILITY_V2)
     @Test
     public void onTaskChanged_doesRequireCaptionBar_controllerForRootTaskNotified()
             throws PackageManager.NameNotFoundException {
@@ -231,7 +226,6 @@ public class AutoCaptionControllerTest {
         verify(mAutoCaptionBarViewController).updateView(eq(mView), eq(taskInfo));
     }
 
-    @EnableFlags(FLAG_DISPLAY_COMPATIBILITY_V2)
     @Test
     public void onTaskChanged_doesRequireCaptionBar_controllerForDisplayNotified()
             throws PackageManager.NameNotFoundException {
@@ -259,7 +253,6 @@ public class AutoCaptionControllerTest {
         verify(mAutoCaptionBarViewController).updateView(eq(mView), eq(taskInfo));
     }
 
-    @EnableFlags(FLAG_DISPLAY_COMPATIBILITY_V2)
     @Test
     public void onTaskChanged_doesNotRequireCaptionBar_controllerNotNotified()
             throws PackageManager.NameNotFoundException {
