@@ -3529,6 +3529,16 @@
             <intent-filter tools:node="removeAll"/>
         </activity>
 
+        <activity
+            android:name="com.android.settings.Settings$ControlAutoSimPinManagementActivity"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="android.security.auto_sim_pin_management"
+            tools:node="merge"
+            tools:replace="android:exported, android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
 
         <activity
             android:name="com.android.settings.Settings$SpecialAccessSettingsActivity"
@@ -4184,5 +4194,13 @@
             tools:node="merge"
             tools:replace="android:exported,android:enabled" />
 
+        <receiver
+            android:name="com.android.settings.safetycenter.AppLockSafetySource$Receiver"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported,android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </receiver>
     </application>
 </manifest>
