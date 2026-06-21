@@ -23,7 +23,6 @@ import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.car.Car;
 import android.car.content.pm.CarPackageManager;
-import android.car.feature.Flags;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
@@ -447,9 +446,7 @@ public class AutoCaptionController {
     private void handleCaptionBarOnTaskChanged(ActivityManager.RunningTaskInfo task) {
         if (requiresCaptionBar(task)) {
             updateCaptionBarVisibility(task, /* visibility= */ true);
-            if (Flags.displayCompatibilityV2()) {
-                notifyUpdateToViewController(task);
-            }
+            notifyUpdateToViewController(task);
         } else {
             updateCaptionBarVisibility(task, /* visibility= */ false);
         }

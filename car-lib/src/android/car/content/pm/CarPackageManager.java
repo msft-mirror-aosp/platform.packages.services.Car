@@ -600,16 +600,12 @@ public final class CarPackageManager extends CarManagerBase {
      * @throws IllegalArgumentException for invalid userId, displayId or packageName
      */
     @Hide
-    @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY_V2)
     @RequiresPermission(allOf = {PERMISSION_MANAGE_DISPLAY_COMPATIBILITY,
             android.Manifest.permission.QUERY_ALL_PACKAGES})
     public float getDensityScaleFactor(
             @NonNull String packageName,
             @UserIdInt int userId,
             int displayId) {
-        if (!Flags.displayCompatibilityV2()) {
-            return DENSITY_SCALE_FACTOR_DEFAULT_SCALE;
-        }
         try {
             return mService.getDensityScaleFactor(packageName, userId, displayId);
         } catch (RemoteException e) {
@@ -634,7 +630,6 @@ public final class CarPackageManager extends CarManagerBase {
      * densityScaleFactor
      */
     @Hide
-    @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY_V2)
     @RequiresPermission(allOf = {PERMISSION_MANAGE_DISPLAY_COMPATIBILITY,
             android.Manifest.permission.QUERY_ALL_PACKAGES})
     public void setDensityScaleFactor(
@@ -642,9 +637,6 @@ public final class CarPackageManager extends CarManagerBase {
             @UserIdInt int userId,
             int displayId,
             float densityScaleFactor) {
-        if (!Flags.displayCompatibilityV2()) {
-            return;
-        }
         try {
             mService.setDensityScaleFactor(packageName, userId,
                     displayId, densityScaleFactor);
