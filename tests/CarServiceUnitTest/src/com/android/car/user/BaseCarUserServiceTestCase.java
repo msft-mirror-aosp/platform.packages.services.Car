@@ -1194,6 +1194,16 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
                 CarUserManager.USER_LIFECYCLE_EVENT_TYPE_SWITCHING);
     }
 
+    protected void sendUserStoppingEvent(@UserIdInt int userId) {
+        sendUserLifecycleEvent(/* fromUserId= */ 0, userId,
+                CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPING);
+    }
+
+    protected void sendUserStoppedEvent(@UserIdInt int userId) {
+        sendUserLifecycleEvent(/* fromUserId= */ 0, userId,
+                CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPED);
+    }
+
     @NonNull
     protected UserIdentificationGetRequest isUserIdentificationGetRequest(
             @NonNull UserHandle user, @NonNull int[] types) {
