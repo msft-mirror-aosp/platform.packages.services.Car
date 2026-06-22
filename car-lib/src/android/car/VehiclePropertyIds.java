@@ -2098,7 +2098,7 @@ public final class VehiclePropertyIds {
      * [21, {@link VehicleUnit#CELSIUS}, 0, 0]. If the suggested value by the OEM for 21
      * Celsius is 70 Fahrenheit, then car must generate a callback with property value
      * [21, {@link VehicleUnit#CELSIUS}, 21.0, 70.0]. In this case, the application can know
-     * that the value is 70.0 Fahrenheit in the car’s UI.
+     * that the value is 70.0 Fahrenheit in the car's UI.
      *
      * <p>Property Config:
      * <ul>
@@ -4529,7 +4529,7 @@ public final class VehiclePropertyIds {
     @RequiresPermission.Read(@RequiresPermission(Car.PERMISSION_READ_CAR_AIRBAGS))
     public static final int SEAT_AIRBAGS_DEPLOYED = 356518821;
     /**
-     * Represents property for seat’s hipside (bottom cushion’s side) support position.
+     * Represents property for seat's hipside (bottom cushion's side) support position.
      *
      * <p>This property is not in any particular unit but in a specified range of relative
      * positions.
@@ -4608,7 +4608,7 @@ public final class VehiclePropertyIds {
     @RequiresPermission(Car.PERMISSION_CONTROL_CAR_SEATS)
     public static final int SEAT_CUSHION_SIDE_SUPPORT_MOVE = 356518816;
     /**
-     * Represents property for seat’s lumbar support vertical position.
+     * Represents property for seat's lumbar support vertical position.
      *
      * <p>This property is not in any particular unit but in a specified range of relative
      * positions.
@@ -5219,7 +5219,7 @@ public final class VehiclePropertyIds {
     /**
      * Steering wheel locked.
      *
-     * <p>Returns true if the steering wheel is locked. If locked, the steering wheel’s position is
+     * <p>Returns true if the steering wheel is locked. If locked, the steering wheel's position is
      * not changeable.
      *
      * <p>Property Config:
@@ -5244,7 +5244,7 @@ public final class VehiclePropertyIds {
      * Steering wheel easy access feature enabled.
      *
      * <p>Returns true if the steering wheel easy access feature is enabled and false if it is
-     * disabled. If enabled, the driver’s steering wheel will automatically adjust to make it easier
+     * disabled. If enabled, the driver's steering wheel will automatically adjust to make it easier
      * for the driver to enter and exit the vehicle.
      *
      * <p>Property Config:
@@ -6732,12 +6732,12 @@ public final class VehiclePropertyIds {
     public static final int EV_REGENERATIVE_BRAKING_STATE = 289410884;
 
     /**
-     * Vehicle’s curb weight in kilograms.
+     * Vehicle's curb weight in kilograms.
      *
      * <p>Returns the vehicle's curb weight in kilograms. This is the total weight of a vehicle,
      * inclusive of standard equipment and necessary operating fluids such as motor oil,
      * transmission oil and brake fluid, but without passengers or cargo. configArray[0] specifies
-     * the vehicle’s gross weight in kilograms. This is the vehicle curb weight plus the maximum
+     * the vehicle's gross weight in kilograms. This is the vehicle curb weight plus the maximum
      * payload (passengers + cargo) the vehicle can support.
      *
      * <p>Property Config:
@@ -7045,7 +7045,7 @@ public final class VehiclePropertyIds {
      * Enable and disable Blind Spot Warning (BSW).
      *
      * <p>Returns true if BSW is enabled and false if BSW is disabled. When BSW is enabled, the ADAS
-     * system in the vehicle should be turned on and monitoring for objects in the vehicle’s blind
+     * system in the vehicle should be turned on and monitoring for objects in the vehicle's blind
      * spots.
      *
      * <p>This property is defined as read_write, but OEMs have the option to implement it as read
