@@ -42,16 +42,15 @@ import android.car.builtin.app.ActivityManagerHelper;
 import android.car.builtin.content.pm.PackageManagerHelper;
 import android.car.builtin.os.BuildHelper;
 import android.car.builtin.os.HandlerHelper;
-import android.car.builtin.power.PowerManagerHelper;
 import android.car.builtin.os.ServiceManagerHelper;
 import android.car.builtin.os.SystemPropertiesHelper;
 import android.car.builtin.os.TraceHelper;
 import android.car.builtin.os.UserManagerHelper;
+import android.car.builtin.power.PowerManagerHelper;
 import android.car.builtin.util.EventLogHelper;
 import android.car.builtin.util.Slogf;
 import android.car.feature.FeatureFlags;
 import android.car.feature.FeatureFlagsImpl;
-import com.android.server.power.feature.flags.Flags;
 import android.car.hardware.power.CarPowerManager;
 import android.car.hardware.power.CarPowerPolicy;
 import android.car.hardware.power.CarPowerPolicyFilter;
@@ -117,15 +116,13 @@ import com.android.car.user.UserHandleHelper;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.Preconditions;
-
-import org.xmlpull.v1.XmlPullParserException;
+import com.android.server.power.feature.flags.Flags;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.lang.ref.WeakReference;
@@ -2318,19 +2315,19 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     private void doUnregisterListener(ICarPowerStateListener listener) {
         mPowerManagerListeners.unregister(listener);
-        boolean found = mPowerManagerListenersWithCompletion.unregister(listener);
-        if (found) {
-            // Remove this from the completion list (if it's there)
-            removeListenerFromWaitingList(listener.asBinder());
-        }
+        mPowerManagerListenersWithCompletion.unregister(listener);
+        removeListenerFromWaitingList(listener.asBinder());
     }
 
     private void removeListenerFromWaitingList(IBinder binderListener) {
+        boolean removed;
         synchronized (mLock) {
-            mListenersWeAreWaitingFor.remove(binderListener);
+            removed = mListenersWeAreWaitingFor.remove(binderListener);
         }
-        // Signals a thread to check if all listeners complete.
-        mListenerCompletionSem.release();
+        if (removed) {
+            // Signals a thread to check if all listeners complete.
+            mListenerCompletionSem.release();
+        }
     }
 
     private void finishShutdownPrepare() {
