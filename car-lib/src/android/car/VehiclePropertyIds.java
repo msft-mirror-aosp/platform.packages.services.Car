@@ -2010,7 +2010,9 @@ public final class VehiclePropertyIds {
      * }
      * </pre>
      * <p>For converting the temperature from Fahrenheit to Celsius, use the same method as above
-     * except changing the Celsius values to the relevant Fahrenheit values.
+     * except changing the Celsius values to the relevant Fahrenheit values. There will be a
+     * one-to-one mapping of all Celsius values to Fahrenheit values defined by the {@code
+     * configArray}.
      *
      * <p>When either {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} or the {@code configArray} are
      * defined, applications must only use {@link #HVAC_TEMPERATURE_VALUE_SUGGESTION} or the method
