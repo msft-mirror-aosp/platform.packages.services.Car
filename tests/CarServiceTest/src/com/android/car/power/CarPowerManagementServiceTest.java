@@ -34,7 +34,6 @@ import android.car.hardware.power.ICarPowerStateListener;
 import android.car.hardware.power.PowerComponent;
 import android.car.hardware.property.VehicleHalStatusCode;
 import android.car.test.mocks.JavaMockitoHelper;
-import android.frameworks.automotive.powerpolicy.internal.ICarPowerPolicySystemNotification;
 import android.hardware.automotive.vehicle.VehicleApPowerStateConfigFlag;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReport;
 import android.hardware.display.DisplayManager;
@@ -613,7 +612,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
         assertResponse(VehicleApPowerStateReport.DEEP_SLEEP_ENTRY, 0, false);
         mMockDisplayInterface.waitForAllDisplayState(false);
         mPowerStateHandler.sendPowerState(VehicleApPowerStateReq.FINISHED, 0);
-        powerPolicyListener.waitForPowerPolicy();
         assertResponse(VehicleApPowerStateReport.DEEP_SLEEP_EXIT, 0, true);
         mMockDisplayInterface.waitForAllDisplayState(false);
 
@@ -675,7 +673,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
                 /* checkParam= */ false);
 
         mPowerStateHandler.sendPowerState(VehicleApPowerStateReq.FINISHED, /* param= */ 0);
-        powerPolicyListener.waitForPowerPolicy();
 
         // Sends unallowed power state request.
         mPowerStateHandler.sendPowerState(
@@ -913,11 +910,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
         wifiOnListener.waitForPowerPolicy();
         cpms.applyPowerPolicy(policyIdWifiOff);
         wifiOffListener.waitForPowerPolicy();
-
-        if (!Flags.carPowerPolicyRefactoring()) {
-            Mockito.verify((ICarPowerPolicySystemNotification) getMockedPowerManagementDaemon())
-                    .notifyPowerPolicyChange(policyIdWifiOff, /* force= */ false);
-        }
     }
 
     private void testShutdownPostponeWhileListenerPendingInState(final int targetState,
@@ -1027,9 +1019,7 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
     private CarPowerManagementService getCarPowerManagementService() {
         CarPowerManagementService cpms =
                 (CarPowerManagementService) getCarService(Car.POWER_SERVICE);
-        if (Flags.carPowerPolicyRefactoring()) {
-            cpms.initializePowerPolicy();
-        }
+        cpms.initializePowerPolicy();
         return cpms;
     }
 
