@@ -80,7 +80,6 @@ public final class CarPerformanceManager extends CarManagerBase {
      * <li>Handle the CPU availability timeout.
      * </ul>
      * </p>
-     * @removed API not used since Android U. Must be removed in Android W (release 35).
      */
     @Hide
     public interface CpuAvailabilityChangeListener {
@@ -110,7 +109,6 @@ public final class CarPerformanceManager extends CarManagerBase {
      * interface.
      *
      * @throws IllegalStateException if {@code listener} is already added.
-     * @removed API not used since Android U. Must be removed in Android W (release 35).
      */
     @Hide
     @RequiresPermission(Car.PERMISSION_COLLECT_CAR_CPU_INFO)
@@ -132,7 +130,6 @@ public final class CarPerformanceManager extends CarManagerBase {
      *
      * @param listener Listener implementing {@link CpuAvailabilityChangeListener}
      * interface.
-     * @removed API not used since Android U. Must be removed in Android W (release 35).
      */
     @Hide
     @RequiresPermission(Car.PERMISSION_COLLECT_CAR_CPU_INFO)
