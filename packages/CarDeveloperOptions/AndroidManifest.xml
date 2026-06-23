@@ -3941,6 +3941,15 @@
             <intent-filter tools:node="removeAll"/>
         </receiver>
 
+	<receiver android:name="com.android.settings.accessibility.ColorCorrectionMigrationReceiver"
+	    android:featureFlag="com.android.graphics.surfaceflinger.flags.improve_color_correction_non_desktop"
+            android:exported="false"
+            android:enabled="false"
+            tools:node="merge"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll"/>
+        </receiver>
+
         <receiver android:name="com.android.settings.accessibility.notification.SurveyNotificationReceiver"
             android:exported="false"
             android:enabled="false"
