@@ -19,6 +19,7 @@ REGENERATE USING packages/apps/Car/tests/tools/rro/generate-overlayable.py
       <item type="dimen" name="camera_preview_height"/>
       <item type="dimen" name="camera_preview_width"/>
       <item type="integer" name="config_rearviewCameraInPlaneRotationAngle"/>
+      <item type="bool" name="config_defaultRearViewServiceEnabled"/>
     </policy>
   </overlayable>
 </resources>

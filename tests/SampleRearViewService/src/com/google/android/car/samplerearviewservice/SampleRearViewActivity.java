@@ -402,21 +402,27 @@ public class SampleRearViewActivity extends Activity {
         int width = getResources().getDimensionPixelOffset(R.dimen.camera_preview_width);
         int height = getResources().getDimensionPixelOffset(R.dimen.camera_preview_height);
 
-        // In order for this activity to be displayed as a system overlay, on top of all other
-        // applications and UI elements, we are adding it directly to the WindowManager.
+        // In order for this activity to be displayed on a pointer layer, on top of all other
+        // applications and UI elements, and to prevent the window from being frozen on user change,
+        // we are adding it directly to the WindowManager.
         // The LayoutParams below define the behavior of this overlay.
         WindowManager.LayoutParams params =
                 new WindowManager.LayoutParams(
                         width, height,
-                        // TYPE_VOLUME_OVERLAY is a high-level window type that ensures this view
+                        // TYPE_POINTER is a high-level window type that ensures this view
                         // is displayed on top of most other UI elements, including the navigation
                         // bar. This requires INTERNAL_SYSTEM_WINDOW permission.
-                        WindowManager.LayoutParams.TYPE_VOLUME_OVERLAY,
-                        WindowManager.LayoutParams.FLAG_DIM_BEHIND
-                                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                        // Note: This is a non-standard use of TYPE_POINTER.
+                        // It is specifically chosen because WindowManager
+                        // exempts TYPE_POINTER layers from the transition
+                        // freeze (screenshot scrim) during user switching,
+                        // allowing the camera feed to remain active.
+                        // TODO(b/514441629): Revert this workaround once
+                        // System UI support is ready.
+                        WindowManager.LayoutParams.TYPE_POINTER,
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                         PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.CENTER;
-        params.dimAmount = getResources().getFloat(R.dimen.config_cameraBackgroundScrim);
 
         WindowManager wm = getSystemService(WindowManager.class);
         wm.addView(mRootView, params);
