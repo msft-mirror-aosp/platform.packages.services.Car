@@ -359,7 +359,7 @@ object SharedWidgetUi {
                 val instructions = RemoteViews.DrawInstructions.Builder(listOf(doc.bytes)).build()
                 val views = RemoteViews(instructions)
 
-                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views)
+                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views, context.packageName)
 
                 val themedContext = Token.createOemStyledContext(context)
 

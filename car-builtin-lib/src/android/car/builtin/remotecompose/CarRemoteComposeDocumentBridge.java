@@ -44,6 +44,20 @@ public interface CarRemoteComposeDocumentBridge {
     String[] getNamedFloats();
 
     /**
+     * Returns the names of the named integers defined in the document.
+     */
+    @NonNull
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    String[] getNamedInts();
+
+    /**
+     * Returns the names of the named longs defined in the document.
+     */
+    @NonNull
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    String[] getNamedLongs();
+
+    /**
      * Sets a local color variable.
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
@@ -54,6 +68,18 @@ public interface CarRemoteComposeDocumentBridge {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     void setLocalFloat(@NonNull String name, float value);
+
+    /**
+     * Sets a local integer variable.
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    void setLocalInt(@NonNull String name, int value);
+
+    /**
+     * Sets a local long variable.
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    void setLong(@NonNull String name, long value);
 
     /**
      * Invalidate the whole view.
