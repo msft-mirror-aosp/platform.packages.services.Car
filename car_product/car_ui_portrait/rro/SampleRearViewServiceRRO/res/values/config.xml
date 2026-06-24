@@ -16,4 +16,7 @@
 <resources>
     <!-- In-plane rotation angle of the rearview camera device in degree -->
     <integer name="config_rearviewCameraInPlaneRotationAngle">180</integer>
+
+    <!-- Whether the rear view service is enabled by default. -->
+    <bool name="config_defaultRearViewServiceEnabled">true</bool>
 </resources>
