@@ -18,7 +18,6 @@ package com.android.car.user;
 
 import static android.car.hardware.power.CarPowerManager.CarPowerStateListener;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_SWITCHING;
-import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_UNLOCKED;
 
 import static com.android.car.CarServiceUtils.getCommonHandlerThread;
 import static com.android.car.CarServiceUtils.getContentResolverForUser;
@@ -126,26 +125,23 @@ public final class CarUserNoticeService implements CarServiceBase {
     private int mIgnoreUserId = UserManagerHelper.USER_NULL;
 
     private final UserLifecycleListener mUserLifecycleListener = event -> {
-        if (isEventOfType(TAG, event, USER_LIFECYCLE_EVENT_TYPE_SWITCHING)) {
-            int userId = event.getUserId();
-            if (DBG) {
-                Slogf.d(TAG, "User switch event received. Target User: %d", userId);
-            }
-            CarUserNoticeService.this.mCommonThreadHandler.post(() -> {
-                stopUi(/* clearUiShown= */ true);
-                synchronized (mLock) {
-                    // This should be the only place to change user
-                    mUserId = userId;
-                }
-            });
-        } else if (isEventOfType(TAG, event, USER_LIFECYCLE_EVENT_TYPE_UNLOCKED)) {
-            int userId = event.getUserId();
-            if (DBG) {
-                Slogf.d(TAG, "User unlocked event received. User: %d", userId);
-            }
-            CarUserNoticeService.this.mCommonThreadHandler.post(
-                    () -> startNoticeUiIfNecessary());
+        if (!isEventOfType(TAG, event, USER_LIFECYCLE_EVENT_TYPE_SWITCHING)) {
+            return;
         }
+
+        int userId = event.getUserId();
+        if (DBG) {
+            Slogf.d(TAG, "User switch event received. Target User: %d", userId);
+        }
+
+        CarUserNoticeService.this.mCommonThreadHandler.post(() -> {
+            stopUi(/* clearUiShown= */ true);
+            synchronized (mLock) {
+                // This should be the only place to change user
+                mUserId = userId;
+            }
+            startNoticeUiIfNecessary();
+        });
     };
 
     private final CarPowerStateListener mPowerStateListener = new CarPowerStateListener() {
@@ -419,12 +415,9 @@ public final class CarUserNoticeService implements CarServiceBase {
             throw new RuntimeException("CarNotConnectedException from CarPowerManager", e);
         }
         CarUserService userService = CarLocalServices.getService(CarUserService.class);
-        UserLifecycleEventFilter userSwitchingAndUnlockedEventFilter =
-                new UserLifecycleEventFilter.Builder()
-                        .addEventType(USER_LIFECYCLE_EVENT_TYPE_SWITCHING)
-                        .addEventType(USER_LIFECYCLE_EVENT_TYPE_UNLOCKED).build();
-        userService.addUserLifecycleListener(userSwitchingAndUnlockedEventFilter,
-                mUserLifecycleListener);
+        UserLifecycleEventFilter userSwitchingEventFilter = new UserLifecycleEventFilter.Builder()
+                .addEventType(USER_LIFECYCLE_EVENT_TYPE_SWITCHING).build();
+        userService.addUserLifecycleListener(userSwitchingEventFilter, mUserLifecycleListener);
         IntentFilter intentFilter = new IntentFilter();
         intentFilter.addAction(Intent.ACTION_SCREEN_OFF);
         intentFilter.addAction(Intent.ACTION_SCREEN_ON);
