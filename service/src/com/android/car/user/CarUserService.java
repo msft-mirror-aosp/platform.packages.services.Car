@@ -1990,6 +1990,16 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         });
     }
 
+    private void onUserStopped(@UserIdInt int userId) {
+        boolean removed;
+        synchronized (mLockUser) {
+            removed = mBackgroundUsersToRestart.remove(Integer.valueOf(userId));
+        }
+        if (DBG && removed) {
+            Slogf.d(TAG, "Removing user %d from background restart list", userId);
+        }
+    }
+
     private void onUserUnlocked(@UserIdInt int userId) {
         ArrayList<Runnable> tasks = null;
         synchronized (mLockUser) {
@@ -2686,6 +2696,10 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                 break;
             case CarUserManager.USER_LIFECYCLE_EVENT_TYPE_INVISIBLE:
                 onUserInvisible(userId);
+                break;
+            case CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPING:
+            case CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPED:
+                onUserStopped(userId);
                 break;
             default:
         }

@@ -1016,6 +1016,78 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    public void testStartAllBackgroundUsersInGarageMode_doesNotStartStoppedUsers()
+            throws Exception {
+        int user1 = TEST_USER_ID;
+        int user2 = TEST_USER_ID + 1;
+
+        expectRegularUserExists(mMockedUserHandleHelper, user1);
+        expectRegularUserExists(mMockedUserHandleHelper, user2);
+
+        // 1. User 1 is foreground and unlocks
+        mockGetCurrentUser(user1);
+        sendUserUnlockedEvent(UserHandle.USER_SYSTEM);
+        sendUserUnlockedEvent(user1);
+
+        // 2. Switch to User 2 (User 2 is now foreground and unlocks)
+        mockGetCurrentUser(user2);
+        sendUserUnlockedEvent(user2);
+
+        // Simulate UserController stopping User 1 on switch
+        // (stop_bg_users_on_switch = true in production)
+        sendUserStoppedEvent(user1);
+
+        // After fix: user1 is removed from mBackgroundUsersToRestart when stopped
+        assertThat(mCarUserService.getBackgroundUsersToRestart()).containsExactly(user2);
+
+        // 3. Mock startUserInBackground for user1 when Garage Mode runs
+        doReturn(true).when(() -> ActivityManagerHelper.startUserInBackground(user1));
+        doReturn(true).when(() -> ActivityManagerHelper.unlockUser(user1));
+
+        // 4. Run Garage Mode background user restart while user2 is foreground
+        ArrayList<Integer> startedUsers = mCarUserService.startAllBackgroundUsersInGarageMode();
+
+        // Expected behavior after fix: user1 should NOT be restarted in background
+        // because it was stopped on switch
+        assertThat(startedUsers).isEmpty();
+    }
+
+    @Test
+    public void testStartAllBackgroundUsersInGarageMode_doesNotStartStoppingUsers()
+            throws Exception {
+        int user1 = TEST_USER_ID;
+        int user2 = TEST_USER_ID + 1;
+
+        expectRegularUserExists(mMockedUserHandleHelper, user1);
+        expectRegularUserExists(mMockedUserHandleHelper, user2);
+
+        // 1. User 1 is foreground and unlocks
+        mockGetCurrentUser(user1);
+        sendUserUnlockedEvent(UserHandle.USER_SYSTEM);
+        sendUserUnlockedEvent(user1);
+
+        // 2. Switch to User 2 (User 2 is now foreground and unlocks)
+        mockGetCurrentUser(user2);
+        sendUserUnlockedEvent(user2);
+
+        // Simulate UserController stopping User 1 on switch in STOPPING phase
+        sendUserStoppingEvent(user1);
+
+        // After fix: user1 is removed from mBackgroundUsersToRestart when stopping
+        assertThat(mCarUserService.getBackgroundUsersToRestart()).containsExactly(user2);
+
+        // 3. Mock startUserInBackground for user1 when Garage Mode runs
+        doReturn(true).when(() -> ActivityManagerHelper.startUserInBackground(user1));
+        doReturn(true).when(() -> ActivityManagerHelper.unlockUser(user1));
+
+        // 4. Run Garage Mode background user restart while user2 is foreground
+        ArrayList<Integer> startedUsers = mCarUserService.startAllBackgroundUsersInGarageMode();
+
+        // Expected behavior after fix: user1 should NOT be restarted in background
+        assertThat(startedUsers).isEmpty();
+    }
+
+    @Test
     public void testStopUser_success() throws Exception {
         mockStopUserWithDelayedLocking(TEST_USER_ID, ActivityManager.USER_OP_SUCCESS);
 

@@ -19,6 +19,7 @@ package com.android.car.audio;
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.common.truth.Truth.assertWithMessage;
 
+import android.app.ActivityManager;
 import android.car.Car;
 import android.car.CarOccupantZoneManager;
 import android.car.media.CarAudioManager;
@@ -165,9 +166,12 @@ public class CarAudioVolumePersistenceTest {
             int userId = occupant != null
                     ? occupantZoneManager.getUserForOccupant(occupant)
                     : CarOccupantZoneManager.INVALID_USER_ID;
-            Context userContext = (userId == CarOccupantZoneManager.INVALID_USER_ID)
-                    ? mContext
-                    : mContext.createContextAsUser(UserHandle.of(userId), 0);
+
+            if (userId == CarOccupantZoneManager.INVALID_USER_ID) {
+                userId = ActivityManager.getCurrentUser();
+            }
+
+            Context userContext = mContext.createContextAsUser(UserHandle.of(userId), 0);
 
             int persistedVolume = Settings.System.getInt(
                     userContext.getContentResolver(), settingKey, Integer.MIN_VALUE);
