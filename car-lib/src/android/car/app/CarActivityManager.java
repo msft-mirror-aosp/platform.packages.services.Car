@@ -454,7 +454,10 @@ public final class CarActivityManager extends CarManagerBase {
      * @param carTaskViewControllerCallback the callback which the client can use to monitor the
      *                                      lifecycle of the {@link CarTaskViewController}.
      * @param hostActivity the activity that will host the taskviews.
+     *
+     * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
      */
+    @Deprecated
     @SystemApi
     @RequiresPermission(allOf = {Car.PERMISSION_MANAGE_CAR_SYSTEM_UI, INTERACT_ACROSS_USERS})
     @MainThread

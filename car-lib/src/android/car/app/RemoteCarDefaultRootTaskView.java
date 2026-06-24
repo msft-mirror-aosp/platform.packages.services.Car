@@ -38,7 +38,10 @@ import java.util.concurrent.Executor;
  * Please use this with caution. If this task view is used inside an activity, that activity might
  * always remain running as all the other activities will start appearing inside this launch root
  * instead of appearing in the full screen.
+ *
+ * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
  */
+@Deprecated
 @Hide
 public final class RemoteCarDefaultRootTaskView extends RemoteCarTaskView {
     private static final String TAG = RemoteCarDefaultRootTaskView.class.getSimpleName();

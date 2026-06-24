@@ -28,7 +28,6 @@ import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
 import android.annotation.UiContext;
 import android.app.Activity;
-import android.car.Car;
 import android.car.builtin.util.Slogf;
 import android.content.Context;
 import android.os.RemoteException;
@@ -43,7 +42,11 @@ import java.util.concurrent.Executor;
 
 /**
  * This class is used for creating task views & is created on a per activity basis.
+ *
+ * @deprecated CarTaskView and all associated classes are being deprecated starting Android 17.
+ * Scalable UI is the only supported API moving forward.
  */
+@Deprecated
 @SystemApi
 public final class CarTaskViewController {
     private static final String TAG = CarTaskViewController.class.getSimpleName();
@@ -82,7 +85,9 @@ public final class CarTaskViewController {
      * @param controlledRemoteCarTaskViewCallback the callback to monitor the
      *                                            {@link ControlledRemoteCarTaskView} related
      *                                            events.
+     * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
      */
+    @Deprecated
     @RequiresPermission(allOf = {Manifest.permission.INJECT_EVENTS,
             Manifest.permission.INTERNAL_SYSTEM_WINDOW}, conditional = true)
     @MainThread
@@ -118,44 +123,6 @@ public final class CarTaskViewController {
             Slogf.e(TAG, "Unable to create task view.", e);
         }
     }
-
-    /**
-     * Creates a new {@link RemoteCarRootTaskView}.
-     *
-     * @param callbackExecutor the executor to get the {@link RemoteCarRootTaskViewCallback} on.
-     * @param remoteCarRootTaskViewCallback the callback to monitor the
-     *                                      {@link RemoteCarRootTaskView} related events.
-     */
-    @Hide
-    @RequiresPermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)
-    @MainThread
-    public void createRemoteCarRootTaskView(
-            @NonNull RemoteCarRootTaskViewConfig remoteCarRootTaskViewConfig,
-            @NonNull Executor callbackExecutor,
-            @NonNull RemoteCarRootTaskViewCallback remoteCarRootTaskViewCallback) {
-        assertPermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH);
-        if (mReleased) {
-            throw new IllegalStateException("CarTaskViewController is already released");
-        }
-        RemoteCarRootTaskView taskViewClient =
-                new RemoteCarRootTaskView(
-                        mHostContext,
-                        remoteCarRootTaskViewConfig,
-                        callbackExecutor,
-                        remoteCarRootTaskViewCallback,
-                        /* carTaskViewController= */ this,
-                        mCarActivityService
-                );
-
-        try {
-            ICarTaskViewHost host = mService.createCarTaskView(taskViewClient.mICarTaskViewClient);
-            taskViewClient.setRemoteHost(host);
-            mRemoteCarTaskViews.add(taskViewClient);
-        } catch (RemoteException e) {
-            Slogf.e(TAG, "Unable to create root task view.", e);
-        }
-    }
-
     /**
      * Creates a new {@link RemoteCarDefaultRootTaskView}.
      *

@@ -22,7 +22,10 @@ import android.annotation.NonNull;
 
 /**
  * This class provides the required configuration to create a {@link RemoteCarRootTaskView}.
+ *
+ * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
  */
+@Deprecated
 @Hide
 public final class RemoteCarDefaultRootTaskViewConfig {
     private static final String TAG = RemoteCarDefaultRootTaskViewConfig.class.getSimpleName();

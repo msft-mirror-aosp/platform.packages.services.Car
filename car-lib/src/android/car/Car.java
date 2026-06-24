@@ -41,7 +41,6 @@ import android.car.admin.CarDevicePolicyManager;
 import android.car.annotation.MandatoryFeature;
 import android.car.annotation.OptionalFeature;
 import android.car.app.CarActivityManager;
-import android.car.app.CarDisplayCompatManager;
 import android.car.builtin.os.BuildHelper;
 import android.car.builtin.os.ServiceManagerHelper;
 import android.car.builtin.util.Slogf;
@@ -1520,10 +1519,6 @@ public final class Car implements ICarBase {
     public static final String CAR_EXTRA_CLUSTER_ACTIVITY_STATE =
             "android.car.cluster.ClusterActivityState";
 
-    @OptionalFeature
-    @FlaggedApi(Flags.FLAG_DISPLAY_COMPATIBILITY)
-    @SystemApi
-    public static final String CAR_DISPLAY_COMPAT_SERVICE = "car_display_compat_service";
 
     /**
      * Service name for {@link android.car.hardware.property.CarPropertySimulationManager}
@@ -1847,9 +1842,6 @@ public final class Car implements ICarBase {
         CAR_SERVICE_NAMES.put(CarOccupantConnectionManager.class, CAR_OCCUPANT_CONNECTION_SERVICE);
         CAR_SERVICE_NAMES.put(CarRemoteDeviceManager.class, CAR_REMOTE_DEVICE_SERVICE);
         CAR_SERVICE_NAMES.put(CarWifiManager.class, CAR_WIFI_SERVICE);
-        if (Flags.displayCompatibility()) {
-            CAR_SERVICE_NAMES.put(CarDisplayCompatManager.class, CAR_DISPLAY_COMPAT_SERVICE);
-        }
         if (Flags.carPropertySimulation()) {
             CAR_SERVICE_NAMES.put(CarPropertySimulationManager.class,
                     CAR_PROPERTY_SIMULATION_SERVICE);
@@ -3115,12 +3107,6 @@ public final class Car implements ICarBase {
                 break;
             default:
                 // Experimental or non-existing
-                if (Flags.displayCompatibility()) {
-                    if (serviceName.equals(CAR_DISPLAY_COMPAT_SERVICE)) {
-                        manager = new CarDisplayCompatManager(this, binder);
-                        break;
-                    }
-                }
                 if (Flags.carPropertySimulation()) {
                     if (serviceName.equals(CAR_PROPERTY_SIMULATION_SERVICE)) {
                         manager = new CarPropertySimulationManager(this, binder);
