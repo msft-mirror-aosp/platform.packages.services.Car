@@ -35,6 +35,7 @@ import android.window.WindowContainerTransaction;
 
 import com.android.wm.shell.ShellTaskOrganizer.TaskListener;
 import com.android.wm.shell.automotive.AutoTaskStackController;
+import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils;
 import com.android.wm.shell.automotive.mumd.host.ICarWmShellHost;
 import com.android.wm.shell.automotive.mumd.host.ITransitionFinishCallback;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoTaskStackControllerImpl;
@@ -173,10 +174,14 @@ public class CarWmShellProxy {
                 }
 
                 @Override
-                public void onTransitionConsumed(IBinder transition, boolean aborted,
-                        SurfaceControl.Transaction finishTransaction) {
-                    mMainHandler.post(() -> transitionHandler.onTransitionConsumed(transition,
-                            aborted, finishTransaction));
+                public SurfaceControl.Transaction onTransitionConsumed(IBinder transition,
+                        boolean aborted, SurfaceControl.Transaction finishTransaction) {
+                    return AutoWmShellUtils.getSyncResult(mMainHandler,
+                            () -> {
+                                transitionHandler.onTransitionConsumed(transition, aborted,
+                                        finishTransaction);
+                                return finishTransaction;
+                            }, "onTransitionConsumed");
                 }
             });
         } catch (RemoteException re) {
