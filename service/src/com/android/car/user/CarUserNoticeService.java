@@ -209,8 +209,10 @@ public final class CarUserNoticeService implements CarServiceBase {
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
-            // UI crashed. Stop it so that it does not come again.
-            stopUi(/* clearUiShown= */ true);
+            mCommonThreadHandler.post(() -> {
+                // UI crashed. Stop it so that it does not come again.
+                stopUi(/* clearUiShown= */ true);
+            });
         }
     };
 
