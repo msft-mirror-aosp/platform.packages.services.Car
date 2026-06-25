@@ -5304,6 +5304,26 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     }
 
     @Test
+    public void switchZoneToConfig_afterRelease_failsGracefully() throws Exception {
+        CarAudioService service = setUpAudioService();
+        SwitchAudioZoneConfigCallbackImpl callback = new SwitchAudioZoneConfigCallbackImpl();
+        assignOccupantToAudioZones();
+        CarAudioZoneConfigInfo zoneConfigSwitchTo = getZoneConfigToSwitch(service,
+                TEST_REAR_LEFT_ZONE_ID);
+
+        // Release the service to null out mFocusHandler
+        service.release();
+
+        // Attempt to switch configuration
+        service.switchZoneToConfig(zoneConfigSwitchTo, callback);
+
+        // Verify it fails gracefully instead of crashing
+        callback.waitForCallback();
+        expectWithMessage("Zone configuration switching status after release")
+                .that(callback.getSwitchStatus()).isFalse();
+    }
+
+    @Test
     public void switchZoneToConfig_withPendingFocus_regainsFocus() throws Exception {
         CarAudioService service = setUpAudioService();
         SwitchAudioZoneConfigCallbackImpl callback = new SwitchAudioZoneConfigCallbackImpl();

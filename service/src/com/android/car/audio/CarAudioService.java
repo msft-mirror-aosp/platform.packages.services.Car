@@ -1144,7 +1144,9 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
                 proto.end(uidToZoneMapToken);
             }
 
-            mFocusHandler.dumpProto(proto);
+            if (mFocusHandler != null) {
+                mFocusHandler.dumpProto(proto);
+            }
 
             if (mHalAudioFocus != null) {
                 mHalAudioFocus.dumpProto(proto);
@@ -3698,6 +3700,12 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             if (userId == UserManagerHelper.USER_NULL) {
                 Slogf.w(TAG, "handleSwitchZoneConfig failed, audio zone configuration switching "
                         + "not allowed for unassigned audio zone %d", zoneId);
+                log.traceEnd();
+                return false;
+            }
+            if (mFocusHandler == null) {
+                Slogf.w(TAG, "handleSwitchZoneConfig failed, focus handler is null, likely due to "
+                        + "service not being fully initialized or already released");
                 log.traceEnd();
                 return false;
             }
