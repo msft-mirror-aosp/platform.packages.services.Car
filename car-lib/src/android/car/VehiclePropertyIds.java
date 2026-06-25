@@ -7701,7 +7701,7 @@ public final class VehiclePropertyIds {
      * Measured distance from leading vehicle when using Adaptive Cruise Control (ACC) or Predictive
      * Cruise Control in millimeters.
      *
-     * <p>Returns the measured distance in meters from the lead vehicle for ACC between the
+     * <p>Returns the measured distance in millimeters from the lead vehicle for ACC between the
      * rear-most point of the leading vehicle and the front-most point of the ACC vehicle.
      *
      * <p>This value must be non-negative.
