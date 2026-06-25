@@ -514,10 +514,14 @@ public final class VehiclePropertyIds {
     @RequiresPermission(Car.PERMISSION_SPEED)
     public static final int PERF_VEHICLE_SPEED = 291504647;
     /**
-     * Speed of the vehicle in meters per second for displays.
+     * Returns the display speed of the car in meters/second.
      *
-     * <p>Some cars display a slightly slower speed than the actual speed. This is
-     * usually displayed on the speedometer.
+     * <p>This is the value expected to be displayed on the speedometer.
+     *
+     * <p>Some cars may display a slightly higher speed than the actual speed.
+     *
+     * <p>The value is positive when the vehicle is moving forward, negative when moving
+     * backwards, and zero when stopped.
      *
      * <p>Property Config:
      * <ul>
