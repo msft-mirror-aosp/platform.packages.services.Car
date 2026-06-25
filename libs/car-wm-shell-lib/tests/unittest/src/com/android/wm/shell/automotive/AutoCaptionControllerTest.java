@@ -16,13 +16,11 @@
 
 package com.android.wm.shell.automotive;
 
-import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
 
 import static com.google.common.truth.Truth.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -32,13 +30,11 @@ import static org.mockito.Mockito.when;
 
 import android.app.ActivityManager;
 import android.app.AppCompatTaskInfo;
-import android.car.Car;
 import android.car.content.pm.CarPackageManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
-import android.os.UserHandle;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.testing.AndroidTestingRunner;
@@ -47,14 +43,10 @@ import android.view.View;
 import android.window.DisplayAreaInfo;
 import android.window.WindowContainerToken;
 
-import com.android.dx.mockito.inline.extended.ExtendedMockito;
 import com.android.window.flags.Flags;
 import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
-import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.automotive.utility.TestRunningTaskInfoBuilder;
-import com.android.wm.shell.common.ShellExecutor;
 
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -62,8 +54,6 @@ import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.mockito.MockitoSession;
-import org.mockito.quality.Strictness;
 
 import java.lang.reflect.Field;
 
@@ -79,8 +69,7 @@ public class AutoCaptionControllerTest {
 
     @Rule
     public SetFlagsRule  mSetFlagsRule = new SetFlagsRule();
-    @Mock
-    private ShellTaskOrganizer mShellTaskOrganizer;
+
     @Mock
     private RootTaskDisplayAreaOrganizer mRootTaskDisplayAreaOrganizer;
     @Mock
@@ -90,13 +79,11 @@ public class AutoCaptionControllerTest {
     @Mock
     private AutoTaskRepository mAutoTaskRepository;
     @Mock
-    private ShellExecutor mShellMainExecutor;
-    @Mock
     private CarPackageManager mCarPackageManager;
     @Mock
     private Context mContext;
     @Mock
-    private Car mCar;
+    private CarServiceProvider mCarServiceProvider;
     @Mock
     private AutoCaptionBarViewController mAutoCaptionBarViewController;
     @Mock
@@ -109,50 +96,24 @@ public class AutoCaptionControllerTest {
     private View mView;
 
     private AutoCaptionController mController;
-    private MockitoSession mSession;
-    private Car.CarServiceLifecycleListener mCarServiceLifecycleListener;
     private AutoTaskRepository.AutoAppTaskListener mAutoAppTaskListener;
 
     @Before
     public void setUp() {
         MockitoAnnotations.initMocks(this);
-        mSession = mockitoSession()
-                .initMocks(this)
-                .mockStatic(Car.class)
-                .mockStatic(UserHandle.class)
-                .strictness(Strictness.LENIENT)
-                .startMocking();
-        when(mCar.getCarManager(Car.PACKAGE_SERVICE)).thenReturn(mCarPackageManager);
         when(mAutoSurfaceTransactionFactory.createTransaction(anyString())).thenReturn(
                 mAutoSurfaceTransaction);
+        when(mCarServiceProvider.getCarPackageManager()).thenReturn(mCarPackageManager);
 
-        ExtendedMockito.doAnswer(invocation -> {
-            mCarServiceLifecycleListener = invocation.getArgument(3);
-            mCarServiceLifecycleListener.onLifecycleChanged(mCar, true);
-            return mCar;
-        }).when(() -> Car.createCar(any(), any(), anyLong(), any()));
-
-        ExtendedMockito.doAnswer(invocation -> {
-            ((Runnable) invocation.getArgument(0)).run();
-            return null;
-        }).when(mShellMainExecutor).execute(any(Runnable.class));
-
-        mController = new AutoCaptionController(mContext, mShellTaskOrganizer, mAutoTaskRepository,
-                mRootTaskDisplayAreaOrganizer, mAutoDecorManager, mAutoSurfaceTransactionFactory,
-                mShellMainExecutor);
-
+        mController = new AutoCaptionController(mContext, mAutoTaskRepository,
+                mRootTaskDisplayAreaOrganizer, mAutoDecorManager,
+                mCarServiceProvider,
+                mAutoSurfaceTransactionFactory);
         ArgumentCaptor<AutoTaskRepository.AutoAppTaskListener> autoAppTaskListenerCaptor =
                 ArgumentCaptor.forClass(AutoTaskRepository.AutoAppTaskListener.class);
         verify(mAutoTaskRepository).addAppTaskListener(autoAppTaskListenerCaptor.capture());
         mAutoAppTaskListener = autoAppTaskListenerCaptor.getValue();
         assertThat(mAutoAppTaskListener).isNotNull();
-    }
-
-    @After
-    public void tearDown() {
-        if (mSession != null) {
-            mSession.finishMocking();
-        }
     }
 
     @Test

@@ -21,8 +21,8 @@ import android.annotation.FlaggedApi;
 import android.content.Context;
 
 import com.android.wm.shell.automotive.AutoTaskRepository;
+import com.android.wm.shell.automotive.CarServiceProvider;
 import com.android.wm.shell.automotive.mumd.remote.internal.ShellTaskOrganizerProxy;
-import com.android.wm.shell.common.ShellExecutor;
 
 /**
  * Passenger-side AutoTaskRepository
@@ -33,7 +33,7 @@ public class RemoteAutoTaskRepository extends AutoTaskRepository {
 
     public RemoteAutoTaskRepository(Context context,
             ShellTaskOrganizerProxy shellTaskOrganizer,
-            ShellExecutor shellMainExecutor) {
-        super(context, shellTaskOrganizer, shellMainExecutor);
+            CarServiceProvider carServiceProvider) {
+        super(context, shellTaskOrganizer, carServiceProvider);
     }
 }

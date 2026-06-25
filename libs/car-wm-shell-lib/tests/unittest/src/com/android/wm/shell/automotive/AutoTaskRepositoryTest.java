@@ -24,14 +24,12 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import android.app.ActivityManager;
-import android.car.Car;
 import android.car.app.CarActivityManager;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
@@ -41,7 +39,6 @@ import android.view.SurfaceControl;
 import android.window.WindowContainerToken;
 
 import com.android.wm.shell.ShellTaskOrganizer;
-import com.android.wm.shell.common.ShellExecutor;
 
 import org.junit.After;
 import org.junit.Before;
@@ -65,11 +62,6 @@ public class AutoTaskRepositoryTest {
     private Context mContext;
     @Mock
     private ShellTaskOrganizer mShellTaskOrganizer;
-    @Mock
-    private ShellExecutor mShellMainExecutor;
-
-    @Mock
-    private Car mCar;
 
     @Mock
     private CarActivityManager mCarActivityManager;
@@ -80,7 +72,8 @@ public class AutoTaskRepositoryTest {
     @Mock
     private DisplayManager mDisplayManager;
 
-    private Car.CarServiceLifecycleListener mCarServiceLifecycleListener;
+    @Mock
+    private CarServiceProvider mCarServiceProvider;
 
     private MockitoSession mSession;
     private ActivityManager.RunningTaskInfo mRootTaskStackTask1;
@@ -92,12 +85,11 @@ public class AutoTaskRepositoryTest {
 
         mSession = mockitoSession()
                 .initMocks(this)
-                .mockStatic(Car.class)
                 .mockStatic(UserHandle.class)
                 .strictness(Strictness.LENIENT)
                 .startMocking();
 
-        when(mCar.getCarManager(Car.CAR_ACTIVITY_SERVICE)).thenReturn(mCarActivityManager);
+        when(mCarServiceProvider.getCarActivityManager()).thenReturn(mCarActivityManager);
 
         doAnswer(invocation -> UserHandle.USER_SYSTEM).when(() -> UserHandle.getCallingUserId());
 
@@ -106,17 +98,13 @@ public class AutoTaskRepositoryTest {
         when(mContext.getSystemService(DisplayManager.class)).thenReturn(mDisplayManager);
 
         doAnswer(invocation -> {
-            mCarServiceLifecycleListener = invocation.getArgument(3);
-            mCarServiceLifecycleListener.onLifecycleChanged(mCar, true);
-            return mCar;
-        }).when(() -> Car.createCar(any(), any(), anyLong(), any()));
-
-        doAnswer(invocation -> {
-            ((Runnable) invocation.getArgument(0)).run();
+            CarServiceProvider.CarServiceListener listener = invocation.getArgument(0);
+            listener.onCarServiceConnectionChanged(true);
             return null;
-        }).when(mShellMainExecutor).execute(any(Runnable.class));
+        }).when(mCarServiceProvider).addListener(any());
 
-        mTaskRepository = new AutoTaskRepository(mContext, mShellTaskOrganizer, mShellMainExecutor);
+        mTaskRepository = new AutoTaskRepository(mContext, mShellTaskOrganizer,
+                mCarServiceProvider);
         mRootTaskStackTask1 = createMockTaskInfo(ROOT_TASK_ID_1);
         mRootTaskStackTask2 = createMockTaskInfo(ROOT_TASK_ID_2);
         mRootTaskStack1 = new RootTaskStack(ROOT_TASK_ID_1, 0, mock(SurfaceControl.class),
