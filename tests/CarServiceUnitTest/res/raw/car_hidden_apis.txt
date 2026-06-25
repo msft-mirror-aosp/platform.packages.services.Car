@@ -792,6 +792,7 @@ android.car.watchdog ResourceOveruseStats.Builder Builder setIoOveruseStats(IoOv
 android.car.watchdog ResourceOveruseStats.Builder Builder setPackageName(String value)
 android.car.watchdog ResourceOveruseStats.Builder Builder setUserHandle(UserHandle value)
 android.car.watchdog ResourceOveruseStats.Builder ResourceOveruseStats build()
+android.car.widget.remotecompose.support CarPropertySupport PropertyInfo getPropertyInfo(String varName)
 android.car.widget.remotecompose.support OemTokenSupport void onDetachedFromWindow()
 android.car.widget.remotecompose.support OemTokenSupport void onDocumentSet(Context context, CarRemoteComposeDocumentBridge bridge)
 android.car.wifi CarWifiManager void onCarDisconnected()

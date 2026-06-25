@@ -28,9 +28,9 @@
         android:id="@+id/btn_save"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Save Widget"
+        android:text="@string/save_widget"
         android:layout_marginTop="16dp"
         android:backgroundTint="?oemColorPrimary"
-        android:textColor="?oemColorOnSurface" />
+        android:textColor="?oemColorOnPrimary" />
 
 </LinearLayout>

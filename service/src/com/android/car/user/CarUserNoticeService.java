@@ -22,7 +22,6 @@ import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_UNLOCKED
 
 import static com.android.car.CarServiceUtils.getCommonHandlerThread;
 import static com.android.car.CarServiceUtils.getContentResolverForUser;
-import static com.android.car.CarServiceUtils.isEventOfType;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 
 import android.annotation.Nullable;
@@ -126,7 +125,7 @@ public final class CarUserNoticeService implements CarServiceBase {
     private int mIgnoreUserId = UserManagerHelper.USER_NULL;
 
     private final UserLifecycleListener mUserLifecycleListener = event -> {
-        if (isEventOfType(TAG, event, USER_LIFECYCLE_EVENT_TYPE_SWITCHING)) {
+        if (event.getEventType() == USER_LIFECYCLE_EVENT_TYPE_SWITCHING) {
             int userId = event.getUserId();
             if (DBG) {
                 Slogf.d(TAG, "User switch event received. Target User: %d", userId);
@@ -138,7 +137,7 @@ public final class CarUserNoticeService implements CarServiceBase {
                     mUserId = userId;
                 }
             });
-        } else if (isEventOfType(TAG, event, USER_LIFECYCLE_EVENT_TYPE_UNLOCKED)) {
+        } else if (event.getEventType() == USER_LIFECYCLE_EVENT_TYPE_UNLOCKED) {
             int userId = event.getUserId();
             if (DBG) {
                 Slogf.d(TAG, "User unlocked event received. User: %d", userId);

@@ -599,4 +599,7 @@
     <string name="select_shape_corner_token" translatable="false">Select Shape Corner Token:</string>
     <string name="preview_label" translatable="false">Preview:</string>
     <string name="pin_widget_button_text" translatable="false">Pin Widget</string>
+    <string name="select_car_property" translatable="false">Select Car Property:</string>
+    <string name="select_vhal_target_zone" translatable="false">Select VHAL Target Zone/Area:</string>
+    <string name="save_widget" translatable="false">Save Widget</string>
 </resources>

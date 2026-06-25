@@ -419,9 +419,13 @@ package android.car.builtin.remotecompose {
   public interface CarRemoteComposeDocumentBridge {
     method @NonNull public String[] getNamedColors();
     method @NonNull public String[] getNamedFloats();
+    method @NonNull public String[] getNamedInts();
+    method @NonNull public String[] getNamedLongs();
     method public void invalidate();
     method public void setLocalColor(@NonNull String, int);
     method public void setLocalFloat(@NonNull String, float);
+    method public void setLocalInt(@NonNull String, int);
+    method public void setLong(@NonNull String, long);
   }
 
   public interface CarRemoteComposeDocumentLifecycleListener {

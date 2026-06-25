@@ -29,6 +29,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.RemoteViews
 import android.widget.Spinner
 import android.widget.Toast
@@ -36,17 +37,25 @@ import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocum
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.car.kitchensink.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class CarRemoteComposePlayerTestFragment : Fragment() {
 
     private var activePreviewJob: Job? = null
     private var mContainer: FrameLayout? = null
 
+    private var mAreaContainer: LinearLayout? = null
+    private var mAreaSpinner: Spinner? = null
+
     private var selectedBackgroundToken = SharedWidgetUi.DEFAULT_BG_TOKEN
     private var selectedTextToken = SharedWidgetUi.DEFAULT_TEXT_TOKEN
     private var selectedShapeToken = SharedWidgetUi.DEFAULT_SHAPE_TOKEN
+    private var selectedPropertyLabel = "Hello World!"
+    private var selectedPropertyToken = "none"
+    private var selectedAreaSuffix = "driver"
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -60,9 +69,29 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
 
         mContainer = view.findViewById(R.id.container)
+        mAreaContainer = view.findViewById(R.id.area_container)
+        mAreaSpinner = view.findViewById(R.id.area_spinner)
+
+        val context = requireContext()
+
+        mAreaSpinner?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                val options = SharedWidgetUi.getAreaOptions(selectedPropertyToken)
+                if (position >= 0 && position < options.size) {
+                    selectedAreaSuffix = options[position].suffix
+                }
+                updatePreview()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
 
         val spinner = view.findViewById<Spinner>(R.id.token_pair_spinner)
-        val context = requireContext()
         val adapter = ArrayAdapter(
             context,
             android.R.layout.simple_spinner_item,
@@ -87,6 +116,7 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
                 val pair = SharedWidgetUi.TOKEN_PAIRS[position]
                 selectedBackgroundToken = pair.backgroundToken
                 selectedTextToken = pair.textToken
+
                 updatePreview()
             }
 
@@ -120,6 +150,68 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
+        val propertySpinner = view.findViewById<Spinner>(R.id.property_token_spinner)
+        val propertyAdapter = ArrayAdapter(
+            context,
+            android.R.layout.simple_spinner_item,
+            SharedWidgetUi.PROPERTY_TOKENS.map { token ->
+                if (token.tokenName == "none") {
+                    token.displayName
+                } else {
+                    "${token.displayName} (Default Value: ${token.dummyValue})"
+                }
+            }
+        )
+        propertyAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        propertySpinner.adapter = propertyAdapter
+
+        propertySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                val token = SharedWidgetUi.PROPERTY_TOKENS[position]
+                selectedPropertyToken = token.tokenName
+                selectedPropertyLabel = if (token.tokenName == "none") {
+                    "Hello World!"
+                } else {
+                    "${token.shortDescription}: ${token.dummyValue}"
+                }
+
+                val isZoned = SharedWidgetUi.isZonedVhalProperty(token.tokenName)
+                if (isZoned) {
+                    mAreaContainer?.visibility = View.VISIBLE
+                    val options = SharedWidgetUi.getAreaOptions(token.tokenName)
+                    val areaAdapter = ArrayAdapter(
+                        context,
+                        android.R.layout.simple_spinner_item,
+                        options.map { it.displayName }
+                    )
+                    areaAdapter.setDropDownViewResource(
+                        android.R.layout.simple_spinner_dropdown_item
+                    )
+                    mAreaSpinner?.adapter = areaAdapter
+
+                    if (options.isNotEmpty()) {
+                        val selectedIndex = mAreaSpinner?.selectedItemPosition ?: 0
+                        val validIndex =
+                            if (selectedIndex in options.indices) selectedIndex else 0
+                        selectedAreaSuffix = options[validIndex].suffix
+                    } else {
+                        selectedAreaSuffix = ""
+                    }
+                } else {
+                    mAreaContainer?.visibility = View.GONE
+                }
+
+                updatePreview()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
         updatePreview()
         registerWidgetPreview()
 
@@ -136,10 +228,10 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
         if (appWidgetManager.isRequestPinAppWidgetSupported) {
             val success = appWidgetManager.requestPinAppWidget(provider, null, null)
             Toast.makeText(context, "Pin request sent: $success", Toast.LENGTH_SHORT).show()
-            Log.d("CarRemoteComposePlayerTestFragment", "requestPinAppWidget sent: $success")
+            Log.d(TAG, "requestPinAppWidget sent: $success")
         } else {
             Toast.makeText(context, "Pin not supported", Toast.LENGTH_SHORT).show()
-            Log.e("CarRemoteComposePlayerTestFragment", "isRequestPinAppWidgetSupported is false!")
+            Log.e(TAG, "isRequestPinAppWidgetSupported is false!")
         }
     }
 
@@ -147,6 +239,13 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
         val context = context ?: return
         val container = mContainer ?: return
         activePreviewJob?.cancel()
+
+        val compiledPropertyToken = if (SharedWidgetUi.isZonedVhalProperty(selectedPropertyToken)) {
+            "$selectedPropertyToken.$selectedAreaSuffix"
+        } else {
+            selectedPropertyToken
+        }
+
         activePreviewJob = SharedWidgetUi.updatePreview(
             context = context,
             scope = viewLifecycleOwner.lifecycleScope,
@@ -154,7 +253,9 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
             backgroundToken = selectedBackgroundToken,
             textToken = selectedTextToken,
             shapeToken = selectedShapeToken,
-            previewSize = 180
+            labelText = selectedPropertyLabel,
+            propertyToken = compiledPropertyToken,
+            previewSize = 250
         )
     }
 
@@ -165,30 +266,34 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
                 val appWidgetManager = AppWidgetManager.getInstance(context)
                 val provider = ComponentName(context, WidgetProvider::class.java)
 
-                val doc = captureSingleRemoteDocument(context) {
-                    SharedWidgetUi.Content(
-                        backgroundToken = "color.system_primary_dark",
-                        textToken = "color.system_on_primary_dark"
-                    )
+                val doc = withContext(Dispatchers.Default) {
+                    captureSingleRemoteDocument(context) {
+                        SharedWidgetUi.Content(
+                            backgroundToken = "color.system_primary_dark",
+                            textToken = "color.system_on_primary_dark"
+                        )
+                    }
                 }
 
                 val instructions = RemoteViews.DrawInstructions.Builder(listOf(doc.bytes)).build()
                 val views = RemoteViews(instructions)
 
-                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views)
+                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views, context.packageName)
 
-                val success = appWidgetManager.setWidgetPreview(
-                    provider,
-                    AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
-                    views
-                )
+                val success = withContext(Dispatchers.IO) {
+                    appWidgetManager.setWidgetPreview(
+                        provider,
+                        AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN,
+                        views
+                    )
+                }
                 Log.d(
-                    "CarRemoteComposePlayerTestFragment",
+                    TAG,
                     "Widget preview registration success: $success"
                 )
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                Log.e("CarRemoteComposePlayerTestFragment", "Failed to register widget preview", e)
+                Log.e(TAG, "Failed to register widget preview", e)
             }
         }
     }
@@ -196,5 +301,11 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         mContainer = null
+        mAreaContainer = null
+        mAreaSpinner = null
+    }
+
+    companion object {
+        private const val TAG = "CarRemoteComposePlayerTestFragment"
     }
 }

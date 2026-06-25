@@ -19,17 +19,26 @@ package com.google.android.car.kitchensink.remotecompose
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.car.widget.remotecompose.CarRemoteComposeApplier
 import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.widget.RemoteViews
+import androidx.compose.remote.creation.compose.action.hostAction
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
+import androidx.compose.remote.creation.compose.state.ri
+import androidx.compose.remote.creation.compose.state.rs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private data class WidgetConfig(
+    val bg: String,
+    val text: String,
+    val shape: String,
+    val property: String
+)
 
 class WidgetProvider : AppWidgetProvider() {
 
@@ -51,16 +60,29 @@ class WidgetProvider : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
-        val prefs = context.getSharedPreferences(
-            WidgetConfigActivity.PREFS_NAME,
-            Context.MODE_PRIVATE
-        ).edit()
-        for (appWidgetId in appWidgetIds) {
-            prefs.remove(WidgetConfigActivity.PREF_PREFIX_KEY_BG_TOKEN + appWidgetId)
-            prefs.remove(WidgetConfigActivity.PREF_PREFIX_KEY_TEXT_TOKEN + appWidgetId)
-            prefs.remove(WidgetConfigActivity.PREF_PREFIX_KEY_SHAPE_TOKEN + appWidgetId)
+        val pendingResult = goAsync()
+        widgetScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val prefs = context.getSharedPreferences(
+                        WidgetConfigActivity.PREFS_NAME,
+                        Context.MODE_PRIVATE
+                    ).edit()
+                    for (appWidgetId in appWidgetIds) {
+                        prefs.remove(WidgetConfigActivity.PREF_PREFIX_KEY_BG_TOKEN + appWidgetId)
+                        prefs.remove(WidgetConfigActivity.PREF_PREFIX_KEY_TEXT_TOKEN + appWidgetId)
+                        prefs.remove(WidgetConfigActivity.PREF_PREFIX_KEY_SHAPE_TOKEN + appWidgetId)
+                        prefs.remove(
+                            WidgetConfigActivity.PREF_PREFIX_KEY_PROPERTY_TOKEN +
+                                appWidgetId
+                        )
+                    }
+                    prefs.commit()
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
-        prefs.apply()
     }
 
     companion object {
@@ -83,7 +105,7 @@ class WidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             try {
-                val (bgToken, textToken, shapeToken) = withContext(Dispatchers.IO) {
+                val config = withContext(Dispatchers.IO) {
                     val prefs = context.getSharedPreferences(
                         WidgetConfigActivity.PREFS_NAME,
                         Context.MODE_PRIVATE
@@ -103,22 +125,15 @@ class WidgetProvider : AppWidgetProvider() {
                         WidgetConfigActivity.DEFAULT_SHAPE_TOKEN
                     ) ?: WidgetConfigActivity.DEFAULT_SHAPE_TOKEN
 
-                    Triple(bg, text, shape)
+                    val property = prefs.getString(
+                        WidgetConfigActivity.PREF_PREFIX_KEY_PROPERTY_TOKEN + appWidgetId,
+                        WidgetConfigActivity.DEFAULT_PROPERTY_TOKEN
+                    ) ?: WidgetConfigActivity.DEFAULT_PROPERTY_TOKEN
+
+                    WidgetConfig(bg, text, shape, property)
                 }
 
-                val doc = captureSingleRemoteDocument(context) {
-                    SharedWidgetUi.Content(
-                        backgroundToken = bgToken,
-                        textToken = textToken,
-                        shapeToken = shapeToken,
-                        onClickActionId = 1001
-                    )
-                }
-
-                val instructions = RemoteViews.DrawInstructions.Builder(
-                    listOf(doc.bytes)
-                ).build()
-                val views = RemoteViews(instructions)
+                val labelText = "Hello World!"
 
                 val intent = Intent(context, WidgetConfigActivity::class.java).apply {
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -130,17 +145,39 @@ class WidgetProvider : AppWidgetProvider() {
                     intent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
+
+                val doc = withContext(Dispatchers.Default) {
+                    captureSingleRemoteDocument(context) {
+                        val clickAction = hostAction("".rs, 1001.ri)
+
+                        SharedWidgetUi.Content(
+                            backgroundToken = config.bg,
+                            textToken = config.text,
+                            shapeToken = config.shape,
+                            labelText = labelText,
+                            onClickAction = clickAction,
+                            propertyToken = config.property
+                        )
+                    }
+                }
+
+                val instructions = RemoteViews.DrawInstructions.Builder(
+                    listOf(doc.bytes)
+                ).build()
+                val views = RemoteViews(instructions)
                 views.setOnClickPendingIntent(1001, pendingIntent)
 
-                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views)
-
-                appWidgetManager.updateAppWidget(appWidgetId, views)
+                withContext(Dispatchers.IO) {
+                    appWidgetManager.updateAppWidget(appWidgetId, views)
+                }
                 Log.d(
                     TAG,
                     "Widget $appWidgetId updated successfully: " +
-                        "bg=$bgToken, text=$textToken, shape=$shapeToken"
+                        "bg=${config.bg}, text=${config.text}, " +
+                        "shape=${config.shape}, property=${config.property}"
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e(
                     TAG,
                     "Failed to update widget $appWidgetId",

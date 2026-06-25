@@ -23,6 +23,7 @@ import android.content.Context;
 import android.util.AttributeSet;
 import android.widget.RemoteViews.RemoteView;
 
+import com.android.internal.widget.remotecompose.core.operations.NamedVariable;
 import com.android.internal.widget.remotecompose.player.RemoteComposePlayer;
 import com.android.internal.widget.remotecompose.player.RemoteDocument;
 
@@ -99,6 +100,26 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
     }
 
     /**
+     * Returns the names of the named integers defined in the document.
+     */
+    @Hide
+    @Override
+    @NonNull
+    public String[] getNamedInts() {
+        return mInner.getNamedVariables(NamedVariable.INT_TYPE);
+    }
+
+    /**
+     * Returns the names of the named longs defined in the document.
+     */
+    @Hide
+    @Override
+    @NonNull
+    public String[] getNamedLongs() {
+        return mInner.getNamedVariables(NamedVariable.LONG_TYPE);
+    }
+
+    /**
      * Sets a local color variable.
      */
     @Hide
@@ -114,6 +135,24 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
     @Override
     public void setLocalFloat(@NonNull String name, float value) {
         mInner.setLocalFloat(name, value);
+    }
+
+    /**
+     * Sets a local integer variable.
+     */
+    @Hide
+    @Override
+    public void setLocalInt(@NonNull String name, int value) {
+        mInner.setLocalInt(name, value);
+    }
+
+    /**
+     * Sets a local long variable.
+     */
+    @Hide
+    @Override
+    public void setLong(@NonNull String name, long value) {
+        mInner.setLong(name, value);
     }
 
     /**
