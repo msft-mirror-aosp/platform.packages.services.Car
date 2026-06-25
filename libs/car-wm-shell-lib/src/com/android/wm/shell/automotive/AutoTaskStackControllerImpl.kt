@@ -18,6 +18,7 @@ package com.android.wm.shell.automotive
 
 import android.app.ActivityManager
 import android.app.ActivityTaskManager.INVALID_TASK_ID
+import android.util.Slog
 import android.app.WindowConfiguration.ACTIVITY_TYPE_ASSISTANT
 import android.app.WindowConfiguration.ACTIVITY_TYPE_RECENTS
 import android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
@@ -267,8 +268,7 @@ open class AutoTaskStackControllerImpl constructor(
                         if (leash != null) {
                             ProtoLog.wtf(
                                 CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                                "b/504667229: Workaround applied. Forcing visibility for" +
-                                        "invisible root TDA on display %d due to task opening",
+                                "b/504667229: Workaround applied. Forcing visibility for invisible root TDA on display %d due to task opening",
                                 displayId
                             )
                             startTransaction.show(leash)
@@ -575,13 +575,6 @@ open class AutoTaskStackControllerImpl constructor(
             return null
         }
         shellMainThread.assertCurrentThread()
-        if (name.isNotEmpty()) {
-            for (task in taskStackMap.values) {
-                if (name == task.name) {
-                    throw IllegalArgumentException("Root task name '$name' already exists.")
-                }
-            }
-        }
         val params =
             TaskCreationParams.Builder()
                 .setName(name)

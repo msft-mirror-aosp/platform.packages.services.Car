@@ -284,18 +284,6 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
     }
 
     @Test
-    fun createRootTask_duplicateName_throwsIllegalArgumentException() {
-        // Arrange
-        val name = "task_duplicate"
-        setupRootTask(taskId = 101, name = name)
-
-        // Act & Assert
-        assertThrows(IllegalArgumentException::class.java) {
-            controller.createRootTaskStack(displayId, name, rootTaskStackListener)
-        }
-    }
-
-    @Test
     fun createRootTask_rootTaskAppearedBefore_callsOnTaskStackAppeared() {
         // Arrange
         val taskInfo =
@@ -771,12 +759,8 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         whenever(rootTdaOrganizer.getDisplayAreaLeash(anyInt())).thenReturn(tdaLeash)
 
         // Mock repository to return corner radii
-        whenever(
-            mAutoTaskRepository.getTaskCornerRadii(13)
-        ).thenReturn(floatArrayOf(10f, 10f, 10f, 10f))
-        whenever(
-            mAutoTaskRepository.getTaskCornerRadii(15)
-        ).thenReturn(floatArrayOf(15f, 20f, 25f, 30f))
+        whenever(mAutoTaskRepository.getTaskCornerRadii(13)).thenReturn(floatArrayOf(10f, 10f, 10f, 10f))
+        whenever(mAutoTaskRepository.getTaskCornerRadii(15)).thenReturn(floatArrayOf(15f, 20f, 25f, 30f))
 
         // Act
         val transaction = AutoTaskStackTransaction()
