@@ -198,8 +198,10 @@ class CarShellCommand extends BasicShellCommandHandler {
 
     private static final String COMMAND_HELP = "-h";
     private static final String COMMAND_DAY_NIGHT_MODE = "day-night-mode";
-    private static final String COMMAND_INJECT_VHAL_EVENT = "inject-vhal-event";
-    private static final String COMMAND_INJECT_ERROR_EVENT = "inject-error-event";
+    @VisibleForTesting
+    static final String COMMAND_INJECT_VHAL_EVENT = "inject-vhal-event";
+    @VisibleForTesting
+    static final String COMMAND_INJECT_ERROR_EVENT = "inject-error-event";
     @VisibleForTesting
     static final String COMMAND_INJECT_CONTINUOUS_EVENT = "inject-continuous-events";
     private static final String COMMAND_ENABLE_UXR = "enable-uxr";
@@ -207,7 +209,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_GET_DO_ACTIVITIES = "get-do-activities";
     private static final String COMMAND_GET_CARPROPERTYCONFIG = "get-carpropertyconfig";
     private static final String COMMAND_GET_PROPERTY_VALUE = "get-property-value";
-    private static final String COMMAND_SET_PROPERTY_VALUE = "set-property-value";
+    @VisibleForTesting
+    static final String COMMAND_SET_PROPERTY_VALUE = "set-property-value";
     private static final String COMMAND_PROJECTION_AP_TETHERING = "projection-tethering";
     private static final String COMMAND_PROJECTION_AP_STABLE_CONFIG =
             "projection-stable-lohs-config";
@@ -527,6 +530,7 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final int DEFAULT_EDGE_FLAGS = 0;
     private static final int DEFAULT_BUTTON_STATE = 0;
     private static final int DEFAULT_FLAGS = 0;
+    private static final int GLOBAL_AREA_ID = 0;
 
     private static final ArrayMap<String, Integer> MOTION_EVENT_SOURCES;
 
@@ -683,7 +687,7 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  If not specified, it will be 0.");
         pw.println(
                 "\tinject-error-event <property name in SCREAMING_SNAKE_CASE or ID in Hex or"
-                    + " Decimal> zone <errorCode>");
+                    + " Decimal> <area ID> <errorCode>");
         pw.println("\t  Inject an error event from VHAL for testing.");
         pw.println(
                 "\tinject-continuous-events <property name in SCREAMING_SNAKE_CASE or ID in Hex or"
@@ -709,6 +713,8 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  Get a vehicle property value by property id and areaId");
         pw.println("\t  or list all property values for all areaId");
         pw.printf("\t%s\n", getSetPropertyValueUsage());
+        pw.println("\t  Set a vehicle property value by property id, areaId and value.");
+        pw.println("\t  Note: This command only works for properties that are writable.");
         pw.printf("\t%s\n", getSuspendCommandUsage(COMMAND_SUSPEND));
         pw.println("\t  Suspend the system to RAM.");
         pw.printf("\t  %s forces the device to perform suspend-to-RAM.\n", PARAM_REAL);
@@ -1296,13 +1302,11 @@ class CarShellCommand extends BasicShellCommandHandler {
                 break;
             }
             case COMMAND_INJECT_VHAL_EVENT:
-                injectVhalEvent(args, writer);
-                break;
+                return injectVhalEvent(args, writer);
             case COMMAND_INJECT_CONTINUOUS_EVENT:
                 return injectContinuousEvents(args, writer);
             case COMMAND_INJECT_ERROR_EVENT:
-                injectErrorEvent(args, writer);
-                break;
+                return injectErrorEvent(args, writer);
             case COMMAND_ENABLE_UXR:
                 if (args.length != 2) {
                     return showInvalidArguments(writer);
@@ -1363,8 +1367,7 @@ class CarShellCommand extends BasicShellCommandHandler {
                 }
                 break;
             case COMMAND_SET_PROPERTY_VALUE:
-                setPropertyValue(args, writer);
-                break;
+                return setPropertyValue(args, writer);
             case COMMAND_PROJECTION_UI_MODE:
                 if (args.length != 2) {
                     return showInvalidArguments(writer);
@@ -2092,6 +2095,16 @@ class CarShellCommand extends BasicShellCommandHandler {
         } catch (NumberFormatException e) {
             throw new NumberFormatException(
                     "Failed to decode property ID from: " + propertyIdString + " - exception: "
+                            + e);
+        }
+    }
+
+    private static int decodeErrorCode(String errorCodeString) {
+        try {
+            return Integer.decode(errorCodeString);
+        } catch (NumberFormatException e) {
+            throw new NumberFormatException(
+                    "Failed to decode error code from: " + errorCodeString + " - exception: "
                             + e);
         }
     }
@@ -3682,68 +3695,162 @@ class CarShellCommand extends BasicShellCommandHandler {
         mHal.dumpPropertyValueByCommand(writer, decodePropertyId(propertyIdString),
                 decodeAreaId(areaIdString));
     }
+
     /**
-     * Inject a fake VHAL event
+     * Inject a fake VHAL event.
+     *
+     * <p>This command simulates a VHAL event being published by the Vehicle HAL, which is
+     * different from {@link #setPropertyValue(String[], IndentingPrintWriter)}, which
+     * sets a value in the VHAL. Injecting an event bypasses the normal flow of setting a
+     * property and receiving a change event, directly triggering listeners as if the HAL had
+     * emitted the event.
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service inject-vhal-event <prop_id> <val> [-t <delay_s>]}
+     * or
+     * {@code adb shell cmd car_service inject-vhal-event <prop_id> <area_id> <val> [-t <delay_s>]}
+     *
+     * <p>Example with Property String ID:
+     * {@code adb shell cmd car_service inject-vhal-event PERF_VEHICLE_SPEED 10.5}
+     *
+     * <p>Example with Property Hex ID and Area ID:
+     * {@code adb shell cmd car_service inject-vhal-event 0x11600207 0 10.5 -t 5}
      *
      * @param args   the command line arguments to parse for VHAL event details
-     * @param writer IndentingPrintWriter
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
      */
-    private void injectVhalEvent(String[] args, IndentingPrintWriter writer) {
+    private int injectVhalEvent(String[] args, IndentingPrintWriter writer) {
         int argNum = args.length;
+        // Check argument count bounds. Valid configurations:
+        // - Minimum without delay: 3 args (command, prop_id, val) for global area
+        // - Maximum with delay: 6 args (command, prop_id, area_id, val, -t, delay)
         if (argNum < 3 || argNum > 6) {
-            showInvalidArguments(writer);
-            return;
+            return showInvalidArguments(writer);
         }
-        int propertyId = decodePropertyId(args[1]);
-        String delayTimeSeconds = Objects.equals(args[argNum - 2], "-t") ? args[argNum - 1] : "0";
+        // Parse and validate the optional delay time suffix (-t <delay_time>)
+        int delayTimeSeconds;
+        try {
+            delayTimeSeconds = parseDelayTime(args);
+        } catch (IllegalArgumentException e) {
+            writer.println(e.getMessage());
+            return RESULT_ERROR;
+        }
+
+        // If the delay flag is present, adjust the argument count bounds to parse the
+        // main parameters
+        if (argNum >= 5 && Objects.equals(args[argNum - 2], "-t")) {
+            argNum -= 2;
+        }
+
+        int propertyId;
         int areaId;
         String value;
-        if (argNum == 4 || argNum == 6) {
-            areaId = decodeAreaId(args[2]);
-            value = args[3];
-        } else {
-            // area ID is not specified, assume global area ID
-            if (!isPropertyAreaTypeGlobal(propertyId)) {
-                writer.println("Property " + toPropertyIdString(propertyId)
-                        + " is not a global area type property. The area ID must be specified. "
-                        + "Skipping injection.");
-                return;
+        try {
+            propertyId = decodePropertyId(args[1]);
+            // If we have 4 arguments: <command> <prop_id> <area_id> <value>
+            if (argNum == 4) {
+                areaId = decodeAreaId(args[2]);
+                value = args[3];
+            } else {
+                // If we have 3 arguments: <command> <prop_id> <value>
+                // Check if the property is global, otherwise area ID must be specified
+                if (!isPropertyAreaTypeGlobal(propertyId)) {
+                    writer.println("Property " + toPropertyIdString(propertyId)
+                            + " is not a global area type property. "
+                            + "The area ID must be specified. Skipping injection.");
+                    return RESULT_ERROR;
+                }
+                areaId = GLOBAL_AREA_ID;
+                value = args[2];
             }
-            areaId = 0;
-            value = args[2];
+        } catch (NumberFormatException e) {
+            writer.printf("Invalid arguments: %s\n", e.getMessage());
+            return RESULT_ERROR;
         }
         String debugOutput = "Injecting VHAL event: property=" + toPropertyIdString(propertyId)
                 + ", areaId=" + toAreaIdString(propertyId, areaId) + ", value=" + value + (
-                TextUtils.isEmpty(delayTimeSeconds) ? ""
-                        : ", delayTimeSeconds=" + delayTimeSeconds);
+                delayTimeSeconds == 0 ? "" : ", delayTimeSeconds=" + delayTimeSeconds);
         Slogf.i(TAG, debugOutput);
         writer.println(debugOutput);
-        mHal.injectVhalEvent(propertyId, areaId, value, Integer.decode(delayTimeSeconds));
+        mHal.injectVhalEvent(propertyId, areaId, value, delayTimeSeconds);
+        return RESULT_OK;
     }
 
     /**
-     * Inject a fake VHAL error error event
+     * Parses the optional delay time from VHAL event injection arguments.
+     * If the delay flag {@code -t} is present, it must be the second-to-last argument.
+     *
+     * @param args the command line arguments
+     * @return the parsed delay time in seconds, or 0 if not specified
+     * @throws IllegalArgumentException if arguments are invalid or delay time format is incorrect
+     */
+    private static int parseDelayTime(String[] args) throws IllegalArgumentException {
+        int argNum = args.length;
+        if (argNum < 5) {
+            return 0;
+        }
+        String potentialFlag = args[argNum - 2];
+        if (!Objects.equals(potentialFlag, "-t")) {
+            if (potentialFlag.startsWith("-")) {
+                throw new IllegalArgumentException(
+                        "Invalid flag: " + potentialFlag + ". Only '-t' is supported.");
+            }
+            return 0;
+        }
+        try {
+            return Integer.decode(args[argNum - 1]);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid arguments: Failed to decode "
+                    + "delay time from: " + args[argNum - 1], e);
+        }
+    }
+
+    /**
+     * Inject a fake VHAL error event.
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service inject-error-event <prop_id> <area_id> <error_code>}
+     * where {@code <error_code>} is any valid value from VHAL
+     * {@link android.hardware.automotive.vehicle.StatusCode} (e.g. 10 is
+     * {@code NOT_AVAILABLE_SAFETY}).
+     *
+     * <p>Example with Property String ID:
+     * {@code adb shell cmd car_service inject-error-event PERF_VEHICLE_SPEED 0 10}
+     *
+     * <p>Example with Property Hex ID:
+     * {@code adb shell cmd car_service inject-error-event 0x11600207 0 10}
+     *
+     * <p>Example with Property Decimal ID:
+     * {@code adb shell cmd car_service inject-error-event 291504647 0 10}
      *
      * @param args   the command line arguments to parse for error event details
-     * @param writer IndentingPrintWriter
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
      */
-    private void injectErrorEvent(String[] args, IndentingPrintWriter writer) {
+    private int injectErrorEvent(String[] args, IndentingPrintWriter writer) {
         if (args.length != 4) {
-            showInvalidArguments(writer);
-            return;
+            return showInvalidArguments(writer);
         }
-        int propertyId = decodePropertyId(args[1]);
-        int areaId = decodeAreaId(args[2]);
-        int errorCode = Integer.decode(args[3]);
-        Slogf.i(TAG,
-                "Injecting VHAL error event: property=" + toPropertyIdString(
-                        propertyId) + ", areaId=" + toAreaIdString(propertyId, areaId)
-                        + ", errorCode=" + errorCode);
-        VehiclePropError vehiclePropError = new VehiclePropError();
-        vehiclePropError.propId = propertyId;
-        vehiclePropError.areaId = areaId;
-        vehiclePropError.errorCode = errorCode;
-        mHal.onPropertySetError(new ArrayList<VehiclePropError>(List.of(vehiclePropError)));
+        try {
+            int propertyId = decodePropertyId(args[1]);
+            int areaId = decodeAreaId(args[2]);
+            int errorCode = decodeErrorCode(args[3]);
+
+            Slogf.i(TAG,
+                    "Injecting VHAL error event: property=" + toPropertyIdString(
+                            propertyId) + ", areaId=" + toAreaIdString(propertyId, areaId)
+                            + ", errorCode=" + errorCode);
+            VehiclePropError vehiclePropError = new VehiclePropError();
+            vehiclePropError.propId = propertyId;
+            vehiclePropError.areaId = areaId;
+            vehiclePropError.errorCode = errorCode;
+            mHal.onPropertySetError(List.of(vehiclePropError));
+            return RESULT_OK;
+        } catch (NumberFormatException e) {
+            writer.println("Invalid arguments: " + e.getMessage());
+            return RESULT_ERROR;
+        }
     }
 
     // Inject continuous VHAL events.
@@ -3820,29 +3927,68 @@ class CarShellCommand extends BasicShellCommandHandler {
         return RESULT_OK;
     }
 
-    private void setPropertyValue(String[] args, IndentingPrintWriter writer) {
+    /**
+     * Set value for VHAL property.
+     *
+     * <p>Note: This command only works for properties that are writable.
+     *
+     * <p>Different from {@code inject-vhal-event}, this command directly calls the VHAL to set a
+     * property value, similar to how a real application would. In contrast, {@code
+     * inject-vhal-event} bypasses the normal VHAL set/get flow and injects a fake event into the
+     * system, which is mainly used for testing purposes.
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service set-property-value <prop_id> <area_id> <value>}
+     * where {@code <value>} can be comma-separated for vector properties.
+     *
+     * <p>Example with Property String ID:
+     * {@code adb shell cmd car_service set-property-value HVAC_TEMPERATURE_SET 49 21.5}
+     *
+     * <p>Example with Property Hex ID:
+     * {@code adb shell cmd car_service set-property-value 0x15600503 0x31 21.5}
+     *
+     * <p>Example with Property Decimal ID:
+     * {@code adb shell cmd car_service set-property-value 358614275 49 21.5}
+     *
+     * <p>Example with Vector Property:
+     * {@code adb shell cmd car_service set-property-value PER_DISPLAY_BRIGHTNESS 0 100,100}
+     *
+     * @param args   the command line arguments to parse for VHAL property details
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
+     */
+    private int setPropertyValue(String[] args, IndentingPrintWriter writer) {
         if (args.length != 4) {
             writer.println("Invalid command syntax:");
-            writer.printf("Usage: %s\n", getSetPropertyValueUsage());
-            return;
+            writer.println("Usage: " + getSetPropertyValueUsage());
+            return RESULT_ERROR;
         }
-        int propertyId = decodePropertyId(args[1]);
-        int areaId = decodeAreaId(args[2]);
+        int propertyId;
+        int areaId;
         String value = args[3];
+        try {
+            propertyId = decodePropertyId(args[1]);
+            areaId = decodeAreaId(args[2]);
+        } catch (NumberFormatException e) {
+            writer.println("Invalid arguments: " + e.getMessage());
+            return RESULT_ERROR;
+        }
         Slogf.i(TAG, "Setting vehicle property ID= %s, areaId= %s, value= %s",
                 toPropertyIdString(propertyId), toAreaIdString(propertyId, areaId), value);
         if (areaId == 0 && !isPropertyAreaTypeGlobal(propertyId)) {
-            writer.printf("Property area type is inconsistent with given area ID: %s\n",
-                    toAreaIdString(propertyId, areaId));
-            return;
+            writer.println("Property area type is inconsistent with given area ID: "
+                    + toAreaIdString(propertyId, areaId));
+            return RESULT_ERROR;
         }
         try {
             mHal.setPropertyFromCommand(propertyId, areaId, value, writer);
             writer.printf("Property %s area ID %s is set to %s successfully\n",
                     toPropertyIdString(propertyId), toAreaIdString(propertyId, areaId), value);
         } catch (Exception e) {
-            writer.printf("Cannot set a property: %s\n", e);
+            writer.println("Cannot set a property: " + e);
+            return RESULT_ERROR;
         }
+        return RESULT_OK;
     }
 
     private static String getSetPropertyValueUsage() {
