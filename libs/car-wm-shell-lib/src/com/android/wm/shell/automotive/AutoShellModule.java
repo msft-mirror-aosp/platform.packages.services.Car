@@ -125,6 +125,11 @@ public abstract class AutoShellModule {
 
     @Binds
     @IntoSet
+    abstract AutoShellInitializable bindCarServiceProviderInitializer(
+            CarServiceProvider carServiceProvider);
+
+    @Binds
+    @IntoSet
     abstract AutoShellInitializable bindProtoLogInitializer(
             CarWmShellProtoLogInitializer protoLogInitializer);
 
@@ -149,24 +154,24 @@ public abstract class AutoShellModule {
     @WMSingleton
     @Provides
     static AutoCaptionController provideAutoCaptionController(Context context,
-            ShellTaskOrganizer shellTaskOrganizer, AutoTaskRepository autoTaskRepository,
+            AutoTaskRepository autoTaskRepository,
             RootTaskDisplayAreaOrganizer rootTaskDisplayAreaOrganizer,
             AutoDecorManager autoDecorManager,
             AutoSurfaceTransactionFactory autoSurfaceTransactionFactory,
             Optional<CarWmShellProxyInjector> proxyInjectorOptional,
-            @ShellMainThread ShellExecutor shellMainExecutor) {
+            CarServiceProvider carServiceProvider) {
         if (isSecondaryMUMDScalableUIEnabled()
                 && proxyInjectorOptional.isPresent()) {
             return new RemoteAutoCaptionController(context,
-                    proxyInjectorOptional.get().getShellTaskOrganizerProxy(),
                     autoTaskRepository,
                     proxyInjectorOptional.get().getRootTaskDisplayAreaOrganizerProxy(),
                     autoDecorManager, autoSurfaceTransactionFactory,
-                    shellMainExecutor);
+                    carServiceProvider);
         } else {
-            return new AutoCaptionController(context, shellTaskOrganizer, autoTaskRepository,
-                    rootTaskDisplayAreaOrganizer, autoDecorManager, autoSurfaceTransactionFactory,
-                    shellMainExecutor);
+            return new AutoCaptionController(context, autoTaskRepository,
+                    rootTaskDisplayAreaOrganizer, autoDecorManager,
+                    carServiceProvider,
+                    autoSurfaceTransactionFactory);
         }
     }
 
@@ -210,14 +215,14 @@ public abstract class AutoShellModule {
     static AutoTaskRepository provideAutoTaskRepository(Context context,
             ShellTaskOrganizer shellTaskOrganizer,
             Optional<CarWmShellProxyInjector> proxyInjector,
-            @ShellMainThread ShellExecutor shellMainExecutor) {
+            CarServiceProvider carServiceProvider) {
         if (isSecondaryMUMDScalableUIEnabled()) {
             return new RemoteAutoTaskRepository(context,
                     proxyInjector.map(CarWmShellProxyInjector::getShellTaskOrganizerProxy)
                                 .orElse(null),
-                    shellMainExecutor);
+                    carServiceProvider);
         } else {
-            return new AutoTaskRepository(context, shellTaskOrganizer, shellMainExecutor);
+            return new AutoTaskRepository(context, shellTaskOrganizer, carServiceProvider);
         }
     }
 }

@@ -19,7 +19,6 @@ package com.android.wm.shell.automotive;
 import android.annotation.Nullable;
 import android.annotation.SuppressLint;
 import android.app.ActivityManager;
-import android.car.Car;
 import android.car.app.CarActivityManager;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
@@ -34,8 +33,6 @@ import android.window.WindowContainerToken;
 
 import com.android.server.utils.Slogf;
 import com.android.wm.shell.ShellTaskOrganizer;
-import com.android.wm.shell.common.ShellExecutor;
-import com.android.wm.shell.shared.annotations.ShellMainThread;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -80,12 +77,9 @@ public class AutoTaskRepository {
 
     private final Context mContext;
     private final ShellTaskOrganizer mShellTaskOrganizer;
-    private final ShellExecutor mShellMainExecutor;
 
     // TODO(b/401349206): Move the task reporting outside of the Task Repository
     private CarActivityManager mCarActivityManager;
-
-    private boolean mIsCarReady = false;
 
     private final SparseArray<RootTaskStack> mPendingRootTasks = new SparseArray<>();
 
@@ -94,29 +88,30 @@ public class AutoTaskRepository {
      */
     private final SparseArray<WindowContainerToken> mDisplayToBarrierToken = new SparseArray<>();
 
+    private final CarServiceProvider mCarServiceProvider;
+
+    private final CarServiceProvider.CarServiceListener mCarServiceListener =
+            new CarServiceProvider.CarServiceListener() {
+                @Override
+                public void onCarServiceConnectionChanged(boolean isConnected) {
+                    if (isConnected) {
+                        mCarActivityManager = mCarServiceProvider.getCarActivityManager();
+                        onCarServiceConnectedLocked();
+                    } else {
+                        mCarActivityManager = null;
+                    }
+                }
+            };
+
     public AutoTaskRepository(Context context, ShellTaskOrganizer shellTaskOrganizer,
-            @ShellMainThread ShellExecutor shellMainExecutor) {
+            CarServiceProvider carServiceProvider) {
         mShellTaskOrganizer = shellTaskOrganizer;
         mContext = context;
-        mShellMainExecutor = shellMainExecutor;
+        mCarServiceProvider = carServiceProvider;
         // register task monitor only for User 0. It is possible that AutoTaskRepository is created
         // for other users if system UI runs any process on any other users.
         if (UserHandle.getCallingUserId() == UserHandle.USER_SYSTEM) {
-            Car.createCar(context, /* handler= */ null, Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT,
-                    (car, ready) -> mShellMainExecutor.execute(() -> {
-                        if (mIsCarReady == ready) {
-                            Slogf.v(TAG, "Car service connection ready: %b", ready);
-                            return;
-                        }
-                        mIsCarReady = ready;
-                        if (ready) {
-                            mCarActivityManager = (CarActivityManager) car.getCarManager(
-                                    Car.CAR_ACTIVITY_SERVICE);
-                            onCarServiceConnectedLocked();
-                        } else {
-                            mCarActivityManager = null;
-                        }
-                    }));
+            mCarServiceProvider.addListener(mCarServiceListener);
         }
     }
 
@@ -145,6 +140,13 @@ public class AutoTaskRepository {
     private void onCarServiceConnectedLocked() {
         Slogf.i(TAG, "onCarServiceConnectedLocked. mPendingTasks count %d. "
                 + "mPendingRootTasks count %d", mPendingTasks.size(), mPendingRootTasks.size());
+
+        if (mCarActivityManager == null) {
+            // This should never happen since onCarServiceConnectedLocked is only called when
+            // connection state is true and the managers should not be null.
+            Slogf.w(TAG, "CarActivityManager is null in onCarServiceConnectedLocked");
+            return;
+        }
 
         mCarActivityManager.registerTaskMonitor();
 
@@ -308,7 +310,7 @@ public class AutoTaskRepository {
                     rootTaskStack.getId(), rootTaskStack.getName());
         }
         mRootTaskStacks.put(rootTaskStack.getId(), new RootTaskStackInfo(rootTaskStack));
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onRootTaskCreated(rootTaskStack.getName(),
                     rootTaskStack.getRootTaskInfo(),
                     rootTaskStack.getRootTaskInfo().token.asBinder());
@@ -329,7 +331,7 @@ public class AutoTaskRepository {
                     rootTaskStack.getId(), rootTaskStack.getName());
         }
         mRootTaskStacks.put(rootTaskStack.getId(), new RootTaskStackInfo(rootTaskStack));
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onRootTaskAppeared(rootTaskStack.getName(),
                     rootTaskStack.getRootTaskInfo(),
                     rootTaskStack.getRootTaskInfo().token.asBinder());
@@ -352,7 +354,7 @@ public class AutoTaskRepository {
         }
         mRootTaskStacks.remove(rootTaskStack.getId());
 
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onRootTaskVanished(rootTaskStack.getRootTaskInfo().taskId);
         } else {
             mPendingRootTasks.remove(rootTaskStack.getRootTaskInfo().taskId);
@@ -378,7 +380,7 @@ public class AutoTaskRepository {
         }
         addOrUpdateTask(rootTaskStack, task, leash);
 
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onTaskAppeared(task, leash);
         } else {
             mPendingTasks.put(task.taskId, new Pair<>(task, leash));
@@ -403,7 +405,7 @@ public class AutoTaskRepository {
         }
         addOrUpdateTask(rootTaskStack, task, mSurfaceControlMap.get(task.taskId));
 
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onTaskInfoChanged(task);
         } else {
             mPendingTasks.put(task.taskId,
@@ -428,7 +430,7 @@ public class AutoTaskRepository {
                     rootTaskStack.getId(), task.getTaskId(), rootTaskStack.getName());
         }
         removeTask(rootTaskStack, task);
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onTaskVanished(task);
         } else {
             mPendingTasks.remove(task.taskId);
@@ -454,7 +456,7 @@ public class AutoTaskRepository {
         mSurfaceControlMap.put(task.taskId, leash);
         mRunningTasks.put(task.taskId, task);
 
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onTaskAppeared(task, leash);
         } else {
             mPendingTasks.put(task.taskId, new Pair<>(task, leash));
@@ -480,7 +482,7 @@ public class AutoTaskRepository {
         mAppTasksWithNoRootTaskParent.put(task.taskId, task);
         mRunningTasks.put(task.taskId, task);
 
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onTaskInfoChanged(task);
         } else {
             mPendingTasks.put(task.taskId,
@@ -507,7 +509,7 @@ public class AutoTaskRepository {
         mSurfaceControlMap.remove(task.taskId);
         mRunningTasks.remove(task.taskId);
 
-        if (mIsCarReady) {
+        if (mCarActivityManager != null) {
             mCarActivityManager.onTaskVanished(task);
         } else {
             mPendingTasks.remove(task.taskId);

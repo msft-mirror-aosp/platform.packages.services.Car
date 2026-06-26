@@ -377,7 +377,7 @@
     "PERF_VEHICLE_SPEED_DISPLAY": {
       "propertyName": "PERF_VEHICLE_SPEED_DISPLAY",
       "propertyId": 291504648,
-      "description": "Speed of the vehicle in meters per second for displays.",
+      "description": "Returns the display speed of the car in meters\/second.",
       "propertyType": "Float",
       "areaType": "GLOBAL",
       "changeMode": "CONTINUOUS",

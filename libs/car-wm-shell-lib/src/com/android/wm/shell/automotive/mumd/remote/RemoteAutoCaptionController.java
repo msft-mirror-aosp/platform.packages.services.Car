@@ -24,9 +24,8 @@ import com.android.wm.shell.automotive.AutoCaptionController;
 import com.android.wm.shell.automotive.AutoDecorManager;
 import com.android.wm.shell.automotive.AutoSurfaceTransactionFactory;
 import com.android.wm.shell.automotive.AutoTaskRepository;
+import com.android.wm.shell.automotive.CarServiceProvider;
 import com.android.wm.shell.automotive.mumd.remote.internal.RootTaskDisplayAreaOrganizerProxy;
-import com.android.wm.shell.automotive.mumd.remote.internal.ShellTaskOrganizerProxy;
-import com.android.wm.shell.common.ShellExecutor;
 
 /**
  * Passenger-side AutoCaptionController
@@ -36,14 +35,14 @@ public class RemoteAutoCaptionController extends AutoCaptionController {
     private static final String TAG = RemoteAutoCaptionController.class.getSimpleName();
 
     public RemoteAutoCaptionController(Context context,
-            ShellTaskOrganizerProxy shellTaskOrganizerProxy,
             AutoTaskRepository autoTaskRepository,
             RootTaskDisplayAreaOrganizerProxy rootTaskDisplayAreaOrganizerProxy,
             AutoDecorManager autoDecorManager,
             AutoSurfaceTransactionFactory autoSurfaceTransactionFactory,
-            ShellExecutor shellMainExecutor) {
-        super(context, shellTaskOrganizerProxy, autoTaskRepository,
-                rootTaskDisplayAreaOrganizerProxy, autoDecorManager, autoSurfaceTransactionFactory,
-                shellMainExecutor);
+            CarServiceProvider carServiceProvider) {
+        super(context, autoTaskRepository,
+                rootTaskDisplayAreaOrganizerProxy, autoDecorManager,
+                carServiceProvider,
+                autoSurfaceTransactionFactory);
     }
 }
