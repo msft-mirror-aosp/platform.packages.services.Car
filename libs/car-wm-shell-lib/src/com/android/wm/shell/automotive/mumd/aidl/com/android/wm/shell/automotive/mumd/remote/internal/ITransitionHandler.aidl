@@ -36,6 +36,6 @@ interface ITransitionHandler {
             in SurfaceControl.Transaction startTransaction, IBinder mergeTarget,
             IBinder finishCallback);
 
-    void onTransitionConsumed(IBinder transition, boolean aborted,
+    SurfaceControl.Transaction onTransitionConsumed(IBinder transition, boolean aborted,
             in SurfaceControl.Transaction finishTransaction);
 }
