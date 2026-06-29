@@ -4993,6 +4993,25 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     }
 
     @Test
+    public void enableMirrorForAudioZones_withUnmappedOccupantZone_rejectsMirror()
+            throws Exception {
+        CarAudioService service = setUpAudioService();
+        TestAudioZonesMirrorStatusCallbackCallback callback =
+                getAudioZonesMirrorStatusCallback(service);
+        assignOccupantToAudioZones();
+        // Make the rear right zone unmapped to any occupant
+        when(mMockOccupantZoneService.getOccupantForAudioZoneId(TEST_REAR_RIGHT_ZONE_ID))
+                .thenReturn(null);
+
+        service.enableMirrorForAudioZones(TEST_MIRROR_AUDIO_ZONES);
+
+        callback.waitForCallback();
+        expectWithMessage("Mirror audio zones for unmapped occupant zone status")
+                .that(callback.getLastStatus())
+                .isEqualTo(CarAudioManager.AUDIO_REQUEST_STATUS_REJECTED);
+    }
+
+    @Test
     public void enableMirrorForAudioZones_forNonAssignedZone_fails() throws Exception {
         when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_RIGHT_OCCUPANT_ZONE_ID))
                 .thenReturn(UserManagerHelper.USER_NULL);
