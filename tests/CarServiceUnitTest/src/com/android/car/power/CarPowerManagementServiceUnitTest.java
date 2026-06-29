@@ -1226,6 +1226,72 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
+    public void testDelegateDefaultPowerPolicyForStateToDaemon_retriesOnTransientError()
+            throws Exception {
+        mCarPowerManagementDaemon.setApplyPowerPolicyTransientErrorCount(2);
+
+        int initialCallCount = mCarPowerManagementDaemon.getApplyPowerPolicyCallCount();
+
+        // Transition to ON state, which has a default power policy
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+
+        // The background thread will process the policy, retry 3 times
+        // (failing twice, succeeding once).
+        PollingCheck.waitFor(1000,
+                () -> mCarPowerManagementDaemon.getApplyPowerPolicyCallCount()
+                        - initialCallCount == 3);
+
+        // Verify that the policy was successfully applied
+        assertThat(mCarPowerManagementDaemon.getApplyPowerPolicyCallCount() - initialCallCount)
+                .isEqualTo(3);
+    }
+
+    @Test
+    public void testDelegateDefaultPowerPolicyForStateToDaemon_noRetryOnIllegalArgumentException()
+            throws Exception {
+        mCarPowerManagementDaemon.setApplyPowerPolicyThrowsIllegalArgumentException(true);
+
+        int initialCallCount = mCarPowerManagementDaemon.getApplyPowerPolicyCallCount();
+
+        // We must transition to a different state to trigger the policy application.
+        // Since setUp() leaves the service in WAIT_FOR_VHAL, we transition to ON.
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+
+        // Wait to give the handler thread a chance to run and verify it didn't retry.
+        PollingCheck.waitFor(1000,
+                () -> mCarPowerManagementDaemon.getApplyPowerPolicyCallCount()
+                        - initialCallCount >= 1);
+        SystemClock.sleep(500);
+        // Since IllegalArgumentException is unrecoverable, the retry loop aborts immediately.
+        // It won't retry, so the count should increase by exactly 1.
+        assertThat(mCarPowerManagementDaemon.getApplyPowerPolicyCallCount() - initialCallCount)
+                .isEqualTo(1);
+    }
+
+    @Test
+    public void testDelegateDefaultPowerPolicyForStateToDaemon_exceedsMaxRetries()
+            throws Exception {
+        // Set transient error count to 4, which is greater than the max retries (3)
+        mCarPowerManagementDaemon.setApplyPowerPolicyTransientErrorCount(4);
+
+        int initialCallCount = mCarPowerManagementDaemon.getApplyPowerPolicyCallCount();
+
+        // We must transition to a different state to trigger the policy application.
+        // Since setUp() leaves the service in WAIT_FOR_VHAL, we transition to ON.
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+
+        // The method will try up to 3 times and abort. Wait for exactly 3 calls.
+        PollingCheck.waitFor(1000,
+                () -> mCarPowerManagementDaemon.getApplyPowerPolicyCallCount()
+                        - initialCallCount >= 3);
+        SystemClock.sleep(500);
+
+        // Since it only retries up to MAX_RETRY_ATTEMPTS (3),
+        // the count should increase by exactly 3.
+        assertThat(mCarPowerManagementDaemon.getApplyPowerPolicyCallCount() - initialCallCount)
+                .isEqualTo(3);
+    }
+
     public void testDefineValidPowerPolicy() throws Exception {
         int status = mService.definePowerPolicy(POWER_POLICY_VALID_1,
                 new String[]{"AUDIO", "BLUETOOTH"}, new String[]{"WIFI"});
