@@ -313,6 +313,11 @@ ScopedAStatus Enumerator::getCameraList(std::vector<CameraDesc>* _aidl_return) {
 }
 
 ScopedAStatus Enumerator::getStreamList(const CameraDesc& desc, std::vector<Stream>* _aidl_return) {
+    LOG(DEBUG) << __FUNCTION__;
+    if (!checkPermission()) {
+        return Utils::buildScopedAStatusFromEvsResult(EvsResult::PERMISSION_DENIED);
+    }
+
     std::shared_lock lock(mLock);
     return mHwEnumerator->getStreamList(desc, _aidl_return);
 }
