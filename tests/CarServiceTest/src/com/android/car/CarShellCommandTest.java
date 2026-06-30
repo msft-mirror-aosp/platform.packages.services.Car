@@ -1298,4 +1298,22 @@ public class CarShellCommandTest extends MockedCarTestBase {
         verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PARKING_BRAKE_ON),
                 eq(0), eq("true"), eq(0));
     }
+
+    @Test
+    public void testEchoReverseBytes_invalidPropertyId_skipped() {
+        int invalidPropId = 12345;
+        int requestSize = 10;
+
+        // Execute the command with an invalid property ID
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"test-echo-reverse-bytes", String.valueOf(invalidPropId),
+                        String.valueOf(requestSize)},
+                mIndentingPrintWriter);
+
+        // Verify that the command completes successfully but skips the operation
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mIndentingPrintWriter).println(
+                org.mockito.ArgumentMatchers.startsWith("Test Skipped: The property: "
+                        + invalidPropId + " is not supported"));
+    }
 }
