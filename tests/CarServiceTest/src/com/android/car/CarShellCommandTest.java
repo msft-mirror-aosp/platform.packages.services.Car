@@ -36,6 +36,7 @@ import android.annotation.UserIdInt;
 import android.car.VehiclePropertyIds;
 import android.car.builtin.os.BuildHelper;
 import android.content.Context;
+import android.hardware.automotive.vehicle.VehicleGear;
 import android.hardware.automotive.vehicle.VehiclePropError;
 import android.os.Process;
 import android.platform.test.flag.junit.SetFlagsRule;
@@ -79,6 +80,8 @@ public class CarShellCommandTest extends MockedCarTestBase {
     private static final float DEFAULT_SAMPLE_RATE_HZ = 10.0f;
     private static final long DEFAULT_DURATION_S = 5;
     private static final String DEFAULT_DELAY_TIME_STRING = "10";
+    private static final int DEFAULT_ALL_PROPERTIES_OR_AREAS = Integer.parseInt(
+            CarShellCommand.PARAM_ALL_PROPERTIES_OR_AREA_IDS);
 
     @Rule
     public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
@@ -1059,5 +1062,240 @@ public class CarShellCommandTest extends MockedCarTestBase {
         assertThat(resultCode).isEqualTo(RESULT_ERROR);
         verify(mIndentingPrintWriter).println(contains("Invalid arguments: "));
         verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getPropertyValue_validArgs_noArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyValueByCommand(eq(mIndentingPrintWriter),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS));
+    }
+
+    @Test
+    public void getPropertyValue_validArgs_propertyOnly() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)
+                },
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyValueByCommand(eq(mIndentingPrintWriter),
+                eq(VEHICLE_SPEED_PROP_ID),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS));
+    }
+
+    @Test
+    public void getPropertyValue_validArgs_propertyAndArea() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                        String.valueOf(HVAC_TEMPERATURE_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID)},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyValueByCommand(eq(mIndentingPrintWriter),
+                eq(HVAC_TEMPERATURE_PROP_ID),
+                eq(DEFAULT_GLOBAL_AREA_ID));
+    }
+
+    @Test
+    public void getPropertyValue_invalidArgs_tooMany() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        String.valueOf(DEFAULT_GLOBAL_AREA_ID), "extra"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getPropertyValue_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE, "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        ArgumentCaptor<String> captor =
+                ArgumentCaptor.forClass(String.class);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                captor.capture());
+        assertThat(captor.getValue()).contains("not_a_number");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getPropertyValue_invalidArgs_badAreaId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_PROPERTY_VALUE,
+                             String.valueOf(VEHICLE_SPEED_PROP_ID),
+                             "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        ArgumentCaptor<String> captor =
+                ArgumentCaptor.forClass(String.class);
+        verify(mIndentingPrintWriter).printf(eq("Invalid arguments: %s\n"),
+                captor.capture());
+        assertThat(captor.getValue()).contains("not_a_number");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getCarPropertyConfig_validArgs_noArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyConfigs(eq(mIndentingPrintWriter),
+                eq(DEFAULT_ALL_PROPERTIES_OR_AREAS));
+    }
+
+    @Test
+    public void getCarPropertyConfig_validArgs_withPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID)
+                },
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).dumpPropertyConfigs(eq(mIndentingPrintWriter),
+                eq(VEHICLE_SPEED_PROP_ID));
+    }
+
+    @Test
+    public void getCarPropertyConfig_invalidArgs_tooMany() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{
+                        CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG,
+                        String.valueOf(VEHICLE_SPEED_PROP_ID),
+                        "extra"
+                },
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Incorrect number of arguments.");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void getCarPropertyConfig_invalidArgs_badPropertyId() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{CarShellCommand.COMMAND_GET_CARPROPERTYCONFIG, "not_a_number"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(eq("Invalid property ID: \"%s\"\n"),
+                eq("not_a_number"));
+        verifyNoInteractions(mVehicleHal);
+    }
+    @Test
+    public void emulateDrivingState_tooFewArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid usage, must pass driving state");
+        verify(mIndentingPrintWriter).println(
+                "Usage: emulate-driving-state <drive|park|reverse|neutral>");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void emulateDrivingState_tooManyArgs() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "drive", "extra"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).println("Invalid usage, must pass driving state");
+        verify(mIndentingPrintWriter).println(
+                "Usage: emulate-driving-state <drive|park|reverse|neutral>");
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void emulateDrivingState_invalidMode() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "invalid_mode"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_ERROR);
+        verify(mIndentingPrintWriter).printf(
+                eq("invalid driving mode %s; must be %s, %s, %s or %s\n"),
+                eq("invalid_mode"), eq("drive"), eq("park"), eq("reverse"), eq("neutral"));
+        verifyNoInteractions(mVehicleHal);
+    }
+
+    @Test
+    public void emulateDrivingState_drive() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "drive"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("80"), eq(2000));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_8)), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PARKING_BRAKE_ON),
+                eq(0), eq("false"), eq(0));
+    }
+
+    @Test
+    public void emulateDrivingState_park() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "park"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("0"), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_PARK)), eq(0));
+    }
+
+    @Test
+    public void emulateDrivingState_reverse() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "reverse"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("5"), eq(2000));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_REVERSE)), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PARKING_BRAKE_ON),
+                eq(0), eq("false"), eq(0));
+    }
+
+    @Test
+    public void emulateDrivingState_neutral() {
+        int resultCode = mCarShellCommand.exec(
+                new String[]{"emulate-driving-state", "neutral"},
+                mIndentingPrintWriter);
+
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PERF_VEHICLE_SPEED),
+                eq(0), eq("0"), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.GEAR_SELECTION),
+                eq(0), eq(Integer.toString(VehicleGear.GEAR_NEUTRAL)), eq(0));
+        verify(mVehicleHal).injectVhalEvent(eq(VehiclePropertyIds.PARKING_BRAKE_ON),
+                eq(0), eq("true"), eq(0));
     }
 }
