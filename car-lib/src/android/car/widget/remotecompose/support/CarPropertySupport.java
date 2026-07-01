@@ -485,6 +485,14 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
             return;
         }
 
+        if (!isAreaIdSupported(config, areaId)) {
+            if (DEBUG) {
+                Log.w(TAG, "Area ID " + areaId + " not supported for property " + info.id()
+                        + " (" + varName + ")");
+            }
+            return;
+        }
+
         // Deduplicate IPC binder subscriptions: computeIfAbsent registers all UI variables
         // bound to this key, but we only create a new binder subscription if this property ID
         // was not already subscribed to during this pass.
@@ -580,6 +588,22 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                     ? VehicleAreaDoor.DOOR_ROW_1_RIGHT : VehicleAreaDoor.DOOR_ROW_1_LEFT;
         }
         return sDoorAreaMapping.getOrDefault(normalized, -1);
+    }
+
+    private static boolean isAreaIdSupported(CarPropertyConfig<?> config, int areaId) {
+        if (config.getAreaType() == VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL) {
+            return areaId == 0;
+        }
+        int[] supportedAreaIds = config.getAreaIds();
+        if (supportedAreaIds == null || supportedAreaIds.length == 0) {
+            return true;
+        }
+        for (int id : supportedAreaIds) {
+            if (id == areaId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

@@ -207,8 +207,10 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_ENABLE_UXR = "enable-uxr";
     private static final String COMMAND_GARAGE_MODE = "garage-mode";
     private static final String COMMAND_GET_DO_ACTIVITIES = "get-do-activities";
-    private static final String COMMAND_GET_CARPROPERTYCONFIG = "get-carpropertyconfig";
-    private static final String COMMAND_GET_PROPERTY_VALUE = "get-property-value";
+    @VisibleForTesting
+    static final String COMMAND_GET_CARPROPERTYCONFIG = "get-carpropertyconfig";
+    @VisibleForTesting
+    static final String COMMAND_GET_PROPERTY_VALUE = "get-property-value";
     @VisibleForTesting
     static final String COMMAND_SET_PROPERTY_VALUE = "set-property-value";
     private static final String COMMAND_PROJECTION_AP_TETHERING = "projection-tethering";
@@ -493,7 +495,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     static final String PARAM_INJECT_EVENT_DEFAULT_RATE_HZ = "10";
     @VisibleForTesting
     static final String PARAM_INJECT_EVENT_DEFAULT_DURATION_S = "60";
-    private static final String PARAM_ALL_PROPERTIES_OR_AREA_IDS = "-1";
+    @VisibleForTesting
+    static final String PARAM_ALL_PROPERTIES_OR_AREA_IDS = "-1";
     private static final String PARAM_ON_MODE = "on";
     private static final String PARAM_OFF_MODE = "off";
     private static final String PARAM_QUERY_MODE = "query";
@@ -708,10 +711,11 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\tget-carpropertyconfig [property name in SCREAMING_SNAKE_CASE or ID in Hex or"
                 + " Decimal]");
         pw.println("\t  Get a specific CarPropertyConfig or list all CarPropertyConfigs");
+        pw.println("\t  Note: Passing -1 for property ID acts as a wildcard (gets all configs).");
         pw.println("\tget-property-value [property name in SCREAMING_SNAKE_CASE or ID in Hex or "
                 + "Decimal] [areaId]");
         pw.println("\t  Get a vehicle property value by property id and areaId");
-        pw.println("\t  or list all property values for all areaId");
+        pw.println("\t  or list all property values for all areaId.");
         pw.printf("\t%s\n", getSetPropertyValueUsage());
         pw.println("\t  Set a vehicle property value by property id, areaId and value.");
         pw.println("\t  Note: This command only works for properties that are writable.");
@@ -1343,11 +1347,9 @@ class CarShellCommand extends BasicShellCommandHandler {
                 }
                 break;
             case COMMAND_GET_CARPROPERTYCONFIG:
-                getCarPropertyConfig(args, writer);
-                break;
+                return getCarPropertyConfig(args, writer);
             case COMMAND_GET_PROPERTY_VALUE:
-                getPropertyValue(args, writer);
-                break;
+                return getPropertyValue(args, writer);
             case COMMAND_GENERATE_TEST_VENDOR_CONFIGS:
                 try (CarTestService.NativePipe pipe = CarTestService.NativePipe.newPipe()) {
                     mHal.dumpVhal(pipe.getFileDescriptor(), List.of("--genTestVendorConfigs"));
@@ -1541,8 +1543,7 @@ class CarShellCommand extends BasicShellCommandHandler {
                 setStartBackgroundUsersOnGarageMode(args, writer);
                 break;
             case COMMAND_EMULATE_DRIVING_STATE:
-                emulateDrivingState(args, writer);
-                break;
+                return emulateDrivingState(args, writer);
             case COMMAND_GET_DRIVING_STATE:
                 getDrivingState(writer);
                 break;
@@ -3445,10 +3446,25 @@ class CarShellCommand extends BasicShellCommandHandler {
         }
     }
 
-    private void emulateDrivingState(String[] args, IndentingPrintWriter writer) {
+    /**
+     * Emulate driving state by injecting VHAL events.
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service emulate-driving-state <drive|park|reverse|neutral>}
+     *
+     * <p>Example:
+     * {@code adb shell cmd car_service emulate-driving-state drive} or
+     * {@code adb shell cmd car_service emulate-driving-state park}
+     *
+     * @param args   the command line arguments to parse for driving state.
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
+     */
+    private int emulateDrivingState(String[] args, IndentingPrintWriter writer) {
         if (args.length != 2) {
-            writer.println("invalid usage, must pass driving state");
-            return;
+            writer.println("Invalid usage, must pass driving state");
+            writer.println("Usage: " + getEmulateDrivingStateUsage());
+            return RESULT_ERROR;
         }
         String mode = args[1];
         switch (mode) {
@@ -3465,9 +3481,16 @@ class CarShellCommand extends BasicShellCommandHandler {
                 emulateNeutral();
                 break;
             default:
-                writer.printf("invalid driving mode %s; must be %s or %s\n", mode,
-                        DRIVING_STATE_DRIVE, DRIVING_STATE_PARK);
+                writer.printf("invalid driving mode %s; must be %s, %s, %s or %s\n", mode,
+                        DRIVING_STATE_DRIVE, DRIVING_STATE_PARK, DRIVING_STATE_REVERSE,
+                        DRIVING_STATE_NEUTRAL);
+                return RESULT_ERROR;
         }
+        return RESULT_OK;
+    }
+
+    private static String getEmulateDrivingStateUsage() {
+        return COMMAND_EMULATE_DRIVING_STATE + " <drive|park|reverse|neutral>";
     }
 
     private void getDrivingState(IndentingPrintWriter writer) {
@@ -3674,26 +3697,73 @@ class CarShellCommand extends BasicShellCommandHandler {
     /**
      * Get config for VHAL property
      *
-     * @param args   the command line arguments to parse for VHAL property details
-     * @param writer IndentingPrintWriter
+     * <p>Note: Passing -1 for property ID invokes special logic and acts as a wildcard (gets all
+     * configs).
+     *
+     * <p>Usage: {@code adb shell cmd car_service get-carpropertyconfig [<property_id>]}
+     *
+     * <p>Example: {@code adb shell cmd car_service get-carpropertyconfig} (gets all configs) or
+     * {@code adb shell cmd car_service get-carpropertyconfig PERF_VEHICLE_SPEED} or
+     * {@code adb shell cmd car_service get-carpropertyconfig 0x11100000}
+     *
+     * @param args   the command line arguments to parse for VHAL property details.
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
      */
-    private void getCarPropertyConfig(String[] args, IndentingPrintWriter writer) {
+    private int getCarPropertyConfig(String[] args, IndentingPrintWriter writer) {
+        if (args.length > 2) {
+            return showInvalidArguments(writer);
+        }
         String propertyIdString = args.length < 2 ? PARAM_ALL_PROPERTIES_OR_AREA_IDS : args[1];
-        mHal.dumpPropertyConfigs(writer, decodePropertyId(propertyIdString));
+        int propertyId;
+        try {
+            propertyId = decodePropertyId(propertyIdString);
+        } catch (NumberFormatException e) {
+            writer.printf("Invalid property ID: \"%s\"\n", propertyIdString);
+            return RESULT_ERROR;
+        }
+
+        mHal.dumpPropertyConfigs(writer, propertyId);
+        return RESULT_OK;
     }
 
     /**
-     * Get current value for VHAL property
+     * Get current value for VHAL property.
      *
-     * @param args   the command line arguments to parse for VHAL property details
-     * @param writer IndentingPrintWriter
+     * <p>Notes:
+     * <ul>
+     * <li>This command only works for properties that are readable.</li>
+     * <li>Passing -1 for property ID or area ID invokes special logic and acts as a wildcard.</li>
+     * </ul>
+     *
+     * <p>Usage:
+     * {@code adb shell cmd car_service get-property-value [<property_id>] [<area_id>]}
+     *
+     * <p>Example:
+     * {@code adb shell cmd car_service get-property-value} (gets all properties) or
+     * {@code adb shell cmd car_service get-property-value PERF_VEHICLE_SPEED} or
+     * {@code adb shell cmd car_service get-property-value 0x11100000 1}
+     *
+     * @param args   the command line arguments to parse for VHAL property details.
+     * @param writer the IndentingPrintWriter to print output and error messages.
+     * @return       0 for success, and non-zero value for failure.
      */
-    private void getPropertyValue(String[] args, IndentingPrintWriter writer) {
+    private int getPropertyValue(String[] args, IndentingPrintWriter writer) {
+        if (args.length > 3) {
+            return showInvalidArguments(writer);
+        }
         String propertyIdString =
                 args.length < 2 ? PARAM_ALL_PROPERTIES_OR_AREA_IDS : args[1];
         String areaIdString = args.length < 3 ? PARAM_ALL_PROPERTIES_OR_AREA_IDS : args[2];
-        mHal.dumpPropertyValueByCommand(writer, decodePropertyId(propertyIdString),
-                decodeAreaId(areaIdString));
+        try {
+            mHal.dumpPropertyValueByCommand(writer, decodePropertyId(propertyIdString),
+                    decodeAreaId(areaIdString));
+        } catch (NumberFormatException e) {
+            writer.printf("Invalid arguments: %s\n", e.getMessage());
+            showHelp(writer);
+            return RESULT_ERROR;
+        }
+        return RESULT_OK;
     }
 
     /**
@@ -4790,6 +4860,12 @@ class CarShellCommand extends BasicShellCommandHandler {
 
         int propId = Integer.parseInt(args[1]);
         int requestSize = Integer.parseInt(args[2]);
+
+        if (propId != android.hardware.automotive.vehicle.TestVendorProperty.ECHO_REVERSE_BYTES) {
+            writer.println(
+                    "Test Skipped: The property: " + propId + " is not supported");
+            return;
+        }
 
         byte[] byteValues = new byte[requestSize];
         for (int i = 0; i < requestSize; i++) {

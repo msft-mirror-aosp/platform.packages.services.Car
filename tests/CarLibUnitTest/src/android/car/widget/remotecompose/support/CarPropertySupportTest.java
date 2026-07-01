@@ -219,6 +219,7 @@ public class CarPropertySupportTest {
     public void onChangeCallback_mapsBooleanToIntCorrectly() {
         when(mMockBridge.getNamedInts()).thenReturn(new String[]{"car.vhal.door_lock"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_DOOR);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.DOOR_LOCK))
@@ -832,5 +833,39 @@ public class CarPropertySupportTest {
         mSupport.onDocumentSet(mMockContext, mMockBridge);
 
         verify(mMockCarPropertyManager, never()).subscribePropertyEvents(any(), any(), any());
+    }
+
+    @Test
+    public void resolveAreaId_supportedAreaId_allowed() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_1_RIGHT});
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.HVAC_TEMPERATURE_SET))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedFloats())
+                .thenReturn(new String[]{"car.vhal.hvac_temperature_set.seat_row_1_right"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verifyAsyncQuery(VehiclePropertyIds.HVAC_TEMPERATURE_SET,
+                VehicleAreaSeat.SEAT_ROW_1_RIGHT);
+    }
+
+    @Test
+    public void resolveAreaId_unsupportedAreaId_filtered() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_1_LEFT});
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.HVAC_TEMPERATURE_SET))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedFloats())
+                .thenReturn(new String[]{"car.vhal.hvac_temperature_set.seat_row_1_right"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verify(mMockCarPropertyManager, never()).getPropertiesAsync(
+                any(), anyLong(), any(), any(), any());
     }
 }

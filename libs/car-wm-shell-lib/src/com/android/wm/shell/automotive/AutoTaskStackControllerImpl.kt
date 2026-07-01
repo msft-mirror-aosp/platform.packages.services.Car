@@ -1466,11 +1466,17 @@ open class AutoTaskStackControllerImpl constructor(
 
     private fun moveLeashesAwayFromTransitionRoot(info: TransitionInfo, transaction: Transaction) {
         for (chg in info.changes) {
-            val taskInfo = chg.taskInfo ?: continue
+            val taskId = chg.taskInfo?.taskId
+                ?: chg.activityTransitionInfo?.taskId
+                ?: INVALID_TASK_ID
+
+            if (taskId == INVALID_TASK_ID) {
+                continue
+            }
 
             // 1. Restore Root Task leashes to Root TDA
-            if (taskStackMap.containsKey(taskInfo.taskId)) {
-                val taskStack = taskStackMap[taskInfo.taskId]!!
+            if (taskStackMap.containsKey(taskId)) {
+                val taskStack = taskStackMap[taskId]!!
                 mTaskStackStateTranslator.restoreLeashParent(taskStack, transaction)
                 if (TransitionUtil.isOpeningMode(chg.mode)) {
                     transaction.setAlpha(chg.leash, 1f)
@@ -1478,9 +1484,11 @@ open class AutoTaskStackControllerImpl constructor(
                 continue // continue to next change
             }
 
+            val taskInfo = chg.taskInfo ?: appTasksMap[taskId]
+            val parentTaskId = taskInfo?.parentTaskId ?: INVALID_TASK_ID
             // 2. Restore App Task leashes to their parent Root Task
-            if (taskInfo.parentTaskId != INVALID_TASK_ID) {
-                taskStackMap[taskInfo.parentTaskId]?.let { parentStack ->
+            if (parentTaskId != INVALID_TASK_ID) {
+                taskStackMap[parentTaskId]?.let { parentStack ->
                     transaction.reparent(chg.leash, parentStack.leash)
                         .setPosition(chg.leash, 0f, 0f)
                     if (TransitionUtil.isOpeningMode(chg.mode)) {

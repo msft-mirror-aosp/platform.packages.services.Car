@@ -39,6 +39,7 @@ import android.view.SurfaceControl
 import android.view.WindowManager.TRANSIT_CHANGE
 import android.view.WindowManager.TRANSIT_OPEN
 import android.view.WindowManager.TRANSIT_TO_BACK
+import android.window.ActivityTransitionInfo
 import android.window.TaskAppearedInfo
 import android.window.TaskCreationParams
 import android.window.TransitionInfo
@@ -1943,6 +1944,60 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
 
         // Assert
         // Verify App Task reparenting
+        verify(startTransaction).reparent(appTaskLeash, rootTaskLeash)
+        verify(startTransaction).setPosition(appTaskLeash, 0f, 0f)
+        verify(startTransaction).setAlpha(appTaskLeash, 1f)
+    }
+
+    @Test
+    fun startAnimation_withActivityTransitionInfo_whenTaskInfoIsNull_reparentsToRootTask() {
+        // Arrange
+        val displayId = DEFAULT_DISPLAY
+        val tdaToken = android.window.WindowContainerToken.createProxy("test")
+        val tdaLeash = mock(SurfaceControl::class.java)
+
+        whenever(rootTdaOrganizer.displayIds).thenReturn(intArrayOf(displayId))
+        whenever(rootTdaOrganizer.getDisplayAreaInfo(displayId)).thenReturn(
+            android.window.DisplayAreaInfo(tdaToken, displayId, 1)
+        )
+        whenever(rootTdaOrganizer.getDisplayAreaLeash(displayId)).thenReturn(tdaLeash)
+
+        val rootTaskLeash = mock(SurfaceControl::class.java)
+        val appTaskLeash = mock(SurfaceControl::class.java)
+        val (rootTask, taskListener) = setupRootTask(taskId = 100, leash = rootTaskLeash)
+
+        val appTaskInfo = TestRunningTaskInfoBuilder()
+            .setTaskId(200)
+            .setParentTaskId(100)
+            .build()
+        taskListener.onTaskAppeared(appTaskInfo, appTaskLeash)
+
+        val startTransaction = mock(SurfaceControl.Transaction::class.java, RETURNS_SELF)
+
+        // The taskInfo is null but activityTransitionInfo is present
+        val mockActivityInfo = mock(ActivityTransitionInfo::class.java)
+        whenever(mockActivityInfo.taskId).thenReturn(appTaskInfo.taskId)
+
+        val change = TransitionInfo.Change(appTaskInfo.token, appTaskLeash).apply {
+            taskInfo = null // Explicitly null to simulate the problematic case
+            setActivityTransitionInfo(mockActivityInfo)
+            mode = TRANSIT_OPEN
+        }
+
+        val info = TransitionInfoBuilder(TRANSIT_OPEN)
+            .addChange(change)
+            .build()
+
+        // Act
+        controller.startAnimation(
+            Binder(),
+            info,
+            startTransaction,
+            mock(SurfaceControl.Transaction::class.java),
+            mock(TransitionFinishCallback::class.java)
+        )
+
+        // Assert
         verify(startTransaction).reparent(appTaskLeash, rootTaskLeash)
         verify(startTransaction).setPosition(appTaskLeash, 0f, 0f)
         verify(startTransaction).setAlpha(appTaskLeash, 1f)
