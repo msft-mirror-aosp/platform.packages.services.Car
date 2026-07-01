@@ -223,7 +223,6 @@ PRODUCT_PACKAGES += \
     CarHTMLViewer \
     CarMapsPlaceholder \
     CarLatinIME \
-    CarSettings \
     CarUsbHandler \
     android.car.builtin \
     libcarservicehelperjni \
