@@ -1839,6 +1839,14 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
             CarOccupantZoneManager.OccupantZoneInfo info = getCarOccupantZoneService()
                     .getOccupantForAudioZoneId(audioZoneId);
 
+            if (info == null) {
+                Slogf.w(TAG, "handleEnableAudioMirrorForZones failed,"
+                        + " audio mirror not allowed for unmapped occupant in audio zone %d",
+                        audioZoneId);
+                mCarAudioMirrorRequestHandler.rejectMirrorForZones(requestId, audioZoneIds);
+                return;
+            }
+
             if (mMediaRequestHandler.isMediaAudioAllowedInPrimaryZone(info)) {
                 Slogf.w(TAG, "handleEnableAudioMirrorForZones failed,"
                         + " audio mirror not allowed for audio zone %d sharing to primary zone",
@@ -3836,7 +3844,7 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         List<AudioDeviceInfo> devices = getAudioDeviceInfos(zone);
         CarOccupantZoneManager.OccupantZoneInfo info =
                 getCarOccupantZoneService().getOccupantForAudioZoneId(zone.getId());
-        if (mMediaRequestHandler.isMediaAudioAllowedInPrimaryZone(info)) {
+        if (info != null && mMediaRequestHandler.isMediaAudioAllowedInPrimaryZone(info)) {
             devices.add(getMediaDeviceForPrimaryZoneLocked());
         } else if (mCarAudioMirrorRequestHandler.isMirrorEnabledForZone(zone.getId())) {
             long request = mCarAudioMirrorRequestHandler.getRequestIdForAudioZone(zone.getId());
