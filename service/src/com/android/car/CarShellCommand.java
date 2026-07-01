@@ -4861,6 +4861,12 @@ class CarShellCommand extends BasicShellCommandHandler {
         int propId = Integer.parseInt(args[1]);
         int requestSize = Integer.parseInt(args[2]);
 
+        if (propId != android.hardware.automotive.vehicle.TestVendorProperty.ECHO_REVERSE_BYTES) {
+            writer.println(
+                    "Test Skipped: The property: " + propId + " is not supported");
+            return;
+        }
+
         byte[] byteValues = new byte[requestSize];
         for (int i = 0; i < requestSize; i++) {
             byteValues[i] = (byte) (i);
