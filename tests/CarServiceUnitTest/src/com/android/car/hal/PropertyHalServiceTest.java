@@ -130,6 +130,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 @RunWith(AndroidJUnit4.class)
 public class PropertyHalServiceTest extends AbstractExpectableTestCase{
@@ -4739,6 +4743,109 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         verify(mVehicleHal).setCallbackExecutor(eq(propertyHalService), any());
         propertyHalService.destroy();
+    }
+
+    @Test
+    public void testConcurrentEventDispatchAndRelease() throws Exception {
+        List<HalPropValue> events = List.of(mPropValue);
+        int iterations = 500;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            for (int i = 0; i < iterations; i++) {
+                mPropertyHalService.setPropertyHalServiceConfigs(
+                        PropertyHalServiceConfigs.newConfigs());
+                mPropertyHalService.setPropertyHalListener(mPropertyHalListener);
+
+                CountDownLatch latch = new CountDownLatch(1);
+
+                Future<?> dispatchFuture =
+                        executor.submit(
+                                () -> {
+                                    try {
+                                        latch.await();
+                                        mPropertyHalService.onHalEvents(events);
+                                    } catch (Exception e) {
+                                        throw new RuntimeException(
+                                                "Crash during concurrent dispatch", e);
+                                    }
+                                });
+
+                Future<?> releaseFuture =
+                        executor.submit(
+                                () -> {
+                                    try {
+                                        latch.await();
+                                        mPropertyHalService.release();
+                                    } catch (Exception e) {
+                                        throw new RuntimeException(
+                                                "Crash during concurrent release", e);
+                                    }
+                                });
+
+                latch.countDown();
+                dispatchFuture.get();
+                releaseFuture.get();
+            }
+        } finally {
+            executor.shutdown();
+        }
+    }
+
+    @Test
+    public void testConcurrentListenerRegistrationAndEventDispatch() throws Exception {
+        List<HalPropValue> events = List.of(mPropValue);
+        int iterations = 500;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            for (int i = 0; i < iterations; i++) {
+                reset(mPropertyHalListener);
+                CountDownLatch latch = new CountDownLatch(1);
+
+                Future<?> registrationFuture =
+                        executor.submit(
+                                () -> {
+                                    try {
+                                        latch.await();
+                                        mPropertyHalService.setPropertyHalListener(
+                                                mPropertyHalListener);
+                                        mPropertyHalService.setPropertyHalListener(null);
+                                    } catch (Exception e) {
+                                        throw new RuntimeException(
+                                                "Crash during concurrent registration", e);
+                                    }
+                                });
+
+                Future<?> dispatchFuture =
+                        executor.submit(
+                                () -> {
+                                    try {
+                                        latch.await();
+                                        mPropertyHalService.onHalEvents(events);
+                                    } catch (Exception e) {
+                                        throw new RuntimeException(
+                                                "Crash during concurrent dispatch", e);
+                                    }
+                                });
+
+                latch.countDown();
+                registrationFuture.get();
+                dispatchFuture.get();
+            }
+        } finally {
+            executor.shutdown();
+        }
+    }
+
+    @Test
+    public void testEventsNotDispatchedAfterListenerClearedSequential() {
+        mPropertyHalService.setPropertyHalListener(mPropertyHalListener);
+        mPropertyHalService.setPropertyHalListener(null);
+
+        mPropertyHalService.onHalEvents(List.of(mPropValue));
+
+        verify(mPropertyHalListener, never()).onPropertyChange(anyList());
     }
 
     /** Creates a {@code CarSubscription} with Vur off. */

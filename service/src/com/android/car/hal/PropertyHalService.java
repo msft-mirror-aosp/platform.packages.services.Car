@@ -110,6 +110,7 @@ import com.android.car.internal.property.MinMaxSupportedPropertyValue;
 import com.android.car.internal.property.PropIdAreaId;
 import com.android.car.internal.property.RawPropertyValue;
 import com.android.car.internal.property.SubscriptionManager;
+import com.android.car.internal.util.ImmutableSparseArray;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.car.internal.util.PairSparseArray;
 import com.android.internal.annotations.GuardedBy;
@@ -127,6 +128,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 /**
@@ -481,16 +483,21 @@ public class PropertyHalService extends HalServiceBase {
     @GuardedBy("mLock")
     private final Map<IBinder, VehicleStubCallback>
             mResultBinderToVehicleStubCallback = new ArrayMap<>();
-    @GuardedBy("mLock")
-    private final SparseArray<HalPropConfig> mHalPropIdToPropConfig =
-            new SparseArray<>();
+
+    // Use AtomicReference instead of lock since this is set once in
+    // `takeProperties()`.
+    private final AtomicReference<ImmutableSparseArray<HalPropConfig>> mHalPropIdToPropConfig =
+            new AtomicReference<>(new ImmutableSparseArray<>(new SparseArray<>()));
+
     // A pending request pool to store all pending async get/set property request info.
     // Service request ID is int, not long, but we only have one version of PendingRequestPool.
     @GuardedBy("mLock")
     private final LongPendingRequestPool<AsyncPropRequestInfo> mPendingAsyncRequests =
             new LongPendingRequestPool<>(mHandler.getLooper(), mTimeoutCallback);
-    @GuardedBy("mLock")
-    private PropertyHalListener mPropertyHalListener;
+
+    private final AtomicReference<PropertyHalListener> mPropertyHalListener =
+            new AtomicReference<>();
+
     // A map to store pending async set request info that are currently waiting for property update
     // events.
     @GuardedBy("mLock")
@@ -755,10 +762,7 @@ public class PropertyHalService extends HalServiceBase {
             // For okay status, convert the property value to the type the client expects.
             int mgrPropId = clientRequestInfo.getPropertyId();
             int halPropId = managerToHalPropId(mgrPropId);
-            HalPropConfig halPropConfig;
-            synchronized (mLock) {
-                halPropConfig = mHalPropIdToPropConfig.get(halPropId);
-            }
+            HalPropConfig halPropConfig = mHalPropIdToPropConfig.get().get(halPropId);
             if (halPropConfig == null) {
                 Slogf.e(TAG, "No configuration found for property: %s, must not happen",
                         clientRequestInfo.getPropertyName());
@@ -826,7 +830,7 @@ public class PropertyHalService extends HalServiceBase {
                         if (carPropertyValue != null) {
                             int propertyId = carPropertyValue.getPropertyId();
                             int areaId = carPropertyValue.getAreaId();
-                            if (isStaticAndSystemPropertyLocked(propertyId)) {
+                            if (isStaticAndSystemProperty(propertyId)) {
                                 mStaticPropertyIdAreaIdCache.put(propertyId, areaId,
                                         carPropertyValue);
                             }
@@ -1037,9 +1041,9 @@ public class PropertyHalService extends HalServiceBase {
     @GuardedBy("mLock")
     private void registerWaitingSetRequestInfoLocked(AsyncPropRequestInfo setRequestInfo) {
         int halPropId = managerToHalPropId(setRequestInfo.getPropertyId());
-        // We already checked in {@code carPropertyValueToHalPropValueLocked} inside
+        // We already checked in {@code carPropertyValueToHalPropValue} inside
         // {@code prepareVehicleStubRequests}, this is guaranteed not to be null.
-        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get(halPropId);
+        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get().get(halPropId);
 
         setRequestInfo.parseClientUpdateRateHz(halPropConfig.toCarPropertyConfig(
                 setRequestInfo.getPropertyId(), mPropertyHalServiceConfigs));
@@ -1078,7 +1082,7 @@ public class PropertyHalService extends HalServiceBase {
                 .getCarPropertyValue();
         if (requestCarPropertyValue != null) {
             // If this is a set request, the car property value stores the value to be set.
-            halPropValue = carPropertyValueToHalPropValueLocked(requestCarPropertyValue);
+            halPropValue = carPropertyValueToHalPropValue(requestCarPropertyValue);
         } else {
             // Otherwise this is a get request, we only need the property ID and area ID.
             int halPropertyId = managerToHalPropId(asyncPropRequestInfo.getPropertyId());
@@ -1223,9 +1227,7 @@ public class PropertyHalService extends HalServiceBase {
      * Set the listener for the HAL service
      */
     public void setPropertyHalListener(PropertyHalListener propertyHalListener) {
-        synchronized (mLock) {
-            mPropertyHalListener = propertyHalListener;
-        }
+        mPropertyHalListener.set(propertyHalListener);
     }
 
     /**
@@ -1244,17 +1246,17 @@ public class PropertyHalService extends HalServiceBase {
         if (DBG) {
             Slogf.d(TAG, "getPropertyList");
         }
-        synchronized (mLock) {
-            SparseArray<CarPropertyConfig<?>> mgrPropIdToCarPropConfig = new SparseArray<>();
-            for (int i = 0; i < mHalPropIdToPropConfig.size(); i++) {
-                HalPropConfig halPropConfig = mHalPropIdToPropConfig.valueAt(i);
-                int mgrPropId = halToManagerPropId(halPropConfig.getPropId());
-                CarPropertyConfig<?> carPropertyConfig = halPropConfig.toCarPropertyConfig(
-                        mgrPropId, mPropertyHalServiceConfigs);
-                mgrPropIdToCarPropConfig.put(mgrPropId, carPropertyConfig);
-            }
-            return mgrPropIdToCarPropConfig;
+        ImmutableSparseArray<HalPropConfig> halPropIdToPropConfig = mHalPropIdToPropConfig.get();
+        SparseArray<CarPropertyConfig<?>> mgrPropIdToCarPropConfig =
+                new SparseArray<>(halPropIdToPropConfig.size());
+        for (int i = 0; i < halPropIdToPropConfig.size(); i++) {
+            HalPropConfig halPropConfig = halPropIdToPropConfig.valueAt(i);
+            int mgrPropId = halToManagerPropId(halPropConfig.getPropId());
+            CarPropertyConfig<?> carPropertyConfig =
+                    halPropConfig.toCarPropertyConfig(mgrPropId, mPropertyHalServiceConfigs);
+            mgrPropIdToCarPropConfig.put(mgrPropId, carPropertyConfig);
         }
+        return mgrPropIdToCarPropConfig;
     }
 
     /**
@@ -1270,10 +1272,10 @@ public class PropertyHalService extends HalServiceBase {
         int halPropId = managerToHalPropId(mgrPropId);
         // CarPropertyManager catches and rethrows exception, no need to handle here.
         HalPropValue halPropValue;
-        HalPropConfig halPropConfig;
-        synchronized (mLock) {
-            halPropConfig = mHalPropIdToPropConfig.get(halPropId);
-            if (isStaticAndSystemPropertyLocked(mgrPropId)) {
+        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get().get(halPropId);
+
+        if (isStaticAndSystemProperty(mgrPropId)) {
+            synchronized (mLock) {
                 CarPropertyValue carPropertyValue = mStaticPropertyIdAreaIdCache.get(mgrPropId,
                         areaId);
                 if (carPropertyValue != null) {
@@ -1298,10 +1300,10 @@ public class PropertyHalService extends HalServiceBase {
                     + toAreaIdString(halPropId, areaId)
                     + ", exception: " + e);
         }
+        if (!isStaticAndSystemProperty(mgrPropId)) {
+            return result;
+        }
         synchronized (mLock) {
-            if (!isStaticAndSystemPropertyLocked(mgrPropId)) {
-                return result;
-            }
             mStaticPropertyIdAreaIdCache.put(mgrPropId, areaId, result);
         }
         return result;
@@ -1361,10 +1363,7 @@ public class PropertyHalService extends HalServiceBase {
      */
     public void setProperty(CarPropertyValue carPropertyValue)
             throws IllegalArgumentException, ServiceSpecificException {
-        HalPropValue valueToSet;
-        synchronized (mLock) {
-            valueToSet = carPropertyValueToHalPropValueLocked(carPropertyValue);
-        }
+        HalPropValue valueToSet = carPropertyValueToHalPropValue(carPropertyValue);
 
         // CarPropertyManager catches and rethrows exception, no need to handle here.
         mVehicleHal.set(valueToSet);
@@ -1457,8 +1456,8 @@ public class PropertyHalService extends HalServiceBase {
                 mVehicleHal.unsubscribePropertySafe(this, halPropId);
             }
             mSubManager.clear();
-            mHalPropIdToPropConfig.clear();
-            mPropertyHalListener = null;
+            mHalPropIdToPropConfig.set(new ImmutableSparseArray<>(new SparseArray<>()));
+            mPropertyHalListener.set(null);
         }
     }
 
@@ -1485,12 +1484,11 @@ public class PropertyHalService extends HalServiceBase {
     // The method is called in HAL init(). Avoid handling complex things in here.
     @Override
     public void takeProperties(Collection<HalPropConfig> halPropConfigs) {
+        SparseArray<HalPropConfig> halPropIdToPropConfig = new SparseArray<>(halPropConfigs.size());
         for (HalPropConfig halPropConfig : halPropConfigs) {
             int halPropId = halPropConfig.getPropId();
             if (isSupportedProperty(halPropId)) {
-                synchronized (mLock) {
-                    mHalPropIdToPropConfig.put(halPropId, halPropConfig);
-                }
+                halPropIdToPropConfig.put(halPropId, halPropConfig);
                 if (DBG) {
                     Slogf.d(TAG, "takeSupportedProperties: %s", halPropIdToName(halPropId));
                 }
@@ -1501,6 +1499,7 @@ public class PropertyHalService extends HalServiceBase {
                 }
             }
         }
+        mHalPropIdToPropConfig.set(new ImmutableSparseArray<>(halPropIdToPropConfig));
         if (DBG) {
             Slogf.d(TAG, "takeSupportedProperties() took %d properties", halPropConfigs.size());
         }
@@ -1529,13 +1528,10 @@ public class PropertyHalService extends HalServiceBase {
     public MinMaxSupportedPropertyValue getMinMaxSupportedValue(int mgrPropId, int areaId,
             AreaIdConfig<?> areaIdConfig) {
         int halPropId = managerToHalPropId(mgrPropId);
-        HalPropConfig halPropConfig;
-        synchronized (mLock) {
-            halPropConfig = mHalPropIdToPropConfig.get(halPropId);
-            if (halPropConfig == null) {
-                throw new IllegalArgumentException("Property ID: "
-                        + VehiclePropertyIds.toString(mgrPropId) + " is not supported");
-            }
+        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get().get(halPropId);
+        if (halPropConfig == null) {
+            throw new IllegalArgumentException(
+                    "Property ID: " + VehiclePropertyIds.toString(mgrPropId) + " is not supported");
         }
 
         if (!areaIdConfig.hasMinSupportedValue() && !areaIdConfig.hasMaxSupportedValue()) {
@@ -1615,10 +1611,7 @@ public class PropertyHalService extends HalServiceBase {
     public List<RawPropertyValue> getSupportedValuesList(int mgrPropId, int areaId,
             AreaIdConfig<?> areaIdConfig) {
         int halPropId = managerToHalPropId(mgrPropId);
-        HalPropConfig halPropConfig;
-        synchronized (mLock) {
-            halPropConfig = mHalPropIdToPropConfig.get(halPropId);
-        }
+        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get().get(halPropId);
 
         if (halPropConfig == null) {
             throw new IllegalArgumentException("Property ID: "
@@ -2080,13 +2073,14 @@ public class PropertyHalService extends HalServiceBase {
         Map<VehicleStubCallback, List<GetSetValueResultWrapper>> callbackToSetValueResults =
                 new ArrayMap<>();
 
+        ImmutableSparseArray<HalPropConfig> halPropIdToPropConfig = mHalPropIdToPropConfig.get();
         synchronized (mLock) {
             for (HalPropValue halPropValue : halPropValues) {
                 if (halPropValue == null) {
                     continue;
                 }
                 int halPropId = halPropValue.getPropId();
-                HalPropConfig halPropConfig = mHalPropIdToPropConfig.get(halPropId);
+                HalPropConfig halPropConfig = halPropIdToPropConfig.get(halPropId);
                 if (halPropConfig == null) {
                     Slogf.w(TAG, "onHalEvents - received HalPropValue for unsupported property: %s",
                             halPropIdToName(halPropId));
@@ -2123,10 +2117,7 @@ public class PropertyHalService extends HalServiceBase {
             updateSubscriptionRateForAsyncSetRequestLocked();
         }
 
-        PropertyHalListener propertyHalListener;
-        synchronized (mLock) {
-            propertyHalListener = mPropertyHalListener;
-        }
+        PropertyHalListener propertyHalListener = mPropertyHalListener.get();
         if (propertyHalListener != null) {
             propertyHalListener.onPropertyChange(eventsToDispatch);
         }
@@ -2233,10 +2224,7 @@ public class PropertyHalService extends HalServiceBase {
 
     @Override
     public void onPropertySetError(List<VehiclePropError> vehiclePropErrors) {
-        PropertyHalListener propertyHalListener;
-        synchronized (mLock) {
-            propertyHalListener = mPropertyHalListener;
-        }
+        PropertyHalListener propertyHalListener = mPropertyHalListener.get();
         if (propertyHalListener != null) {
             for (int i = 0; i < vehiclePropErrors.size(); i++) {
                 VehiclePropError vehiclePropError = vehiclePropErrors.get(i);
@@ -2294,11 +2282,12 @@ public class PropertyHalService extends HalServiceBase {
     public void dump(PrintWriter writer) {
         writer.println(TAG);
         writer.println("  Properties available:");
+        ImmutableSparseArray<HalPropConfig> halPropIdToPropConfig = mHalPropIdToPropConfig.get();
+        for (int i = 0; i < halPropIdToPropConfig.size(); i++) {
+            HalPropConfig halPropConfig = halPropIdToPropConfig.valueAt(i);
+            writer.println("    " + halPropConfig);
+        }
         synchronized (mLock) {
-            for (int i = 0; i < mHalPropIdToPropConfig.size(); i++) {
-                HalPropConfig halPropConfig = mHalPropIdToPropConfig.valueAt(i);
-                writer.println("    " + halPropConfig);
-            }
             mSubManager.dump(new IndentingPrintWriter(writer));
         }
     }
@@ -2591,11 +2580,10 @@ public class PropertyHalService extends HalServiceBase {
         }
     }
 
-    @GuardedBy("mLock")
-    private HalPropValue carPropertyValueToHalPropValueLocked(CarPropertyValue carPropertyValue) {
+    private HalPropValue carPropertyValueToHalPropValue(CarPropertyValue carPropertyValue) {
         int mgrPropId = carPropertyValue.getPropertyId();
         int halPropId = managerToHalPropId(mgrPropId);
-        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get(halPropId);
+        HalPropConfig halPropConfig = mHalPropIdToPropConfig.get().get(halPropId);
         if (halPropConfig == null) {
             throw new IllegalArgumentException("Property ID: " + mgrPropId + " is not supported");
         }
@@ -2653,10 +2641,12 @@ public class PropertyHalService extends HalServiceBase {
         }
     }
 
-    @GuardedBy("mLock")
-    private boolean isStaticAndSystemPropertyLocked(int propertyId) {
-        return mHalPropIdToPropConfig.get(managerToHalPropId(propertyId))
-                .getChangeMode() == VEHICLE_PROPERTY_CHANGE_MODE_STATIC
+    private boolean isStaticAndSystemProperty(int propertyId) {
+        HalPropConfig config = mHalPropIdToPropConfig.get().get(managerToHalPropId(propertyId));
+        if (config == null) {
+            return false;
+        }
+        return config.getChangeMode() == VEHICLE_PROPERTY_CHANGE_MODE_STATIC
                 && isSystemProperty(propertyId);
     }
 
