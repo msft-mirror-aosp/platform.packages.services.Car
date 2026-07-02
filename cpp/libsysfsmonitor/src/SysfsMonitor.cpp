@@ -51,7 +51,7 @@ Result<void> SysfsMonitor::init(CallbackFunc callback) {
     struct epoll_event eventItem = {};
     eventItem.events = EPOLLIN;
     eventItem.data.fd = mPipefd[0];
-    epoll_ctl(mEpollFd, EPOLL_CTL_ADD, mPipefd[0], &eventItem);
+    epoll_ctl(mEpollFd.get(), EPOLL_CTL_ADD, mPipefd[0], &eventItem);
 
     return {};
 }
@@ -87,7 +87,7 @@ Result<void> SysfsMonitor::registerFd(int32_t fd) {
     struct epoll_event eventItem = {};
     eventItem.events = EPOLLIN | EPOLLPRI | EPOLLET;
     eventItem.data.fd = fd;
-    if (int result = epoll_ctl(mEpollFd, EPOLL_CTL_ADD, fd, &eventItem); result != 0) {
+    if (int result = epoll_ctl(mEpollFd.get(), EPOLL_CTL_ADD, fd, &eventItem); result != 0) {
         return Error() << StringPrintf("Failed to add fd(%d) to epoll instance: errno = %d", fd,
                                        errno);
     }
@@ -103,7 +103,7 @@ Result<void> SysfsMonitor::unregisterFd(int32_t fd) {
         return Error() << StringPrintf("fd(%d) is not being monitored", fd);
     }
     // Even when epoll_ctl() fails, we proceed to handle the request.
-    if (epoll_ctl(mEpollFd, EPOLL_CTL_DEL, fd, /*event=*/nullptr)) {
+    if (epoll_ctl(mEpollFd.get(), EPOLL_CTL_DEL, fd, /*event=*/nullptr)) {
         ALOGW("Failed to deregister fd(%d) from epoll instance: errno = %d", fd, errno);
     }
     mMonitoringFds.erase(fd);
@@ -118,7 +118,8 @@ Result<void> SysfsMonitor::observe() {
     mMonitoringThread = std::thread([this]() {
         struct epoll_event events[EPOLL_MAX_EVENTS + 1];  // +1 for the pipe fd to quit this loop
         while (true) {
-            int pollResult = epoll_wait(mEpollFd, events, EPOLL_MAX_EVENTS + 1, /*timeout=*/-1);
+            int pollResult = epoll_wait(mEpollFd.get(), events, EPOLL_MAX_EVENTS + 1,
+                                        /*timeout=*/-1);
             if (pollResult < 0) {
                 ALOGW("Polling sysfs failed, but continue polling: errno = %d", errno);
                 continue;
