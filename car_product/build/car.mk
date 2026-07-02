@@ -160,9 +160,7 @@ PRODUCT_PACKAGES += \
     CarLatinIME \
     CarSettings \
     CarUsbHandler \
-    RotaryIME \
     CarRotaryController \
-    RotaryPlayground \
     android.car.builtin \
     car-frameworks-service \
     libcarservicehelperjni \
