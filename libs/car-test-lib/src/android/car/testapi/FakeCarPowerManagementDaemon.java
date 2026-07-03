@@ -112,6 +112,12 @@ public final class FakeCarPowerManagementDaemon extends
     private volatile boolean mNotifyPowerStateChangeThrowsSecurityException;
     private volatile boolean mNotifyPowerStateChangeThrowsRemoteException;
     @GuardedBy("mLock")
+    private int mApplyPowerPolicyTransientErrorCount = 0;
+    @GuardedBy("mLock")
+    private boolean mApplyPowerPolicyThrowsIllegalArgumentException = false;
+    @GuardedBy("mLock")
+    private int mApplyPowerPolicyCallCount = 0;
+    @GuardedBy("mLock")
     private ICarPowerManagementDelegateCallback mCallback;
 
     public FakeCarPowerManagementDaemon(@Nullable File fileKernelSilentMode,
@@ -264,6 +270,16 @@ public final class FakeCarPowerManagementDaemon extends
     @Override
     public void applyPowerPolicyPerPowerStateChangeAsync(int requestId, int state)
             throws RemoteException {
+        synchronized (mLock) {
+            mApplyPowerPolicyCallCount++;
+            if (mApplyPowerPolicyThrowsIllegalArgumentException) {
+                throw new IllegalArgumentException("Simulated unrecoverable error");
+            }
+            if (mApplyPowerPolicyTransientErrorCount > 0) {
+                mApplyPowerPolicyTransientErrorCount--;
+                throw new RemoteException("Simulated transient error");
+            }
+        }
         CarPowerPolicy policy = mPowerPolicyGroups.get(mLastSetPowerPolicyGroupId).get(state);
         if (policy == null) {
             throw new IllegalArgumentException("No default policy defined for state " + state);
@@ -322,6 +338,36 @@ public final class FakeCarPowerManagementDaemon extends
      */
     public void notifyPowerStateChangeThrowsRemoteException(boolean throwsException) {
         mNotifyPowerStateChangeThrowsRemoteException = throwsException;
+    }
+
+    /**
+     * Set the number of times applyPowerPolicyPerPowerStateChangeAsync throws a RemoteException.
+     * @param count Number of times to throw
+     */
+    public void setApplyPowerPolicyTransientErrorCount(int count) {
+        synchronized (mLock) {
+            mApplyPowerPolicyTransientErrorCount = count;
+        }
+    }
+
+    /**
+     * Set if applyPowerPolicyPerPowerStateChangeAsync throws an IllegalArgumentException.
+     * @param throwsException True if should throw
+     */
+    public void setApplyPowerPolicyThrowsIllegalArgumentException(boolean throwsException) {
+        synchronized (mLock) {
+            mApplyPowerPolicyThrowsIllegalArgumentException = throwsException;
+        }
+    }
+
+    /**
+     * Get the number of times applyPowerPolicyPerPowerStateChangeAsync was called.
+     * @return Number of times
+     */
+    public int getApplyPowerPolicyCallCount() {
+        synchronized (mLock) {
+            return mApplyPowerPolicyCallCount;
+        }
     }
 
     @Override

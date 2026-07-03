@@ -156,6 +156,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             SilentModeHandler.SILENT_MODE_FORCED_NON_SILENT;
     public static final String SILENT_MODE_NON_FORCED = SilentModeHandler.SILENT_MODE_NON_FORCED;
 
+    private static final int MAX_RETRY_ATTEMPTS = 3;
+    private static final int RETRY_DELAY_MS = 50;
+
     public static final long INVALID_TIMEOUT = -1L;
 
     public static final int INVALID_NATIVE_LISTENER_CHANGE_ID = -1;
@@ -242,11 +245,13 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     // The listeners that complete simply by returning from onStateChanged()
     private final PowerManagerCallbackList<ICarPowerStateListener> mPowerManagerListeners =
             new PowerManagerCallbackList<>(
-                    l -> CarPowerManagementService.this.doUnregisterListener(l));
+                    l -> mHandler.post(() ->
+                            CarPowerManagementService.this.doUnregisterListener(l)));
     // The listeners that must indicate asynchronous completion by calling finished().
     private final PowerManagerCallbackList<ICarPowerStateListener>
             mPowerManagerListenersWithCompletion = new PowerManagerCallbackList<>(
-                    l -> CarPowerManagementService.this.doUnregisterListener(l));
+                    l -> CarPowerManagementService.this.removeListenerFromWaitingList(
+                            l.asBinder()));
     private final AtomicInteger mPowerChangeIdCounter = new AtomicInteger(0);
     private final AtomicInteger mPolicyRequestIdCounter = new AtomicInteger(0);
     // The internal listeners that must indicates asynchronous completion by calling
@@ -1654,6 +1659,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 } catch (InterruptedException e) {
                     Slogf.w(TAG, e, "Thread interrupted while waiting for listener completion");
                     Thread.currentThread().interrupt();
+                    return;
                 }
             }
         });
@@ -3090,8 +3096,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 mCarPowerManagementDaemon = null;
             }
             mIsReconnectionToPowerDaemon.set(true);
-            mHandler.postDelayed(
-                    () -> connectToDaemonHelper(CAR_POWER_MANAGEMENT_DAEMON_BIND_MAX_RETRY),
+            mHandler.postDelayed(() -> connectToPowerManagementDaemon(),
                     CAR_POWER_MANAGEMENT_DAEMON_BIND_RETRY_INTERVAL_MS);
         }
 
@@ -3279,55 +3284,61 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 ICarPowerManagementDelegate daemon, @CarPowerManager.CarPowerState int powerState) {
             String powerStateName = powerStateToString(powerState);
             Slogf.i(TAG, "Notifying CPPD of power state(%s)", powerStateName);
-            AsyncPolicyRequest request = generateAsyncPolicyRequest(
-                    DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
-            int requestId = request.getRequestId();
-            synchronized (mLock) {
-                mRequestIdToPolicyRequest.put(requestId, request);
-            }
-            try {
-                Slogf.i(TAG, "Request(%d) of applying power policy for power state(%s) to CPPD in "
-                        + "async", requestId, powerStateName);
-                daemon.applyPowerPolicyPerPowerStateChangeAsync(requestId, (byte) powerState);
-                boolean policyRequestServed = request.await();
-                if (!policyRequestServed) {
-                    Slogf.w(TAG, "Power policy request (ID: %d) for power state(%s) timed out after"
-                            + " %d ms", requestId, powerStateName,
-                            DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
+
+            for (int attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
+                AsyncPolicyRequest request = generateAsyncPolicyRequest(
+                        DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
+                int requestId = request.getRequestId();
+                synchronized (mLock) {
+                    mRequestIdToPolicyRequest.put(requestId, request);
+                }
+                try {
+                    Slogf.i(TAG, "Request(%d) of applying power policy for power state(%s)"
+                            + " to CPPD in async", requestId, powerStateName);
+                    daemon.applyPowerPolicyPerPowerStateChangeAsync(requestId, (byte) powerState);
+                    boolean policyRequestServed = request.await();
+                    if (!policyRequestServed) {
+                        Slogf.w(TAG, "Power policy request (ID: %d) for power state(%s)"
+                                + " timed out after %d ms", requestId, powerStateName,
+                                DEFAULT_POWER_POLICY_REQUEST_TIMEOUT_MS);
+                        continue;
+                    }
+                } catch (IllegalArgumentException e) {
+                    Slogf.w(TAG, e, "Failed to apply power policy for power state(%s)",
+                            powerStateName);
+                    return;
+                } catch (InterruptedException e) {
+                    Slogf.w(TAG, e, "Wait for power policy change request for power state(%s) "
+                            + "interrupted", powerStateName);
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (RemoteException e) {
+                    Slogf.w(TAG, e, "Failed to apply power policy for power state(%s),"
+                            + " connection issue", powerStateName);
+                    SystemClock.sleep(RETRY_DELAY_MS);
+                    continue;
+                } finally {
+                    synchronized (mLock) {
+                        mRequestIdToPolicyRequest.remove(requestId);
+                    }
+                }
+                if (!request.isSuccessful()) {
+                    Slogf.w(TAG, "Failed to apply power policy for power state(%s), "
+                            + "failure reason = %d", powerStateName, request.getFailureReason());
                     return;
                 }
-            } catch (IllegalArgumentException e) {
-                Slogf.w(TAG, e, "Failed to apply power policy for power state(%s)", powerStateName);
-                return;
-            } catch (InterruptedException e) {
-                Slogf.w(TAG, e, "Wait for power policy change request for power state(%s) "
-                        + "interrupted", powerStateName);
-                Thread.currentThread().interrupt();
-                return;
-            } catch (RemoteException e) {
-                Slogf.w(TAG, e, "Failed to apply power policy for power state(%s), connection "
-                        + "issue", powerStateName);
-                return;
-            } finally {
-                synchronized (mLock) {
-                    mRequestIdToPolicyRequest.remove(requestId);
+                if (request.isDeferred()) {
+                    Slogf.i(TAG, "Applying power policy for power state(%s) is deferred",
+                            powerStateName);
+                    return;
                 }
+                CarPowerPolicy accumulatedPolicy = request.getAccumulatedPolicy();
+                updateCurrentPowerPolicy(accumulatedPolicy);
+                notifyPowerPolicyChange(new PowerPolicyChangeNotification(
+                        mPowerComponentHandler.getLastModifiedComponents(),
+                        accumulatedPolicy));
+                break;
             }
-            if (!request.isSuccessful()) {
-                Slogf.w(TAG, "Failed to apply power policy for power state(%s), "
-                        + "failure reason = %d", powerStateName, request.getFailureReason());
-                return;
-            }
-            if (request.isDeferred()) {
-                Slogf.i(TAG, "Applying power policy for power state(%s) is deferred",
-                        powerStateName);
-                return;
-            }
-            CarPowerPolicy accumulatedPolicy = request.getAccumulatedPolicy();
-            updateCurrentPowerPolicy(accumulatedPolicy);
-            notifyPowerPolicyChange(new PowerPolicyChangeNotification(
-                    mPowerComponentHandler.getLastModifiedComponents(),
-                    accumulatedPolicy));
         }
 
         @Override
@@ -3368,20 +3379,22 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     : mSystemInterface.enterDeepSleep();
 
             switch (suspendResult) {
-                case SUSPEND_RESULT_SUCCESS:
+                case SUSPEND_RESULT_SUCCESS -> {
                     mCarServiceStartTimeAfterSuspend = SystemClock.uptimeMillis();
                     if (isSuspendToDisk && mFeatureFlags.changeSwapsDuringSuspendToDisk()
                             && mShouldChangeSwap) {
                         SystemPropertiesHelper.set("sys.hibernate", "0");
                     }
                     return true;
-                case SUSPEND_RESULT_RETRY:
-                    break;
-                case SUSPEND_RESULT_ABORT:
-                    Slogf.e(TAG, "Creating hibernation image failed. Shuttind down");
+                }
+                case SUSPEND_RESULT_RETRY -> {
+                }
+                case SUSPEND_RESULT_ABORT -> {
+                    Slogf.e(TAG, "Creating hibernation image failed. Shutting down");
                     mSystemInterface.shutdown();
                     Slogf.wtf(TAG, "The system must be turned off");
                     return false;
+                }
             }
             if (totalWaitDurationMs >= mMaxSuspendWaitDurationMs) {
                 break;
