@@ -18,7 +18,6 @@ package com.android.car.power;
 
 import static android.car.hardware.power.PowerComponentUtil.powerComponentToString;
 import static android.car.hardware.power.PowerComponentUtil.powerComponentsToStrings;
-import static android.net.ConnectivityManager.TETHERING_WIFI;
 
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doAnswer;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doReturn;
@@ -37,7 +36,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.Assume.assumeTrue;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -73,8 +71,6 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.pm.UserInfo;
 import android.content.res.Resources;
-import android.frameworks.automotive.powerpolicy.internal.ICarPowerPolicySystemNotification;
-import android.frameworks.automotive.powerpolicy.internal.PolicyState;
 import android.hardware.automotive.vehicle.VehicleApPowerBootupReason;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReq;
 import android.hardware.automotive.vehicle.VehicleApPowerStateShutdownParam;
@@ -1213,6 +1209,52 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .that(receivedUnexpectedEvent.get()).isFalse();
         assertWithMessage("Total events received by unregistered listener")
                 .that(eventCount.get()).isEqualTo(1);
+    }
+
+    @Test
+    public void testListenerBinderDeathDuringSuspend_completesTransition() throws Exception {
+        when(mResources.getInteger(R.integer.config_maxSuspendWaitDuration))
+                .thenReturn(5000);
+        setService();
+        setPreShutdownPrepareTimeout(5000);
+
+        grantAdjustShutdownProcessPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);
+
+        ICarPowerStateListener mockListener = mock(ICarPowerStateListener.class);
+        android.os.IBinder mockBinder = mock(android.os.IBinder.class);
+        when(mockListener.asBinder()).thenReturn(mockBinder);
+
+        android.os.IBinder.DeathRecipient[] capturedRecipient =
+                new android.os.IBinder.DeathRecipient[1];
+        doAnswer(invocation -> {
+            if (capturedRecipient[0] == null) {
+                capturedRecipient[0] = invocation.getArgument(0);
+            }
+            return null;
+        }).when(mockBinder).linkToDeath(any(), anyInt());
+
+        mService.registerListenerWithCompletion(mockListener);
+
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        mPowerHal.setCurrentPowerState(
+                new PowerState(
+                        VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                        VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+
+        assertThrows(IllegalStateException.class, () ->
+                mPowerSignalListener.waitFor(PowerHalService.SET_SHUTDOWN_START, 200));
+
+        assertWithMessage("DeathRecipient should be captured")
+                .that(capturedRecipient[0]).isNotNull();
+        capturedRecipient[0].binderDied();
+
+        mPowerSignalListener.waitFor(PowerHalService.SET_SHUTDOWN_START, WAIT_TIMEOUT_MS);
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.FINISHED, 0));
+        mSystemStateInterface.waitForShutdown(WAIT_TIMEOUT_MS);
     }
 
     @Test
@@ -2670,6 +2712,9 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         }).when(() -> VoiceInteractionHelper.setEnabled(anyBoolean()));
         mPowerComponentHandler = new PowerComponentHandler(mContext, mSystemInterface,
                 new AtomicFile(mComponentStateFile));
+        if (mCarPowerManagementDaemon != null) {
+            mCarPowerManagementDaemon.destroy();
+        }
         mCarPowerManagementDaemon = new FakeCarPowerManagementDaemon(
                 mFileKernelSilentMode, new int[]{CUSTOM_COMPONENT_1000, CUSTOM_COMPONENT_1001,
                         CUSTOM_COMPONENT_1002, CUSTOM_COMPONENT_1003});
