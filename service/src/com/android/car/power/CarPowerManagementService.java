@@ -238,7 +238,10 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private final String mPowerPolicyHandlerThreadName = mHandlerThreadName + " power policy";
     private final HandlerThread mPowerPolicyHandlerThread =
             com.android.car.CarServiceUtils.acquireHandlerThread(mPowerPolicyHandlerThreadName);
-    private final Handler mPowerPolicyHandler = new Handler(mPowerPolicyHandlerThread.getLooper());
+    // Handler used to sequence callbacks from carpowerpolicyd to avoid race conditions
+    // between component state updates and policy application results.
+    @VisibleForTesting
+    final Handler mPowerPolicyHandler = new Handler(mPowerPolicyHandlerThread.getLooper());
     // The listeners that complete simply by returning from onStateChanged()
     private final PowerManagerCallbackList<ICarPowerStateListener> mPowerManagerListeners =
             new PowerManagerCallbackList<>(
@@ -336,6 +339,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @GuardedBy("mLock")
     @CarPowerManager.CarPowerState
     private int mStateForCompletion = CarPowerManager.STATE_INVALID;
+    @GuardedBy("mLock")
+    private boolean mBinderListenersPopulated = false;
     @GuardedBy("mLock")
     @CarRemoteAccessManager.NextPowerState
     private int mLastShutdownState = CarRemoteAccessManager.NEXT_POWER_STATE_OFF;
@@ -1717,6 +1722,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     return;
                 }
                 mStateForCompletion = newState;
+                mBinderListenersPopulated = false;
                 internalListenerExpirationTimeMs = SystemClock.elapsedRealtime() + timeoutMs;
                 binderListenerExpirationTimeMs =
                         isShutdownPrepare ? INVALID_TIMEOUT : internalListenerExpirationTimeMs;
@@ -1733,18 +1739,22 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 }
             }
             mBroadcastHandler.post(() -> {
-                int idx = mPowerManagerListenersWithCompletion.beginBroadcast();
-                while (idx-- > 0) {
-                    ICarPowerStateListener listener =
-                            mPowerManagerListenersWithCompletion.getBroadcastItem(idx);
-                    completingBinderListeners.register(listener);
-                    if (allowCompletion && !isShutdownPrepare) {
-                        synchronized (mLock) {
-                            mListenersWeAreWaitingFor.add(listener.asBinder());
+                synchronized (mLock) {
+                    int idx = mPowerManagerListenersWithCompletion.beginBroadcast();
+                    try {
+                        while (idx-- > 0) {
+                            ICarPowerStateListener listener =
+                                    mPowerManagerListenersWithCompletion.getBroadcastItem(idx);
+                            completingBinderListeners.register(listener);
+                            if (allowCompletion && !isShutdownPrepare) {
+                                mListenersWeAreWaitingFor.add(listener.asBinder());
+                            }
                         }
+                    } finally {
+                        mPowerManagerListenersWithCompletion.finishBroadcast();
                     }
+                    mBinderListenersPopulated = true;
                 }
-                mPowerManagerListenersWithCompletion.finishBroadcast();
             });
         }
         // Resets the semaphore's available permits to 0.
@@ -2011,12 +2021,54 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         handleListenerCompletion(state, listener, Set.of());
     }
 
+    // Helper method to register a listener and notify it with the current state.
+    private void registerListenerInternal(ICarPowerStateListener listener,
+            RemoteCallbackList<ICarPowerStateListener> listenerList) {
+        synchronized (mLock) {
+            if (listenerList.register(listener)) {
+                notifyListenerWithCurrentStateLocked(listener, listenerList);
+            }
+        }
+    }
+
+    @GuardedBy("mLock")
+    private void notifyListenerWithCurrentStateLocked(ICarPowerStateListener listener,
+            RemoteCallbackList<ICarPowerStateListener> listenerList) {
+        int currentState = (mCurrentState == null) ? CarPowerManager.STATE_INVALID
+                : mCurrentState.mCarPowerStateListenerState;
+        if (currentState == CarPowerManager.STATE_INVALID) {
+            return;
+        }
+        if (listenerList == mPowerManagerListenersWithCompletion
+                && mStateForCompletion != CarPowerManager.STATE_INVALID) {
+            if (!mBinderListenersPopulated) {
+                Slogf.i(TAG, "Skip notifying newly registered listener with current state %d "
+                        + "because transition is in progress and broadcast will include it",
+                        currentState);
+                return;
+            }
+            Slogf.i(TAG, "Notifying newly registered listener with current state %d "
+                    + "even though transition is in progress because it missed the broadcast",
+                    currentState);
+        }
+        mBroadcastHandler.post(() -> {
+            if (isListenerRegistered(listener, listenerList)) {
+                try {
+                    listener.onStateChanged(currentState, INVALID_TIMEOUT);
+                } catch (RemoteException e) {
+                    Slogf.e(TAG, e,
+                            "Failed to send current state to newly registered listener");
+                }
+            }
+        });
+    }
+
     // Binder interface for general use.
     // The listener is not required (or allowed) to call finished().
     @Override
     public void registerListener(ICarPowerStateListener listener) {
         CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CAR_POWER);
-        mPowerManagerListeners.register(listener);
+        registerListenerInternal(listener, mPowerManagerListeners);
     }
 
     // Binder interface for Car services only.
@@ -2024,10 +2076,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     @Override
     public void registerListenerWithCompletion(ICarPowerStateListener listener) {
         CarServiceUtils.assertPermission(mContext, Car.PERMISSION_CONTROL_SHUTDOWN_PROCESS);
-
-        mPowerManagerListenersWithCompletion.register(listener);
-        // TODO: Need to send current state to newly registered listener? If so, need to handle
-        //       completion for SHUTDOWN_PREPARE state
+        registerListenerInternal(listener, mPowerManagerListenersWithCompletion);
     }
 
     @Override
@@ -2035,6 +2084,29 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         CarServiceUtils.assertAnyPermission(mContext, Car.PERMISSION_CAR_POWER,
                 Car.PERMISSION_CONTROL_SHUTDOWN_PROCESS);
         doUnregisterListener(listener);
+    }
+
+    @VisibleForTesting
+    static boolean isListenerRegistered(ICarPowerStateListener listener,
+            RemoteCallbackList<ICarPowerStateListener> listenerList) {
+        if (listener == null || listenerList == null) {
+            return false;
+        }
+        IBinder targetBinder = listener.asBinder();
+        if (targetBinder == null) {
+            return false;
+        }
+        int numListeners = listenerList.beginBroadcast();
+        try {
+            for (int i = 0; i < numListeners; i++) {
+                if (listenerList.getBroadcastItem(i).asBinder().equals(targetBinder)) {
+                    return true;
+                }
+            }
+        } finally {
+            listenerList.finishBroadcast();
+        }
+        return false;
     }
 
     @Override
@@ -2326,11 +2398,14 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     }
 
     private void removeListenerFromWaitingList(IBinder binderListener) {
+        boolean removed;
         synchronized (mLock) {
-            mListenersWeAreWaitingFor.remove(binderListener);
+            removed = mListenersWeAreWaitingFor.remove(binderListener);
         }
-        // Signals a thread to check if all listeners complete.
-        mListenerCompletionSem.release();
+        if (removed) {
+            // Signals a thread to check if all listeners complete.
+            mListenerCompletionSem.release();
+        }
     }
 
     private void finishShutdownPrepare() {

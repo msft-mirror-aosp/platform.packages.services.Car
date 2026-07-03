@@ -246,7 +246,7 @@ public final class CarPowerManagerTest extends AbstractExtendedMockitoTestCase {
     public void testSetListener() throws Exception {
         setPowerOn();
 
-        WaitablePowerStateListener listener = new WaitablePowerStateListener(3);
+        WaitablePowerStateListener listener = new WaitablePowerStateListener(4);
 
         setPowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.CAN_SLEEP);
@@ -255,7 +255,8 @@ public final class CarPowerManagerTest extends AbstractExtendedMockitoTestCase {
 
         List<Integer> states = listener.await();
         checkThatStatesReceivedInOrder("Check that events were received in order", states,
-                List.of(CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE,
+                List.of(CarPowerManager.STATE_ON,
+                        CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE,
                         CarPowerManager.STATE_SHUTDOWN_PREPARE,
                         CarPowerManager.STATE_SUSPEND_ENTER));
     }
@@ -263,12 +264,13 @@ public final class CarPowerManagerTest extends AbstractExtendedMockitoTestCase {
     @Test
     public void testSetListenerWithCompletion() throws Exception {
         grantAdjustShutdownProcessPermission();
-        List<Integer> expectedStates = List.of(CarPowerManager.STATE_ON,
+        List<Integer> expectedStates = List.of(CarPowerManager.STATE_WAIT_FOR_VHAL,
+                CarPowerManager.STATE_ON,
                 CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE,
                 CarPowerManager.STATE_SHUTDOWN_PREPARE,
                 CarPowerManager.STATE_SUSPEND_ENTER);
         WaitablePowerStateListenerWithCompletion listener =
-                new WaitablePowerStateListenerWithCompletion(/* initialCount= */ 4);
+                new WaitablePowerStateListenerWithCompletion(/* initialCount= */ 5);
 
         setPowerOn();
         setPowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
@@ -286,7 +288,7 @@ public final class CarPowerManagerTest extends AbstractExtendedMockitoTestCase {
 
         // Set a listener with a short timeout, because we expect the timeout to happen
         WaitablePowerStateListener listener =
-                new WaitablePowerStateListener(1, WAIT_WHEN_TIMEOUT_EXPECTED_MS);
+                new WaitablePowerStateListener(2, WAIT_WHEN_TIMEOUT_EXPECTED_MS);
 
         mCarPowerManager.clearListener();
 

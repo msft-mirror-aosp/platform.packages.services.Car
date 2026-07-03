@@ -84,6 +84,7 @@ import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.RemoteCallbackList;
 import android.os.SystemClock;
 import android.os.UserManager;
 import android.util.AtomicFile;
@@ -1063,7 +1064,13 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
         // Second processing after wakeup
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
-        mService.setStateForWakeUp();
+        // Wait for resume to transition to WAIT_FOR_VHAL and notify daemon
+        assertWithMessage("WAIT_FOR_VHAL state notified to daemon").that(
+                mCarPowerManagementDaemon.waitForStateNotified(
+                        ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL, WAIT_TIMEOUT_MS))
+                .isTrue();
+        // Wait for CPMS to process the policy change callback
+        CarServiceUtils.runOnLooperSync(mService.mPowerPolicyHandler.getLooper(), () -> { });
         expectPowerPolicySet(SYSTEM_POWER_POLICY_INITIAL_ON);
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
@@ -1128,7 +1135,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mSystemStateInterface.waitForShutdown(WAIT_TIMEOUT_MS);
 
         assertWithMessage("WAIT_FOR_VHAL notification").that(stateMapToCompletion
-                .get(CarPowerManager.STATE_WAIT_FOR_VHAL)).isFalse();
+                .get(CarPowerManager.STATE_WAIT_FOR_VHAL)).isTrue();
         assertWithMessage("ON notification").that(stateMapToCompletion
                 .get(CarPowerManager.STATE_ON)).isTrue();
         assertWithMessage("PRE_SHUTDOWN_PREPARE notification").that(stateMapToCompletion
@@ -1142,17 +1149,55 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
+    public void testIsListenerRegistered() throws Exception {
+        RemoteCallbackList<ICarPowerStateListener> list = new RemoteCallbackList<>();
+        ICarPowerStateListener listener = new ICarPowerStateListener.Stub() {
+            @Override
+            public void onStateChanged(int state, long expirationTimeMs) {}
+        };
+
+        assertWithMessage("Null listener").that(
+                CarPowerManagementService.isListenerRegistered(null, list)).isFalse();
+
+        assertWithMessage("Null list").that(
+                CarPowerManagementService.isListenerRegistered(listener, null)).isFalse();
+
+        assertWithMessage("Before registration").that(
+                CarPowerManagementService.isListenerRegistered(listener, list)).isFalse();
+
+        list.register(listener);
+
+        assertWithMessage("After registration").that(
+                CarPowerManagementService.isListenerRegistered(listener, list)).isTrue();
+
+        list.unregister(listener);
+
+        assertWithMessage("After unregistration").that(
+                CarPowerManagementService.isListenerRegistered(listener, list)).isFalse();
+    }
+
+    @Test
     public void testUnregisterListenerWithCompletion() throws Exception {
         grantAdjustShutdownProcessPermission();
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
         mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);
+        CountDownLatch initialEventLatch = new CountDownLatch(1);
+        AtomicBoolean receivedUnexpectedEvent = new AtomicBoolean(false);
+        AtomicInteger eventCount = new AtomicInteger(0);
         ICarPowerStateListener listenerUnregistered = new ICarPowerStateListener.Stub() {
             @Override
             public void onStateChanged(int state, long expirationTimeMs) {
-                fail("No notification should be sent to unregistered listener");
+                eventCount.incrementAndGet();
+                if (state == CarPowerManager.STATE_WAIT_FOR_VHAL) {
+                    initialEventLatch.countDown();
+                } else {
+                    receivedUnexpectedEvent.set(true);
+                }
             }
         };
         mService.registerListenerWithCompletion(listenerUnregistered);
+        assertWithMessage("Initial event received").that(
+                initialEventLatch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
         mService.unregisterListener(listenerUnregistered);
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
@@ -1164,6 +1209,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mPowerSignalListener.waitFor(PowerHalService.SET_SHUTDOWN_START, WAIT_TIMEOUT_MS);
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.FINISHED, 0));
         mSystemStateInterface.waitForShutdown(WAIT_TIMEOUT_MS);
+        assertWithMessage("No unexpected events received")
+                .that(receivedUnexpectedEvent.get()).isFalse();
+        assertWithMessage("Total events received by unregistered listener")
+                .that(eventCount.get()).isEqualTo(1);
     }
 
     @Test
@@ -2546,8 +2595,8 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.init();
 
         // 1. Trigger power actions while daemon is "disconnected" (policy callback not ready)
-        // This should trigger notifyPowerStateChange(STATE_ON) which is buffered
-        mService.handleOn();
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         // 2. Verify it's NOT in the daemon yet
         assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
@@ -2556,10 +2605,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.initializePowerPolicy();
 
         // 4. Verify it's replayed to the daemon
-        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
-
-        assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates())
-                .contains(ICarPowerManagementDelegate.PowerState.ON);
+        assertWithMessage("ON state notified to daemon").that(
+                mCarPowerManagementDaemon.waitForStateNotified(
+                        ICarPowerManagementDelegate.PowerState.ON, WAIT_TIMEOUT_MS))
+                .isTrue();
     }
 
     private void setServerlessRemoteAccessFlag(boolean flagValue) {
@@ -3716,5 +3765,61 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .that(latch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
         assertThat(mainExecuted.get()).isTrue();
         assertThat(notifyExecuted.get()).isTrue();
+    }
+
+    @Test
+    public void testRegisterListenerDuringTransition() throws Exception {
+        grantAdjustShutdownProcessPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);
+
+        // Set a large timeout for pre-shutdown prepare to allow us to register the listener
+        // during it.
+        setPreShutdownPrepareTimeout(10000);
+
+        // Register a blocking listener that does NOT call finished() to hold the transition.
+        ICarPowerStateListener blockingListener = new ICarPowerStateListener.Stub() {
+            @Override
+            public void onStateChanged(int state, long expirationTimeMs) {
+                // Do not call finished()
+            }
+        };
+        mService.registerListenerWithCompletion(blockingListener);
+
+        // Start in ON state
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+
+        // Trigger SHUTDOWN_PREPARE (starts transition, waits for completion of blockingListener)
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+
+        // Wait until CPMS processes the VHAL event and transitions to PRE_SHUTDOWN_PREPARE.
+        // It will remain blocked in this state waiting for blockingListener.
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        // Now register a NEW listener during this transition.
+        // It should be notified of the current state (PRE_SHUTDOWN_PREPARE) immediately.
+        CountDownLatch newListenerLatch = new CountDownLatch(1);
+        AtomicInteger receivedState = new AtomicInteger(CarPowerManager.STATE_INVALID);
+        ICarPowerStateListener newListener = new ICarPowerStateListener.Stub() {
+            @Override
+            public void onStateChanged(int state, long expirationTimeMs) {
+                receivedState.set(state);
+                newListenerLatch.countDown();
+            }
+        };
+        mService.registerListenerWithCompletion(newListener);
+
+        // Verify the new listener is notified of the current transition state
+        // (PRE_SHUTDOWN_PREPARE)
+        boolean notified = newListenerLatch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        assertWithMessage("New listener should be notified of current transition state")
+                .that(notified).isTrue();
+        assertWithMessage("Notified state should be PRE_SHUTDOWN_PREPARE")
+                .that(receivedState.get()).isEqualTo(CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE);
+
+        // Cleanup: unregister blocking listener so we don't leak it (it will release the wait).
+        mService.unregisterListener(blockingListener);
     }
 }
