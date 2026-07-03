@@ -1078,11 +1078,11 @@ public class PropertyHalService extends HalServiceBase {
         asyncPropRequestInfo.setServiceRequestId(serviceRequestId);
 
         HalPropValue halPropValue;
-        CarPropertyValue requestCarPropertyValue = asyncPropRequestInfo.getPropSvcRequest()
-                .getCarPropertyValue();
-        if (requestCarPropertyValue != null) {
+        if (asyncPropRequestInfo.getRequestType() == SET) {
             // If this is a set request, the car property value stores the value to be set.
-            halPropValue = carPropertyValueToHalPropValue(requestCarPropertyValue);
+            halPropValue =
+                    carPropertyValueToHalPropValue(
+                            asyncPropRequestInfo.getPropSvcRequest().getCarPropertyValue());
         } else {
             // Otherwise this is a get request, we only need the property ID and area ID.
             int halPropertyId = managerToHalPropId(asyncPropRequestInfo.getPropertyId());

@@ -2747,7 +2747,11 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
         when(mMockCarPropertyConfig1.getAreaIds()).thenReturn(new int[]{1});
         List<HalServiceBase> serviceWrap = new ArrayList<>();
         AsyncPropertyServiceRequest setPropertyRequest =
-                new AsyncPropertyServiceRequest(1, HVAC_TEMPERATURE_SET, /* areaId= */ 1);
+                new AsyncPropertyServiceRequest(
+                        1,
+                        HVAC_TEMPERATURE_SET,
+                        /* areaId= */ 1,
+                        new CarPropertyValue(HVAC_TEMPERATURE_SET, /* areaId= */ 1, 20.0f));
 
         doNothing().when(mVehicleHal).setAsync(anyList(),
                 any(VehicleStubCallbackInterface.class));

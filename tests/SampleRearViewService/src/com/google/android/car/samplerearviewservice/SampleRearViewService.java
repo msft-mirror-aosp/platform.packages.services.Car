@@ -21,7 +21,6 @@ import android.app.Service;
 import android.car.Car;
 import android.car.VehicleGear;
 import android.car.VehiclePropertyIds;
-import android.car.feature.Flags;
 import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.CarPropertyManager;
 import android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback;
@@ -93,11 +92,6 @@ public class SampleRearViewService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        if (!Flags.camera2SampleRearViewService()) {
-            Log.w(TAG, "Feature camera2_sample_rear_view_service is disabled, stopping service.");
-            stopSelf();
-            return;
-        }
 
         boolean defaultEnabled = getResources().getBoolean(
                 R.bool.config_defaultRearViewServiceEnabled);

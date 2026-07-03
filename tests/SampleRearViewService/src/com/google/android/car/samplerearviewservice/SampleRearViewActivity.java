@@ -17,7 +17,6 @@
 package com.google.android.car.samplerearviewservice;
 
 import android.app.Activity;
-import android.car.feature.Flags;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -385,12 +384,6 @@ public class SampleRearViewActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        if (!Flags.camera2SampleRearViewService()) {
-            Log.w(TAG, "Feature camera2_sample_rear_view_service is disabled, finishing activity.");
-            finish();
-            return;
-        }
 
         // This flag is required to display the camera feed on top of the lockscreen.
         setShowWhenLocked(true);

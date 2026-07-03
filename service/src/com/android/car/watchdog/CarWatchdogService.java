@@ -114,6 +114,8 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
     @VisibleForTesting
     static final int MISSING_ARG_VALUE = -1;
 
+    private static final int INVALID_POWER_CYCLE = -1;
+
     private static final String FALLBACK_DATA_SYSTEM_CAR_DIR_PATH = "/data/system/car";
     private static final String WATCHDOG_DIR_NAME = "watchdog";
 
@@ -1040,10 +1042,18 @@ public final class CarWatchdogService extends ICarWatchdogService.Stub implement
             // ON covers resume.
             case CarPowerManager.STATE_ON:
                 return PowerCycle.POWER_CYCLE_RESUME;
+            case CarPowerManager.STATE_WAIT_FOR_VHAL:
+            case CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE:
+            case CarPowerManager.STATE_SHUTDOWN_CANCELLED:
+            case CarPowerManager.STATE_POST_SUSPEND_ENTER:
+            case CarPowerManager.STATE_POST_SHUTDOWN_ENTER:
+            case CarPowerManager.STATE_POST_HIBERNATION_ENTER:
+            case CarPowerManager.STATE_INVALID:
+                return INVALID_POWER_CYCLE;
             default:
                 Slogf.e(TAG, "Invalid power state: %d", powerState);
         }
-        return -1;
+        return INVALID_POWER_CYCLE;
     }
 
     private static String toGarageModeString(@GarageMode int garageMode) {

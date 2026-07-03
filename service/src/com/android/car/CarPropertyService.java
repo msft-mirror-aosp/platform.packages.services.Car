@@ -574,8 +574,11 @@ public class CarPropertyService extends ICarProperty.Stub
         }
 
         var propIdAreaIds = getPropIdAreaIdsFromCarSubscriptions(sanitizedOptions);
-        mHandler.post(() ->
-                getAndDispatchPropertyInitValue(propIdAreaIds, finalClient));
+        boolean canReadVendorStatus = canReadVendorStatus();
+        mHandler.post(
+                () ->
+                        getAndDispatchPropertyInitValue(
+                                propIdAreaIds, finalClient, canReadVendorStatus));
     }
 
     /**
@@ -653,6 +656,10 @@ public class CarPropertyService extends ICarProperty.Stub
             ICarPropertyEventListener carPropertyEventListener) {
         requireNonNull(propIdAreaIds);
         requireNonNull(carPropertyEventListener);
+        for (int i = 0; i < propIdAreaIds.size(); i++) {
+            PropIdAreaId propIdAreaId = propIdAreaIds.get(i);
+            validateGetParameters(propIdAreaId.propId, propIdAreaId.areaId);
+        }
         CarPropertyServiceClient client;
         synchronized (mLock) {
             // We create the client first so that we will not subscribe if the binder is already
@@ -663,20 +670,26 @@ public class CarPropertyService extends ICarProperty.Stub
                 return;
             }
         }
-        mHandler.post(() ->
-                getAndDispatchPropertyInitValue(new ArraySet<PropIdAreaId>(propIdAreaIds),
-                        client));
+        boolean canReadVendorStatus = canReadVendorStatus();
+        mHandler.post(
+                () ->
+                        getAndDispatchPropertyInitValue(
+                                new ArraySet<PropIdAreaId>(propIdAreaIds),
+                                client,
+                                canReadVendorStatus));
     }
 
-    private void getAndDispatchPropertyInitValue(Set<PropIdAreaId> propIdAreaIds,
-            CarPropertyServiceClient client) {
+    private void getAndDispatchPropertyInitValue(
+            Set<PropIdAreaId> propIdAreaIds,
+            CarPropertyServiceClient client,
+            boolean canReadVendorStatus) {
         List<CarPropertyEvent> events = new ArrayList<>();
         for (var propIdAreaId : propIdAreaIds) {
             int propertyId = propIdAreaId.propId;
             int areaId = propIdAreaId.areaId;
             CarPropertyValue carPropertyValue = null;
             try {
-                carPropertyValue = getProperty(propertyId, areaId, canReadVendorStatus());
+                carPropertyValue = getProperty(propertyId, areaId, canReadVendorStatus);
             } catch (ServiceSpecificException e) {
                 Slogf.w(TAG, "Get initial carPropertyValue for registerCallback failed -"
                                 + " property ID: %s, area ID %s, exception: %s",
@@ -1188,8 +1201,7 @@ public class CarPropertyService extends ICarProperty.Stub
         List<AsyncPropertyServiceRequest> getPropertyServiceRequests =
                 getPropertyServiceRequestsParcelable.getList();
         for (int i = 0; i < getPropertyServiceRequests.size(); i++) {
-            validateGetParameters(getPropertyServiceRequests.get(i).getPropertyId(),
-                    getPropertyServiceRequests.get(i).getAreaId());
+            validateGetAsyncParameters(getPropertyServiceRequests.get(i));
         }
         mPropertyHalService.getCarPropertyValuesAsync(
                 getPropertyServiceRequests,
@@ -1527,6 +1539,14 @@ public class CarPropertyService extends ICarProperty.Stub
         assertAreaIdIsSupported(carPropertyConfig, areaId);
         assertPropertyIsReadable(carPropertyConfig, areaId);
         assertReadPermissionGranted(propertyId);
+    }
+
+    private void validateGetAsyncParameters(AsyncPropertyServiceRequest request) {
+        requireNonNull(request, "AsyncPropertyServiceRequest must not be null");
+        Preconditions.checkArgument(
+                request.getCarPropertyValue() == null,
+                "CarPropertyValue must be null for GET request");
+        validateGetParameters(request.getPropertyId(), request.getAreaId());
     }
 
     private void validateSetParameters(CarPropertyValue<?> carPropertyValue) {
