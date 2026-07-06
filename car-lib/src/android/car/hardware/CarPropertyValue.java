@@ -35,6 +35,7 @@ import android.annotation.SystemApi;
 import android.annotation.TestApi;
 import android.car.Car;
 import android.car.VehiclePropertyIds;
+import android.car.hardware.property.CarPropertyManager.CarPropertyEventCallback;
 import android.car.builtin.os.BuildHelper;
 import android.car.feature.Flags;
 import android.os.Build;
