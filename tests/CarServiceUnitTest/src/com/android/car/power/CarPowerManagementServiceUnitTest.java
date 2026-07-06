@@ -1060,10 +1060,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
         // Second processing after wakeup
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
-        // Wait for resume to transition to WAIT_FOR_VHAL and notify daemon
-        assertWithMessage("WAIT_FOR_VHAL state notified to daemon").that(
+        // Wait for resume to transition to SUSPEND_EXIT and notify daemon
+        assertWithMessage("SUSPEND_EXIT state notified to daemon").that(
                 mCarPowerManagementDaemon.waitForStateNotified(
-                        ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL, WAIT_TIMEOUT_MS))
+                        ICarPowerManagementDelegate.PowerState.SUSPEND_EXIT, WAIT_TIMEOUT_MS))
                 .isTrue();
         // Wait for CPMS to process the policy change callback
         CarServiceUtils.runOnLooperSync(mService.mPowerPolicyHandler.getLooper(), () -> { });
