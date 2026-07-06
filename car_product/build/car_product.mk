@@ -74,7 +74,8 @@ PRODUCT_PACKAGES += \
     OEMDesignTokenFrameworkResRRO \
     CarCertInstallerConfigRRO \
     CarSettingsProviderConfigRRO \
-    CarTelecommConfigRRO
+    CarTelecommConfigRRO \
+    CarVirtualDeviceManagerRRO
 endif
 
 ifeq ($(DISABLE_CAR_PRODUCT_VISUAL_OVERLAY),)
