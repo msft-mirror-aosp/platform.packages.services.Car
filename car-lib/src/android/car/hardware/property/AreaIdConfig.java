@@ -224,13 +224,13 @@ public final class AreaIdConfig<T> implements Parcelable {
      * <p>If this returns {@code true}, it means the hardware specifies a min supported value for
      * this property. In normal cases, {@link CarPropertyManager#getMinMaxSupportedValue()} will
      * return a structure whose
-     * {@link CarPropertyManager.MinMaxSupportedValue#getMinValue()} method returns a non-null result.
+     * {@link MinMaxSupportedValue#getMinValue()} method returns a non-null result.
      *
-     * In non-normal (error) cases, {@link CarPropertyManager.MinMaxSupportedValue#getMinValue()}
+     * In non-normal (error) cases, {@link MinMaxSupportedValue#getMinValue()}
      * may still return {@code null}.
      *
      * <p>If this returns {@code false},
-     * {@link CarPropertyManager.MinMaxSupportedValue#getMinValue()} always returns {@code null}.
+     * {@link MinMaxSupportedValue#getMinValue()} always returns {@code null}.
      *
      * <p>Unless otherwise specified in {@link VehiclePropertyIds} documentation, this function
      * returns {@code false} for any system properties whose type is not int32, int64 or float.
@@ -249,14 +249,14 @@ public final class AreaIdConfig<T> implements Parcelable {
      * <p>If this returns {@code true}, it means the hardware specifies a min supported value for
      * this property. In normal cases, {@link CarPropertyManager#getMinMaxSupportedValue()} will
      * return a structure whose
-     * {@link CarPropertyManager.MinMaxSupportedValue#getMaxValue()} method returns a non-null
+     * {@link MinMaxSupportedValue#getMaxValue()} method returns a non-null
      * result.
      *
-     * In non-normal (error) cases, {@link CarPropertyManager.MinMaxSupportedValue#getMaxValue()}
+     * In non-normal (error) cases, {@link MinMaxSupportedValue#getMaxValue()}
      * may still return {@code null}.
      *
      * <p>If this returns {@code false},
-     * {@link CarPropertyManager.MinMaxSupportedValue#getMaxValue()} always returns {@code null}.
+     * {@link MinMaxSupportedValue#getMaxValue()} always returns {@code null}.
      *
      * <p>Unless otherwise specified in {@link VehiclePropertyIds} documentation, this function
      * returns {@code false} for any system properties whose type is not int32, int64 or float.
