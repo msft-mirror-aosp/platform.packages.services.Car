@@ -39,5 +39,8 @@
       -->
       <permission name="android.permission.CAMERA" fixed="false"/>
       <permission name="android.permission.CAMERA_HEADLESS_SYSTEM_USER" fixed="false"/>
+      <!-- VHAL permissions -->
+      <permission name="android.car.permission.CAR_ENERGY" fixed="false"/>
+      <permission name="android.car.permission.CAR_SPEED" fixed="false"/>
     </exception>
 </exceptions>
