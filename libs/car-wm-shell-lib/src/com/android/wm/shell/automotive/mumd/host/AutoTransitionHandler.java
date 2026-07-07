@@ -102,12 +102,7 @@ public class AutoTransitionHandler implements TransitionHandler {
     public void onTransitionConsumed(IBinder transition, boolean aborted,
             SurfaceControl.Transaction finishTransaction) {
         try {
-            SurfaceControl.Transaction finishTransactionFromProxy =
-                    mRemoteTransitionHandler.onTransitionConsumed(transition, aborted,
-                            finishTransaction);
-            if (finishTransactionFromProxy != null) {
-                finishTransaction.merge(finishTransactionFromProxy);
-            }
+            mRemoteTransitionHandler.onTransitionConsumed(transition, aborted, finishTransaction);
         } catch (RemoteException re) {
             Log.e(TAG, "Failed to onTransitionConsumed", re);
         }
