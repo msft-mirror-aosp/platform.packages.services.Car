@@ -36,6 +36,7 @@ import android.annotation.UserIdInt;
 import android.car.VehiclePropertyIds;
 import android.car.builtin.os.BuildHelper;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.hardware.automotive.vehicle.VehicleGear;
 import android.hardware.automotive.vehicle.VehiclePropError;
 import android.os.Process;
@@ -1315,5 +1316,38 @@ public class CarShellCommandTest extends MockedCarTestBase {
         verify(mIndentingPrintWriter).println(
                 org.mockito.ArgumentMatchers.startsWith("Test Skipped: The property: "
                         + invalidPropId + " is not supported"));
+    }
+
+    @Test
+    public void getVhalBackend_onUserBuild_withoutPermission_fails() {
+        String testCmd = "get-vhal-backend";
+        doReturn(true).when(BuildHelper::isUserBuild);
+        mCallingUid = Process.ROOT_UID;
+        when(mContext.checkCallingOrSelfPermission(android.car.Car.PERMISSION_CAR_INFO))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        SecurityException exception = assertThrows(SecurityException.class,
+                () -> mCarShellCommand.exec(
+                        new String[]{testCmd}, mIndentingPrintWriter));
+
+        // Verifies that the command is recognized but rejected due to missing permission
+        assertThat(exception).hasMessageThat().contains("requires permission:"
+                + android.car.Car.PERMISSION_CAR_INFO);
+    }
+
+    @Test
+    public void getVhalBackend_onUserBuild_withPermission_succeeds() {
+        String testCmd = "get-vhal-backend";
+        doReturn(true).when(BuildHelper::isUserBuild);
+        mCallingUid = Process.ROOT_UID;
+        when(mContext.checkCallingOrSelfPermission(android.car.Car.PERMISSION_CAR_INFO))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+        when(mVehicleHal.isAidlVhal()).thenReturn(true);
+
+        int resultCode = mCarShellCommand.exec(new String[]{testCmd}, mIndentingPrintWriter);
+
+        // Verifies that the command executes successfully when the permission is granted
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mIndentingPrintWriter).println("Vehicle HAL backend: AIDL");
     }
 }

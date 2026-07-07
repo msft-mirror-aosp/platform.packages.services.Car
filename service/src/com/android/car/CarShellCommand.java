@@ -414,7 +414,7 @@ class CarShellCommand extends BasicShellCommandHandler {
     // Commands that can affect safety should be never allowed in user build.
     private static final ArrayMap<String, String> USER_BUILD_COMMAND_TO_PERMISSION_MAP;
     static {
-        USER_BUILD_COMMAND_TO_PERMISSION_MAP = new ArrayMap<>(27);
+        USER_BUILD_COMMAND_TO_PERMISSION_MAP = new ArrayMap<>(28);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_GARAGE_MODE, PERMISSION_CAR_POWER);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_RESUME, PERMISSION_CAR_POWER);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_SUSPEND, PERMISSION_CAR_POWER);
@@ -484,6 +484,8 @@ class CarShellCommand extends BasicShellCommandHandler {
                 android.car.Car.PERMISSION_CAR_DIAGNOSTIC_READ_ALL);
         USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_GET_TARGET_CAR_VERSION,
                 android.Manifest.permission.QUERY_ALL_PACKAGES);
+        USER_BUILD_COMMAND_TO_PERMISSION_MAP.put(COMMAND_GET_VHAL_BACKEND,
+                Car.PERMISSION_CAR_INFO);
     }
 
     private static final String PARAM_DAY_MODE = "day";
