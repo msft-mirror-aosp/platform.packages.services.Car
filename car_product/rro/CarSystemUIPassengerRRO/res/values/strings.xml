@@ -22,4 +22,5 @@
     <string name="system_bar_control_center_label">Control Center</string>
     <!-- System bar contentDescription for Notifications-->
     <string name="system_bar_notifications_label">Notifications</string>
+    <string name="hvac_off">OFF</string>
 </resources>
