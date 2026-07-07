@@ -46,7 +46,8 @@ void PowerComponentHandler::init() {
     }
 }
 
-void PowerComponentHandler::applyPowerPolicy(const CarPowerPolicyPtr& powerPolicy) {
+PowerPolicyUpdateResult PowerComponentHandler::applyPowerPolicy(
+        const CarPowerPolicyPtr& powerPolicy) {
     Mutex::Autolock lock(mMutex);
     std::unordered_map<PowerComponent, bool> componentStates;
     std::unordered_map<int, bool> customComponentStates;
@@ -57,21 +58,34 @@ void PowerComponentHandler::applyPowerPolicy(const CarPowerPolicyPtr& powerPolic
         }
     };
 
-    mAccumulatedPolicy->policyId = powerPolicy->policyId;
+    auto applyAndTrack = [](auto& map, const auto& componentsVec, bool value, auto& changedSet) {
+        for (const auto component : componentsVec) {
+            auto it = map.find(component);
+            if (it == map.end() || it->second != value) {
+                changedSet.insert(component);
+            }
+            map[component] = value;
+        }
+    };
+
+    auto newAccumulatedPolicy = std::make_shared<CarPowerPolicy>();
+    newAccumulatedPolicy->policyId = powerPolicy->policyId;
+
     setComponentStates(componentStates, mAccumulatedPolicy->enabledComponents, true);
     setComponentStates(componentStates, mAccumulatedPolicy->disabledComponents, false);
-    setComponentStates(componentStates, powerPolicy->enabledComponents, true);
-    setComponentStates(componentStates, powerPolicy->disabledComponents, false);
+
+    std::unordered_set<PowerComponent> changedComponents;
+    applyAndTrack(componentStates, powerPolicy->enabledComponents, true, changedComponents);
+    applyAndTrack(componentStates, powerPolicy->disabledComponents, false, changedComponents);
 
     setComponentStates(customComponentStates, mAccumulatedPolicy->enabledCustomComponents, true);
     setComponentStates(customComponentStates, mAccumulatedPolicy->disabledCustomComponents, false);
-    setComponentStates(customComponentStates, powerPolicy->enabledCustomComponents, true);
-    setComponentStates(customComponentStates, powerPolicy->disabledCustomComponents, false);
 
-    mAccumulatedPolicy->enabledComponents.clear();
-    mAccumulatedPolicy->disabledComponents.clear();
-    mAccumulatedPolicy->enabledCustomComponents.clear();
-    mAccumulatedPolicy->disabledCustomComponents.clear();
+    std::unordered_set<int> changedCustomComponents;
+    applyAndTrack(customComponentStates, powerPolicy->enabledCustomComponents, true,
+                  changedCustomComponents);
+    applyAndTrack(customComponentStates, powerPolicy->disabledCustomComponents, false,
+                  changedCustomComponents);
 
     auto setAccumulatedPolicy = [](auto& statesMap, auto& enabledComponents,
                                    auto& disabledComponents) {
@@ -84,10 +98,13 @@ void PowerComponentHandler::applyPowerPolicy(const CarPowerPolicyPtr& powerPolic
         }
     };
 
-    setAccumulatedPolicy(componentStates, mAccumulatedPolicy->enabledComponents,
-                         mAccumulatedPolicy->disabledComponents);
-    setAccumulatedPolicy(customComponentStates, mAccumulatedPolicy->enabledCustomComponents,
-                         mAccumulatedPolicy->disabledCustomComponents);
+    setAccumulatedPolicy(componentStates, newAccumulatedPolicy->enabledComponents,
+                         newAccumulatedPolicy->disabledComponents);
+    setAccumulatedPolicy(customComponentStates, newAccumulatedPolicy->enabledCustomComponents,
+                         newAccumulatedPolicy->disabledCustomComponents);
+
+    mAccumulatedPolicy = newAccumulatedPolicy;
+    return {newAccumulatedPolicy, std::move(changedComponents), std::move(changedCustomComponents)};
 }
 
 template <typename T>

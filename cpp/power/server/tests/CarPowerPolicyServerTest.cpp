@@ -16,6 +16,8 @@
 
 #include "CarPowerPolicyServer.h"
 
+#include <algorithm>
+
 #include <aidl/android/automotive/power/internal/BnCarPowerManagementDelegateCallback.h>
 #include <aidl/android/automotive/power/internal/PowerPolicyFailureReason.h>
 #include <aidl/android/automotive/power/internal/PowerPolicyInitData.h>
@@ -130,6 +132,39 @@ public:
     ScopedAStatus onPolicyChanged(const CarPowerPolicy& /*policy*/) override {
         return ScopedAStatus::ok();
     }
+};
+
+class FakePowerPolicyChangeCallback : public BnCarPowerPolicyChangeCallback {
+public:
+    ScopedAStatus onPolicyChanged(const CarPowerPolicy& policy) override {
+        std::lock_guard<std::mutex> lock(mMutex);
+        mReceivedPolicies.push_back(policy);
+        mCalled = true;
+        mCv.notify_all();
+        return ScopedAStatus::ok();
+    }
+
+    bool waitCalled(std::chrono::milliseconds timeout) {
+        std::unique_lock<std::mutex> lock(mMutex);
+        return mCv.wait_for(lock, timeout, [this] { return mCalled; });
+    }
+
+    void reset() {
+        std::lock_guard<std::mutex> lock(mMutex);
+        mReceivedPolicies.clear();
+        mCalled = false;
+    }
+
+    std::vector<CarPowerPolicy> getReceivedPolicies() {
+        std::lock_guard<std::mutex> lock(mMutex);
+        return mReceivedPolicies;
+    }
+
+private:
+    std::mutex mMutex;
+    std::condition_variable mCv;
+    bool mCalled = false;
+    std::vector<CarPowerPolicy> mReceivedPolicies;
 };
 
 class MockPowerStateChangeListener : public BnCarPowerStateChangeListener {
@@ -367,8 +402,20 @@ public:
     void init() { init(/* initializePowerPolicy= */ true); }
 
     void init(bool initializePowerPolicy) {
+        init(initializePowerPolicy, kValidPowerPolicyXmlFile);
+    }
+
+    void init(const std::string& xmlFile) {
+        init(/*initializePowerPolicy=*/true, xmlFile);
+    }
+
+    void init(const char* xmlFile) {
+        init(/*initializePowerPolicy=*/true, std::string(xmlFile));
+    }
+
+    void init(bool initializePowerPolicy, const std::string& xmlFile) {
         initializeLooper();
-        ASSERT_NO_FATAL_FAILURE(initializePolicyManager());
+        ASSERT_NO_FATAL_FAILURE(initializePolicyManager(xmlFile));
         initializePowerComponentHandler();
         if (initializePowerPolicy) {
             ASSERT_NO_FATAL_FAILURE(applyInitialPolicy());
@@ -469,13 +516,13 @@ private:
         }
     }
 
-    void initializePolicyManager() {
+    void initializePolicyManager(const std::string& xmlFile) {
         PolicyManager& policyManager = mServer->mPolicyManager;
         policyManager.initRegularPowerPolicy(/*override=*/true);
         policyManager.initPreemptivePowerPolicy();
 
         XMLDocument xmlDoc;
-        std::string path = getTestDataPath(kValidPowerPolicyXmlFile);
+        std::string path = getTestDataPath(xmlFile.c_str());
         xmlDoc.LoadFile(path.c_str());
         ASSERT_TRUE(xmlDoc.ErrorID() == XML_SUCCESS);
         policyManager.readPowerPolicyFromXml(xmlDoc);
@@ -752,9 +799,9 @@ TEST_F(CarPowerPolicyServerTest, TestOnBinderDied) {
     CarPowerPolicyFilter filter;
     ScopedAStatus status = server->registerPowerPolicyChangeCallback(callback, filter);
     ASSERT_TRUE(status.isOk()) << status.getMessage();
-    ASSERT_EQ(server->getPolicyChangeCallbacks().size(), static_cast<size_t>(1));
-    ASSERT_EQ(server->countOnClientBinderDiedContexts(), static_cast<size_t>(1));
-    ASSERT_EQ(server->getCookies().size(), static_cast<size_t>(1));
+    ASSERT_EQ(server->getPolicyChangeCallbacks().size(), 1u);
+    ASSERT_EQ(server->countOnClientBinderDiedContexts(), 1u);
+    ASSERT_EQ(server->getCookies().size(), 1u);
 
     void* cookie = *(server->getCookies().begin());
     server->onPowerPolicyClientBinderDied(cookie);
@@ -762,7 +809,7 @@ TEST_F(CarPowerPolicyServerTest, TestOnBinderDied) {
 
     server->onClientDeathRecipientUnlinked(cookie);
 
-    ASSERT_EQ(server->countOnClientBinderDiedContexts(), static_cast<size_t>(0));
+    ASSERT_EQ(server->countOnClientBinderDiedContexts(), 0u);
 }
 
 TEST_F(CarPowerPolicyServerTest, TestUnregisterCallback) {
@@ -1082,9 +1129,9 @@ TEST_F(CarPowerPolicyServerTest, TestOnBinderDied_powerStateListener) {
 
     ScopedAStatus status = server->registerPowerStateListener(listener);
     ASSERT_TRUE(status.isOk()) << status.getMessage();
-    ASSERT_EQ(server->getPowerStateListeners().size(), static_cast<size_t>(1));
-    ASSERT_EQ(server->countOnClientBinderDiedContexts(), static_cast<size_t>(1));
-    ASSERT_EQ(server->getCookies().size(), static_cast<size_t>(1));
+    ASSERT_EQ(server->getPowerStateListeners().size(), 1u);
+    ASSERT_EQ(server->countOnClientBinderDiedContexts(), 1u);
+    ASSERT_EQ(server->getCookies().size(), 1u);
 
     void* cookie = *(server->getCookies().begin());
     server->onPowerStateClientBinderDied(cookie);
@@ -1092,7 +1139,7 @@ TEST_F(CarPowerPolicyServerTest, TestOnBinderDied_powerStateListener) {
 
     server->onClientDeathRecipientUnlinked(cookie);
 
-    ASSERT_EQ(server->countOnClientBinderDiedContexts(), static_cast<size_t>(0));
+    ASSERT_EQ(server->countOnClientBinderDiedContexts(), 0u);
 }
 
 TEST_F(CarPowerPolicyServerTest, TestUnregisterPowerStateChangeListener) {
@@ -1161,9 +1208,9 @@ TEST_F(CarPowerPolicyServerTest, TestOnBinderDied_powerStateListenerWithCompleti
 
     ScopedAStatus status = server->registerPowerStateListenerWithCompletion(listener);
     ASSERT_TRUE(status.isOk()) << status.getMessage();
-    ASSERT_EQ(server->getPowerStateListenersWithCompletion().size(), static_cast<size_t>(1));
-    ASSERT_EQ(server->countOnClientBinderDiedContexts(), static_cast<size_t>(1));
-    ASSERT_EQ(server->getCookies().size(), static_cast<size_t>(1));
+    ASSERT_EQ(server->getPowerStateListenersWithCompletion().size(), 1u);
+    ASSERT_EQ(server->countOnClientBinderDiedContexts(), 1u);
+    ASSERT_EQ(server->getCookies().size(), 1u);
 
     void* cookie = *(server->getCookies().begin());
     server->onPowerStateClientWithCompletionBinderDied(cookie);
@@ -1171,7 +1218,7 @@ TEST_F(CarPowerPolicyServerTest, TestOnBinderDied_powerStateListenerWithCompleti
 
     server->onClientDeathRecipientUnlinked(cookie);
 
-    ASSERT_EQ(server->countOnClientBinderDiedContexts(), static_cast<size_t>(0));
+    ASSERT_EQ(server->countOnClientBinderDiedContexts(), 0u);
 }
 
 TEST_F(CarPowerPolicyServerTest, TestUnregisterPowerStateChangeListenerWithCompletion) {
@@ -1655,6 +1702,97 @@ TEST_F(CarPowerPolicyServerTest, TestNotifyCarServiceReady_UpdatesCarServiceInOp
     ASSERT_TRUE(status.isOk());
     ASSERT_TRUE(server->isCarServiceInOperation()) << "notifyCarServiceReadyInternal must update "
                                                       "mIsCarServiceInOperation to true";
+}
+
+TEST_F(CarPowerPolicyServerTest, TestApplyPowerPolicy_NotificationFiltering) {
+    sp<internal::CarPowerPolicyServerPeer> server = sp<internal::CarPowerPolicyServerPeer>::make();
+    server->init("valid_power_policy_custom_components.xml");
+
+    // Create and register callbacks
+    // Callback 1: Empty filter (should receive everything)
+    auto callbackAll = ndk::SharedRefBase::make<FakePowerPolicyChangeCallback>();
+    server->expectLinkToDeathStatus(callbackAll->asBinder().get(), STATUS_OK);
+    CarPowerPolicyFilter filterAll;
+    ASSERT_TRUE(server->registerPowerPolicyChangeCallback(
+            ICarPowerPolicyChangeCallback::fromBinder(callbackAll->asBinder()),
+            filterAll).isOk());
+
+    // Callback 2: Filter for AUDIO (standard component)
+    auto callbackAudio = ndk::SharedRefBase::make<FakePowerPolicyChangeCallback>();
+    server->expectLinkToDeathStatus(callbackAudio->asBinder().get(), STATUS_OK);
+    CarPowerPolicyFilter filterAudio;
+    filterAudio.components = {PowerComponent::AUDIO};
+    ASSERT_TRUE(server->registerPowerPolicyChangeCallback(
+            ICarPowerPolicyChangeCallback::fromBinder(callbackAudio->asBinder()),
+            filterAudio).isOk());
+
+    // Callback 3: Filter for CUSTOM_COMPONENT_AUX_INPUT (value 1002)
+    auto callbackCustom = ndk::SharedRefBase::make<FakePowerPolicyChangeCallback>();
+    server->expectLinkToDeathStatus(callbackCustom->asBinder().get(), STATUS_OK);
+    CarPowerPolicyFilter filterCustom;
+    filterCustom.customComponents = {1002};
+    ASSERT_TRUE(server->registerPowerPolicyChangeCallback(
+            ICarPowerPolicyChangeCallback::fromBinder(callbackCustom->asBinder()),
+            filterCustom).isOk());
+
+    // 1. Apply "policy_id_other_untouched"
+    // Enables: AUDIO, DISPLAY, BLUETOOTH, WIFI, VOICE_INTERACTION, VISUAL_INTERACTION,
+    // TRUSTED_DEVICE_DETECTION, CUSTOM_COMPONENT_AUX_INPUT
+    // Expect: callbackAll receives it, callbackAudio receives it, callbackCustom receives it.
+    ASSERT_TRUE(server->applyPowerPolicy("policy_id_other_untouched").isOk());
+
+    CarPowerPolicy currentPolicy;
+    ASSERT_TRUE(server->getCurrentPowerPolicy(&currentPolicy).isOk());
+    bool hasCustomComp = std::find(currentPolicy.enabledCustomComponents.begin(),
+                                   currentPolicy.enabledCustomComponents.end(), 1002)
+                         != currentPolicy.enabledCustomComponents.end();
+    ASSERT_TRUE(hasCustomComp)
+            << "CUSTOM_COMPONENT_AUX_INPUT (1002) should be enabled in current policy";
+
+    ASSERT_TRUE(callbackAll->waitCalled(kCallbackWaitTime));
+    ASSERT_TRUE(callbackAudio->waitCalled(kCallbackWaitTime));
+    ASSERT_TRUE(callbackCustom->waitCalled(kCallbackWaitTime));
+
+    ASSERT_EQ(callbackAll->getReceivedPolicies().size(), 1u);
+    ASSERT_EQ(callbackAudio->getReceivedPolicies().size(), 1u);
+    ASSERT_EQ(callbackCustom->getReceivedPolicies().size(), 1u);
+
+    // Reset callbacks
+    callbackAll->reset();
+    callbackAudio->reset();
+    callbackCustom->reset();
+
+    // 2. Apply "policy_id_other_on"
+    // Disables: AUDIO, VOICE_INTERACTION, VISUAL_INTERACTION, TRUSTED_DEVICE_DETECTION,
+    // CUSTOM_COMPONENT_AUX_INPUT
+    // Expect: callbackAll receives it, callbackAudio receives it, callbackCustom receives it.
+    ASSERT_TRUE(server->applyPowerPolicy("policy_id_other_on").isOk());
+
+    ASSERT_TRUE(callbackAll->waitCalled(kCallbackWaitTime));
+    ASSERT_TRUE(callbackAudio->waitCalled(kCallbackWaitTime));
+    ASSERT_TRUE(callbackCustom->waitCalled(kCallbackWaitTime));
+
+    ASSERT_EQ(callbackAll->getReceivedPolicies().size(), 1u);
+    ASSERT_EQ(callbackAudio->getReceivedPolicies().size(), 1u);
+    ASSERT_EQ(callbackCustom->getReceivedPolicies().size(), 1u);
+
+    // Reset callbacks
+    callbackAll->reset();
+    callbackAudio->reset();
+    callbackCustom->reset();
+
+    // 3. Apply "policy_id_other_none"
+    // AUDIO disabled, WIFI enabled. Custom components untouched.
+    // Expect: callbackAll receives it, callbackAudio does NOT, callbackCustom does NOT.
+    ASSERT_TRUE(server->applyPowerPolicy("policy_id_other_none").isOk());
+
+    ASSERT_TRUE(callbackAll->waitCalled(kCallbackWaitTime));
+    ASSERT_FALSE(callbackAudio->waitCalled(200ms));
+    ASSERT_FALSE(callbackCustom->waitCalled(200ms));
+
+    ASSERT_EQ(callbackAll->getReceivedPolicies().size(), 1u);
+    ASSERT_TRUE(callbackAudio->getReceivedPolicies().empty());
+    ASSERT_TRUE(callbackCustom->getReceivedPolicies().empty());
 }
 
 }  // namespace powerpolicy
