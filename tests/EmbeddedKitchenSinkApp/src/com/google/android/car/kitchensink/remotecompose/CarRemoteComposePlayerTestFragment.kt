@@ -94,10 +94,10 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
         val spinner = view.findViewById<Spinner>(R.id.token_pair_spinner)
         val adapter = ArrayAdapter(
             context,
-            android.R.layout.simple_spinner_item,
+            R.layout.widget_spinner_item,
             SharedWidgetUi.TOKEN_PAIRS.map { it.displayName }
         )
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        adapter.setDropDownViewResource(R.layout.widget_spinner_dropdown_item)
         spinner.adapter = adapter
 
         val defaultIndex = SharedWidgetUi.TOKEN_PAIRS.indexOfFirst {
@@ -126,10 +126,10 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
         val shapeSpinner = view.findViewById<Spinner>(R.id.shape_token_spinner)
         val shapeAdapter = ArrayAdapter(
             context,
-            android.R.layout.simple_spinner_item,
+            R.layout.widget_spinner_item,
             SharedWidgetUi.SHAPE_TOKENS.map { it.displayName }
         )
-        shapeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        shapeAdapter.setDropDownViewResource(R.layout.widget_spinner_dropdown_item)
         shapeSpinner.adapter = shapeAdapter
 
         val shapeIndex = SharedWidgetUi.SHAPE_TOKENS.indexOfFirst { it.displayName == "Medium" }
@@ -153,7 +153,7 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
         val propertySpinner = view.findViewById<Spinner>(R.id.property_token_spinner)
         val propertyAdapter = ArrayAdapter(
             context,
-            android.R.layout.simple_spinner_item,
+            R.layout.widget_spinner_item,
             SharedWidgetUi.PROPERTY_TOKENS.map { token ->
                 if (token.tokenName == "none") {
                     token.displayName
@@ -162,7 +162,7 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
                 }
             }
         )
-        propertyAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        propertyAdapter.setDropDownViewResource(R.layout.widget_spinner_dropdown_item)
         propertySpinner.adapter = propertyAdapter
 
         propertySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -186,11 +186,11 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
                     val options = SharedWidgetUi.getAreaOptions(token.tokenName)
                     val areaAdapter = ArrayAdapter(
                         context,
-                        android.R.layout.simple_spinner_item,
+                        R.layout.widget_spinner_item,
                         options.map { it.displayName }
                     )
                     areaAdapter.setDropDownViewResource(
-                        android.R.layout.simple_spinner_dropdown_item
+                        R.layout.widget_spinner_dropdown_item
                     )
                     mAreaSpinner?.adapter = areaAdapter
 

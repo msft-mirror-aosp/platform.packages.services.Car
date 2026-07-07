@@ -26,8 +26,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,6 +38,7 @@ import android.annotation.UserIdInt;
 import android.car.VehiclePropertyIds;
 import android.car.builtin.os.BuildHelper;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.hardware.automotive.vehicle.VehicleGear;
 import android.hardware.automotive.vehicle.VehiclePropError;
 import android.os.Process;
@@ -45,6 +48,7 @@ import android.view.Display;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
+import com.android.car.hal.HalPropValueBuilder;
 import com.android.car.hal.VehicleHal;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.car.pm.CarPackageManagerService;
@@ -1304,6 +1308,11 @@ public class CarShellCommandTest extends MockedCarTestBase {
         int invalidPropId = 12345;
         int requestSize = 10;
 
+        HalPropValueBuilder mockBuilder = mock(HalPropValueBuilder.class);
+        when(mVehicleHal.getHalPropValueBuilder()).thenReturn(mockBuilder);
+        when(mockBuilder.build(eq(invalidPropId), anyInt(), any(byte[].class)))
+                .thenThrow(new IllegalArgumentException("Not supported"));
+
         // Execute the command with an invalid property ID
         int resultCode = mCarShellCommand.exec(
                 new String[]{"test-echo-reverse-bytes", String.valueOf(invalidPropId),
@@ -1313,7 +1322,40 @@ public class CarShellCommandTest extends MockedCarTestBase {
         // Verify that the command completes successfully but skips the operation
         assertThat(resultCode).isEqualTo(RESULT_OK);
         verify(mIndentingPrintWriter).println(
-                org.mockito.ArgumentMatchers.startsWith("Test Skipped: The property: "
+                startsWith("Test Skipped: The property: "
                         + invalidPropId + " is not supported"));
+    }
+
+    @Test
+    public void getVhalBackend_onUserBuild_withoutPermission_fails() {
+        String testCmd = "get-vhal-backend";
+        doReturn(true).when(BuildHelper::isUserBuild);
+        mCallingUid = Process.ROOT_UID;
+        when(mContext.checkCallingOrSelfPermission(android.car.Car.PERMISSION_CAR_INFO))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        SecurityException exception = assertThrows(SecurityException.class,
+                () -> mCarShellCommand.exec(
+                        new String[]{testCmd}, mIndentingPrintWriter));
+
+        // Verifies that the command is recognized but rejected due to missing permission
+        assertThat(exception).hasMessageThat().contains("requires permission:"
+                + android.car.Car.PERMISSION_CAR_INFO);
+    }
+
+    @Test
+    public void getVhalBackend_onUserBuild_withPermission_succeeds() {
+        String testCmd = "get-vhal-backend";
+        doReturn(true).when(BuildHelper::isUserBuild);
+        mCallingUid = Process.ROOT_UID;
+        when(mContext.checkCallingOrSelfPermission(android.car.Car.PERMISSION_CAR_INFO))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+        when(mVehicleHal.isAidlVhal()).thenReturn(true);
+
+        int resultCode = mCarShellCommand.exec(new String[]{testCmd}, mIndentingPrintWriter);
+
+        // Verifies that the command executes successfully when the permission is granted
+        assertThat(resultCode).isEqualTo(RESULT_OK);
+        verify(mIndentingPrintWriter).println("Vehicle HAL backend: AIDL");
     }
 }

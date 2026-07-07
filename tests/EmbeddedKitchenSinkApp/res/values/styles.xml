@@ -50,6 +50,7 @@
 
     <style name="SpinnerStyle" parent="Widget.AppCompat.Spinner">
         <item name="android:background">@drawable/spinner_background</item>
+        <item name="android:popupBackground">@drawable/card_bg</item>
     </style>
 
     <style name="KitchenSinkActivityTheme" parent="Theme.AppCompat.NoActionBar">

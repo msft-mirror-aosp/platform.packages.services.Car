@@ -85,6 +85,8 @@
     <item target="id/passenger_hvac" value="@id/passenger_hvac"/>
     <item target="id/hvac_decrease_button" value="@id/hvac_decrease_button"/>
     <item target="id/hvac_temperature_text" value="@id/hvac_temperature_text"/>
+    <item target="id/hvac_off_text" value="@id/hvac_off_text"/>
+    <item target="string/hvac_off" value="@string/hvac_off"/>
     <item target="id/hvac_increase_button" value="@id/hvac_increase_button"/>
     <item target="id/control_center_nav" value="@id/control_center_nav"/>
     <item target="string/system_bar_control_center_label" value="@string/system_bar_control_center_label"/>
