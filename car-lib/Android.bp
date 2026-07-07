@@ -363,7 +363,10 @@ droiddoc {
 
 java_defaults {
     name: "android.car-stubs.jar_defaults",
-    java_version: "1.8",
+    java_version: select(release_flag("RELEASE_SDK_JAVA_VERSION"), {
+        any @ version: version,
+        default: "1.8",
+    }),
     installable: false,
 }
 
