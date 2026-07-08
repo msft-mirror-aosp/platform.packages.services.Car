@@ -1358,4 +1358,16 @@ public class CarShellCommandTest extends MockedCarTestBase {
         assertThat(resultCode).isEqualTo(RESULT_OK);
         verify(mIndentingPrintWriter).println("Vehicle HAL backend: AIDL");
     }
+
+    @Test
+    public void testHelp_containsFixedActivityModeCommands() {
+        mCarShellCommand.exec(new String[]{"-h"}, mIndentingPrintWriter);
+
+        verify(mIndentingPrintWriter).printf(
+                org.mockito.ArgumentMatchers.eq("\t%s displayId packageName activityName\n"),
+                org.mockito.ArgumentMatchers.eq("start-fixed-activity-mode"));
+        verify(mIndentingPrintWriter).printf(
+                org.mockito.ArgumentMatchers.eq("\t%s displayId\n"),
+                org.mockito.ArgumentMatchers.eq("stop-fixed-activity-mode"));
+    }
 }
