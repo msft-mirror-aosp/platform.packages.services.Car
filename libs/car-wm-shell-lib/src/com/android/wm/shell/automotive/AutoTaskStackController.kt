@@ -402,12 +402,14 @@ data class AutoTaskStackTransaction internal constructor(
 data class TaskStackStateChange(
     val taskId: Int,
     internal val taskStackName: String? = AutoTaskStackNameRegistry.get(taskId),
-    val state: AutoTaskStackState
+    val state: AutoTaskStackState,
+    val isBecomingEmpty: Boolean = false
 ) {
     @JvmOverloads
     constructor(taskId: Int, state: AutoTaskStackState) : this(
         taskId = taskId,
         taskStackName = AutoTaskStackNameRegistry.get(taskId),
-        state = state
+        state = state,
+        isBecomingEmpty = false
     )
 }

@@ -186,7 +186,9 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
     ): Pair<RunningTaskInfo, TaskListener> {
         val taskInfo = task ?: let {
             TestRunningTaskInfoBuilder()
-                .setTaskId(taskId).setDisplayId(displayId).build()
+                .setTaskId(taskId).setDisplayId(displayId).build().apply {
+                    numActivities = 1
+                }
         }
         var listener: TaskListener? = null
         whenever(
@@ -214,7 +216,9 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
             TestRunningTaskInfoBuilder()
                 .setTaskId(taskId)
                 .setParentTaskId(parentTaskId)
-                .setDisplayId(displayId).build()
+                .setDisplayId(displayId).build().apply {
+                    parentTaskHasNoContent = false
+                }
         }
         parentTaskListener.onTaskAppeared(taskInfo, leash)
         return taskInfo
@@ -591,6 +595,7 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         // Arrange
         val leash = mock(SurfaceControl::class.java)
         val (rootTask, taskListener) = setupRootTask(taskId = 13, leash = leash)
+        rootTask.isVisible = true
         val startTransaction = mock(SurfaceControl.Transaction::class.java)
         val finishTransaction = mock(SurfaceControl.Transaction::class.java)
         val claim = Binder()
@@ -1121,7 +1126,9 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         val visibleTaskInfo2 = TestRunningTaskInfoBuilder()
             .setTaskId(102)
             .setVisible(true)
-            .build()
+            .build().apply {
+                numActivities = 1
+            }
         taskListener2.onTaskInfoChanged(visibleTaskInfo2)
 
         // Act
@@ -1166,7 +1173,9 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         val visibleTaskInfo2 = TestRunningTaskInfoBuilder()
             .setTaskId(102)
             .setVisible(false)
-            .build()
+            .build().apply {
+                numActivities = 1
+            }
         taskListener2.onTaskInfoChanged(visibleTaskInfo2)
 
         // Set current known state visibility to false
@@ -1224,7 +1233,9 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         val visibleTaskInfo2 = TestRunningTaskInfoBuilder()
             .setTaskId(102)
             .setVisible(false)
-            .build()
+            .build().apply {
+                numActivities = 1
+            }
         taskListener2.onTaskInfoChanged(visibleTaskInfo2)
 
         // Set current known state visibility to true
