@@ -28,6 +28,7 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/window_extensions.mk)
 PRODUCT_PACKAGES += \
     CarDeveloperOptions \
     CarSystemUI \
+    CarSettings \
     Settings \
     StatementService \
     CarHotwordDetectionServiceOne \
