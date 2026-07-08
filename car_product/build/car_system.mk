@@ -178,8 +178,6 @@ PRODUCT_PACKAGES += \
     vehicle_binding_util \
 
 # Device running Android is a car
-PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.type.automotive.xml:system/etc/permissions/android.hardware.type.automotive.xml
 
 # Default permission grant exceptions
 PRODUCT_COPY_FILES += \
