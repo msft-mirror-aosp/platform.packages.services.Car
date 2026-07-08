@@ -472,9 +472,14 @@ public final class CarActivityService extends ICarActivityService.Stub
 
     @Override
     public void onRootTaskVanished(int taskId) {
+        ensureManageActivityTasksPermission();
         String name;
         synchronized (mLock) {
-            name = mRootTaskMap.get(taskId).getName();
+            RootTaskInfo rootTask = mRootTaskMap.get(taskId);
+            if (rootTask == null) {
+                return;
+            }
+            name = rootTask.getName();
             mRootTaskMap.remove(taskId);
             if (Flags.rootTaskCluster()) {
                 for (int i = 0; i < mRootTaskListeners.size(); i++) {
@@ -488,6 +493,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     @Override
     public void onRootTaskCreated(String name, ActivityManager.RunningTaskInfo taskInfo,
             IBinder rootTaskToken) {
+        ensureManageActivityTasksPermission();
         synchronized (mLock) {
             mRootTaskMap.put(taskInfo.taskId, new RootTaskInfo(name, taskInfo, rootTaskToken));
         }
@@ -497,6 +503,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     @Override
     public void onRootTaskAppeared(String name, ActivityManager.RunningTaskInfo taskInfo,
             IBinder rootTaskToken) {
+        ensureManageActivityTasksPermission();
         synchronized (mLock) {
             mRootTaskMap.put(taskInfo.taskId, new RootTaskInfo(name, taskInfo, rootTaskToken));
             if (Flags.rootTaskCluster()) {
