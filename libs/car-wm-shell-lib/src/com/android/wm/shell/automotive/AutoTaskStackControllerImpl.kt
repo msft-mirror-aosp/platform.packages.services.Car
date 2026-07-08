@@ -952,88 +952,7 @@ open class AutoTaskStackControllerImpl constructor(
      *                                or `null` if not explicitly requested.
      * @return A new [TaskStackStateChange] reflecting the reconciled state.
      */
-    private fun createReconciledTaskStackChange(
-        taskStackId: Int,
-        newVisibility: Boolean,
-        requestedTaskStackState: AutoTaskStackState?
-    ): TaskStackStateChange {
-        // Prioritize the explicitly requested state if available
-        val baseState = requestedTaskStackState
-            // If not explicitly requested, try to get the current actual state
-            ?: _taskStackStateMap[taskStackId]
 
-        val bounds = baseState?.bounds ?: Rect()
-        val layer = baseState?.layer ?: AutoTaskStackController.UNKNOWN_Z_LAYER
-
-        ProtoLog.v(
-            CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-            "Creating reconciled task stack change for %d (%s), newVisibility: %b, " +
-                    "layer %d, bounds %s" +
-                    "fromRequestedState: %b, fromCurrentState: %b",
-            taskStackId,
-            taskStackMap[taskStackId]?.name ?: "",
-            newVisibility,
-            layer,
-            bounds,
-            requestedTaskStackState != null,
-            baseState == _taskStackStateMap[taskStackId] && requestedTaskStackState == null
-        )
-
-        return TaskStackStateChange(
-            taskId = taskStackId,
-            state = AutoTaskStackState(bounds, newVisibility, layer)
-        )
-    }
-
-    /**
-     * Returns a [TaskStackStateChange] for a requested change that was not found in the change list
-     * from the TransitionInfo or null if no additional change is required.
-     */
-    private fun getTaskStackChangeForMissingRequest(
-        taskStackId: Int,
-        requestedState: AutoTaskStackState,
-    ): TaskStackStateChange? {
-        ProtoLog.d(
-            CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-            "requested change not found in change list $requestedState"
-        )
-
-        val taskStack = taskStackMap[taskStackId] as? RootTaskStack
-        if (taskStack == null) {
-            ProtoLog.w(
-                CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                "Requested change not in task stack map $taskStackId"
-            )
-            return null
-        }
-
-        if (requestedState.isAboveBarrier == taskStack.rootTaskInfo.isVisible) {
-            // Visibility state aligns - assume requested state should be applied
-            ProtoLog.d(
-                CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                "Manually applying requested change state for $taskStackId"
-            )
-            return TaskStackStateChange(taskStackId, requestedState)
-        }
-
-        val currentState = taskStackStateMap[taskStackId]
-        if (currentState?.isAboveBarrier == taskStack.rootTaskInfo.isVisible) {
-            ProtoLog.i(
-                CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                "Current visibility of $taskStackId same as before"
-            )
-            return null
-        }
-        ProtoLog.e(
-            CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-            "Current visibility of $taskStackId is not correct or what was requested"
-        )
-        return createReconciledTaskStackChange(
-            taskStackId,
-            newVisibility = taskStack.rootTaskInfo.isVisible,
-            requestedTaskStackState = requestedState
-        )
-    }
 
     /**
      * Calculates task stack changes based on what actually changed in window manager.
@@ -1061,105 +980,12 @@ open class AutoTaskStackControllerImpl constructor(
         requestedTaskStackChanges: Map<Int, AutoTaskStackState>,
         changes: List<TransitionInfo.Change>
     ): List<TaskStackStateChange> {
-        val taskStackChanges = mutableListOf<TaskStackStateChange>()
-        val processedTaskStacks = mutableSetOf<Int>()
-
-        // TODO: The reconciliation below won't be required once b/388067743 is fixed.
-        for (chg in changes) {
-            val taskInfo = chg.taskInfo ?: continue
-
-            // Determine the relevant taskStackId and whether this is a direct change to the
-            // task stack.
-            val (taskStackId, isTaskStackChange) = when {
-                taskStackMap.containsKey(taskInfo.taskId) -> taskInfo.taskId to true
-                taskInfo.parentTaskId != INVALID_TASK_ID &&
-                        taskStackMap.containsKey(taskInfo.parentTaskId)
-                    -> taskInfo.parentTaskId to false
-                else -> {
-                    // This change is not for a known root task stack or its immediate child.
-                    continue
-                }
-            }
-
-            if (processedTaskStacks.contains(taskStackId)) {
-                continue
-            }
-
-            val requestedTaskStackState = requestedTaskStackChanges[taskStackId]
-
-            if (TransitionUtil.isOpeningMode(chg.mode) ||
-                // Transition type is TO_FRONT, but change's mode can be CHANGE. So, check the
-                // visibility for the panel and reconcile it if needed.
-                (isMUMDScalableUIEnabled() &&
-                        chg.mode == TRANSIT_CHANGE &&
-                        (_taskStackStateMap[taskInfo.parentTaskId]
-                            ?.isAboveBarrier ?: false) != taskInfo.isVisible)) {
-                // When a task is opening, regardless of a task stack itself or an app (child) task
-                // inside the task stack, its given that the underlying task stack is
-                // becoming visible. Since the visibilities are inherited in WM, a child task
-                // cannot become visible without its parent task being visible.
-                if (requestedTaskStackState == null ||
-                    !requestedTaskStackState.isAboveBarrier) {
-                    ProtoLog.v(
-                        CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                        "Task stack %d is becoming visible due to child task %d, but was not " +
-                                "requested to be visible. Reconciling.",
-                        taskStackId,
-                        taskInfo.taskId
-                    )
-                }
-                taskStackChanges.add(createReconciledTaskStackChange(
-                    taskStackId,
-                    newVisibility = true,
-                    requestedTaskStackState = requestedTaskStackState
-                ))
-                processedTaskStacks.add(taskStackId)
-            } else if (isTaskStackChange && TransitionUtil.isClosingMode(chg.mode)) {
-                // A 'close' transition on a task stack change means that this task stack is
-                // changing visibility on the core side to false.
-                if (requestedTaskStackState == null ||
-                    requestedTaskStackState.isAboveBarrier) {
-                    ProtoLog.v(
-                        CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                        "Task stack %d is becoming invisible but was not explicitly requested " +
-                                "to be invisible. Reconciling.",
-                        taskStackId
-                    )
-                }
-                taskStackChanges.add(createReconciledTaskStackChange(
-                    taskStackId,
-                    newVisibility = false,
-                    requestedTaskStackState = requestedTaskStackState
-                ))
-                processedTaskStacks.add(taskStackId)
-            } else if (isTaskStackChange && requestedTaskStackState != null) {
-                // This handles other cases, like bounds changes, where there was an explicit
-                // request from the client, but it wasn't a simple open/close.
-                taskStackChanges.add(
-                    TaskStackStateChange(
-                        taskId = taskStackId,
-                        state = requestedTaskStackState
-                    )
-                )
-                processedTaskStacks.add(taskStackId)
-            }
-        }
-
-        for (requestedChange in requestedTaskStackChanges) {
-            val taskStackId = requestedChange.key
-            if (processedTaskStacks.contains(taskStackId)) {
-                continue
-            }
-
-            getTaskStackChangeForMissingRequest(
-                taskStackId,
-                requestedChange.value
-            )?.let { stateChange ->
-                taskStackChanges.add(stateChange)
-                processedTaskStacks.add(taskStackId)
-            }
-        }
-        return taskStackChanges
+        return TaskStackStateChangeCalculator.calculate(
+            taskStackMap,
+            _taskStackStateMap,
+            changes,
+            requestedTaskStackChanges
+        )
     }
 
     override fun startAnimation(
@@ -1200,6 +1026,12 @@ open class AutoTaskStackControllerImpl constructor(
             )
             changedTaskStacks = calculateTaskStackStateChangesFromTransition(
                 mutableMapOf<Int, AutoTaskStackState>(),
+                info.changes
+            )
+            updateTaskStackStates(changedTaskStacks.associate { it.taskId to it.state })
+        } else {
+            changedTaskStacks = calculateTaskStackStateChangesFromTransition(
+                emptyMap(),
                 info.changes
             )
             updateTaskStackStates(changedTaskStacks.associate { it.taskId to it.state })
