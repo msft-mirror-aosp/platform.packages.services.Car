@@ -143,8 +143,11 @@ public class AceNotificationListenerService extends NotificationListenerService 
                     boolean hasExtras = action.getExtras() != null && !action.getExtras().isEmpty();
                     String extrasStr = hasExtras ? action.getExtras().toString() : "none";
 
+                    String iconStr = action.getIcon() != null
+                            ? action.getIcon().toString() : "null";
                     actionsDetails.append("\n    Action[").append(i++).append("]: ")
                                   .append("title='").append(action.title).append("'")
+                                  .append(", icon=").append(iconStr)
                                   .append(", isContextual=").append(action.isContextual())
                                   .append(", semanticAction=").append(action.getSemanticAction())
                                   .append(", allowGeneratedReplies=")

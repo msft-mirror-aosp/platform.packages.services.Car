@@ -52,6 +52,18 @@ class WidgetConfigActivity : AppCompatActivity() {
     private var selectedTextToken = DEFAULT_TEXT_TOKEN
     private var selectedShapeToken = DEFAULT_SHAPE_TOKEN
 
+    private lateinit var propertySpinner: Spinner
+    private var isRecreated = false
+    private val permissionHandler = PropertyPermissionHandler(
+        caller = this,
+        getContext = { this },
+        getSpinner = { propertySpinner },
+        onPermissionGranted = { index ->
+            val token = SharedWidgetUi.PROPERTY_TOKENS[index]
+            applyPropertySelection(token)
+        }
+    )
+
     private data class ActivityWidgetConfig(
         val bg: String,
         val text: String,
@@ -63,6 +75,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         Token.applyOemTokenStyle(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.widget_config)
+        isRecreated = savedInstanceState != null
+        permissionHandler.restoreState(savedInstanceState)
 
         setResult(RESULT_CANCELED)
 
@@ -196,7 +210,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        val propertySpinner = findViewById<Spinner>(R.id.property_token_spinner)
+        propertySpinner = findViewById(R.id.property_token_spinner)
         val propertyAdapter = ArrayAdapter(
             this,
             R.layout.widget_spinner_item,
@@ -211,10 +225,14 @@ class WidgetConfigActivity : AppCompatActivity() {
         propertyAdapter.setDropDownViewResource(R.layout.widget_spinner_dropdown_item)
         propertySpinner.adapter = propertyAdapter
 
-        val propertyIndex = SharedWidgetUi.PROPERTY_TOKENS.indexOfFirst {
-            it.tokenName == basePropertyToken
+        if (!isRecreated) {
+            val propertyIndex = SharedWidgetUi.PROPERTY_TOKENS.indexOfFirst {
+                it.tokenName == basePropertyToken
+            }
+            permissionHandler.setCurrentIndex(if (propertyIndex != -1) propertyIndex else 0)
+        } else {
+            propertySpinner.setSelection(permissionHandler.currentPropertyIndex)
         }
-        propertySpinner.setSelection(if (propertyIndex != -1) propertyIndex else 0)
 
         propertySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
@@ -224,20 +242,9 @@ class WidgetConfigActivity : AppCompatActivity() {
                 id: Long
             ) {
                 val token = SharedWidgetUi.PROPERTY_TOKENS[position]
-                if (token.tokenName == "none") {
-                    selectedPropertyLabel = "Hello World!"
-                    selectedPropertyToken = "none"
-                    selectedZone = ""
-                    areaContainer.visibility = View.GONE
-                    updatePreview()
-                } else if (token.areaType == VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL) {
-                    selectedPropertyLabel = "${token.shortDescription}: ${token.dummyValue}"
-                    selectedPropertyToken = token.tokenName
-                    selectedZone = ""
-                    areaContainer.visibility = View.GONE
-                    updatePreview()
-                } else {
-                    updateAreaSpinner(token)
+                val requiredPermission = SharedWidgetUi.getRequiredPermission(token.tokenName)
+                permissionHandler.handleItemSelected(position, requiredPermission) {
+                    applyPropertySelection(token)
                 }
             }
 
@@ -261,6 +268,29 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
 
         updatePreview()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        permissionHandler.saveState(outState)
+    }
+
+    private fun applyPropertySelection(token: SharedWidgetUi.PropertyToken) {
+        if (token.tokenName == "none") {
+            selectedPropertyLabel = "Hello World!"
+            selectedPropertyToken = "none"
+            selectedZone = ""
+            areaContainer.visibility = View.GONE
+            updatePreview()
+        } else if (token.areaType == VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL) {
+            selectedPropertyLabel = "${token.shortDescription}: ${token.dummyValue}"
+            selectedPropertyToken = token.tokenName
+            selectedZone = ""
+            areaContainer.visibility = View.GONE
+            updatePreview()
+        } else {
+            updateAreaSpinner(token)
+        }
     }
 
     private fun updatePreview() {

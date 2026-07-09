@@ -57,6 +57,17 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
     private var selectedPropertyToken = "none"
     private var selectedAreaSuffix = "driver"
 
+    private var mPropertySpinner: Spinner? = null
+    private val permissionHandler = PropertyPermissionHandler(
+        caller = this,
+        getContext = { context },
+        getSpinner = { mPropertySpinner },
+        onPermissionGranted = { index ->
+            val token = SharedWidgetUi.PROPERTY_TOKENS[index]
+            applyPropertySelection(token)
+        }
+    )
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -67,6 +78,7 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        permissionHandler.restoreState(savedInstanceState)
 
         mContainer = view.findViewById(R.id.container)
         mAreaContainer = view.findViewById(R.id.area_container)
@@ -150,7 +162,7 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        val propertySpinner = view.findViewById<Spinner>(R.id.property_token_spinner)
+        mPropertySpinner = view.findViewById(R.id.property_token_spinner)
         val propertyAdapter = ArrayAdapter(
             context,
             R.layout.widget_spinner_item,
@@ -163,9 +175,12 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
             }
         )
         propertyAdapter.setDropDownViewResource(R.layout.widget_spinner_dropdown_item)
-        propertySpinner.adapter = propertyAdapter
+        mPropertySpinner?.adapter = propertyAdapter
+        savedInstanceState?.let {
+            mPropertySpinner?.setSelection(permissionHandler.currentPropertyIndex)
+        }
 
-        propertySpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        mPropertySpinner?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(
                 parent: AdapterView<*>?,
                 view: View?,
@@ -173,40 +188,10 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
                 id: Long
             ) {
                 val token = SharedWidgetUi.PROPERTY_TOKENS[position]
-                selectedPropertyToken = token.tokenName
-                selectedPropertyLabel = if (token.tokenName == "none") {
-                    "Hello World!"
-                } else {
-                    "${token.shortDescription}: ${token.dummyValue}"
+                val requiredPermission = SharedWidgetUi.getRequiredPermission(token.tokenName)
+                permissionHandler.handleItemSelected(position, requiredPermission) {
+                    applyPropertySelection(token)
                 }
-
-                val isZoned = SharedWidgetUi.isZonedVhalProperty(token.tokenName)
-                if (isZoned) {
-                    mAreaContainer?.visibility = View.VISIBLE
-                    val options = SharedWidgetUi.getAreaOptions(token.tokenName)
-                    val areaAdapter = ArrayAdapter(
-                        context,
-                        R.layout.widget_spinner_item,
-                        options.map { it.displayName }
-                    )
-                    areaAdapter.setDropDownViewResource(
-                        R.layout.widget_spinner_dropdown_item
-                    )
-                    mAreaSpinner?.adapter = areaAdapter
-
-                    if (options.isNotEmpty()) {
-                        val selectedIndex = mAreaSpinner?.selectedItemPosition ?: 0
-                        val validIndex =
-                            if (selectedIndex in options.indices) selectedIndex else 0
-                        selectedAreaSuffix = options[validIndex].suffix
-                    } else {
-                        selectedAreaSuffix = ""
-                    }
-                } else {
-                    mAreaContainer?.visibility = View.GONE
-                }
-
-                updatePreview()
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -233,6 +218,42 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
             Toast.makeText(context, "Pin not supported", Toast.LENGTH_SHORT).show()
             Log.e(TAG, "isRequestPinAppWidgetSupported is false!")
         }
+    }
+
+    private fun applyPropertySelection(token: SharedWidgetUi.PropertyToken) {
+        val context = context ?: return
+        selectedPropertyToken = token.tokenName
+        selectedPropertyLabel = if (token.tokenName == "none") {
+            "Hello World!"
+        } else {
+            "${token.shortDescription}: ${token.dummyValue}"
+        }
+
+        val isZoned = SharedWidgetUi.isZonedVhalProperty(token.tokenName)
+        if (isZoned) {
+            mAreaContainer?.visibility = View.VISIBLE
+            val options = SharedWidgetUi.getAreaOptions(token.tokenName)
+            val areaAdapter = ArrayAdapter(
+                context,
+                R.layout.widget_spinner_item,
+                options.map { it.displayName }
+            )
+            areaAdapter.setDropDownViewResource(
+                R.layout.widget_spinner_dropdown_item
+            )
+            mAreaSpinner?.adapter = areaAdapter
+
+            selectedAreaSuffix = if (options.isNotEmpty()) {
+                val selectedIndex = mAreaSpinner?.selectedItemPosition ?: 0
+                options.getOrElse(selectedIndex) { options.first() }.suffix
+            } else {
+                ""
+            }
+        } else {
+            mAreaContainer?.visibility = View.GONE
+        }
+
+        updatePreview()
     }
 
     private fun updatePreview() {
@@ -296,6 +317,11 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
                 Log.e(TAG, "Failed to register widget preview", e)
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        permissionHandler.saveState(outState)
     }
 
     override fun onDestroyView() {

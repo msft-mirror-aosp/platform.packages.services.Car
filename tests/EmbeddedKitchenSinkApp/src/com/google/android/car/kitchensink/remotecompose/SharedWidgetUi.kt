@@ -17,6 +17,7 @@
 package com.google.android.car.kitchensink.remotecompose
 
 import android.annotation.SuppressLint
+import android.car.Car
 import android.car.VehicleAreaType
 import android.car.widget.remotecompose.CarRemoteComposeApplier
 import android.content.Context
@@ -430,6 +431,20 @@ object SharedWidgetUi {
         return PROPERTY_TOKENS.firstOrNull {
             it.tokenName == baseToken
         }?.areaType != VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL
+    }
+
+    fun getRequiredPermission(tokenName: String): String? {
+        val baseToken = getBasePropertyToken(tokenName)
+        return when (baseToken) {
+            KEY_EV_BATTERY_LEVEL,
+            KEY_FUEL_LEVEL,
+            KEY_RANGE_REMAINING,
+            KEY_EV_CHARGE_TIME_REMAINING ->
+                Car.PERMISSION_ENERGY
+            KEY_SPEED, KEY_SPEED_DISPLAY ->
+                Car.PERMISSION_SPEED
+            else -> null
+        }
     }
 
     data class AreaOption(

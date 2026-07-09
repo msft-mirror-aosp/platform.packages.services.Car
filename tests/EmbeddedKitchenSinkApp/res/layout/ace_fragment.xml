@@ -86,6 +86,53 @@
                 android:text="Send Smart Action Call Notification"
                 android:textSize="14sp"/>
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:background="#444444" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="JSON FORMAT UX PATTERNS"
+                android:textColor="#FFB74D"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp"/>
+
+            <Button
+                android:id="@+id/btn_send_json_navigation"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Send JSON Navigation Notification"
+                android:textSize="14sp"/>
+
+            <Button
+                android:id="@+id/btn_send_json_recall"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Send JSON Recall Notification"
+                android:textSize="14sp"/>
+
+            <Button
+                android:id="@+id/btn_send_json_call"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Send JSON Call Notification"
+                android:textSize="14sp"/>
+
+            <Button
+                android:id="@+id/btn_send_json_reminder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Send JSON Reminder Notification"
+                android:textSize="14sp"/>
+
             <TextView
                 android:id="@+id/notif_log_text"
                 android:layout_width="match_parent"
