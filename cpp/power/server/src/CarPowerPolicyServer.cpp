@@ -167,6 +167,28 @@ PowerPolicyFailureReason convertErrorToFailureReason(int errorCode) {
     }
 }
 
+bool shouldNotifyClient(
+        const CallbackInfo& client,
+        const std::unordered_set<PowerComponent>& changedComponents,
+        const std::unordered_set<int>& changedCustomComponents) {
+    bool hasFilter = !client.filter.components.empty() ||
+            !client.filter.customComponents.empty();
+    if (!hasFilter) {
+        return true;
+    }
+    for (const auto& comp : client.filter.components) {
+        if (changedComponents.contains(comp)) {
+            return true;
+        }
+    }
+    for (const auto& comp : client.filter.customComponents) {
+        if (changedCustomComponents.contains(comp)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 std::shared_ptr<CarPowerPolicyServer> CarPowerPolicyServer::sCarPowerPolicyServer = nullptr;
@@ -1615,7 +1637,8 @@ void CarPowerPolicyServer::applyAndNotifyPowerPolicy(const CarPowerPolicyMeta& p
         return;
     }
     const std::string& policyId = policy->policyId;
-    mComponentHandler.applyPowerPolicy(policy);
+    auto [accumulatedPolicy, changedComponents, changedCustomComponents] =
+            mComponentHandler.applyPowerPolicy(policy);
 
     std::shared_ptr<ICarPowerManagementDelegateCallback> callback = nullptr;
     {
@@ -1644,14 +1667,19 @@ void CarPowerPolicyServer::applyAndNotifyPowerPolicy(const CarPowerPolicyMeta& p
                 break;
         }
     }
-    auto accumulatedPolicy = mComponentHandler.getAccumulatedPolicy();
-    ALOGE("Notifying power policy change callbacks");
-    for (auto client : clients) {
-        ICarPowerPolicyChangeCallback::fromBinder(client.binder)
-                ->onPolicyChanged(*accumulatedPolicy);
+    ALOGD("Notifying power policy change callbacks");
+    for (const auto& client : clients) {
+        if (shouldNotifyClient(client, changedComponents, changedCustomComponents)) {
+            if (auto policyCallback = ICarPowerPolicyChangeCallback::fromBinder(client.binder)) {
+                policyCallback->onPolicyChanged(*accumulatedPolicy);
+            } else {
+                ALOGW("Failed to get ICarPowerPolicyChangeCallback from binder for pid %d",
+                      client.pid);
+            }
+        }
     }
     if (notifyCarService && callback != nullptr) {
-        ALOGE("Notifying car service power policy changed");
+        ALOGD("Notifying car service power policy changed");
         callback->onPowerPolicyChanged(*accumulatedPolicy);
     }
     ALOGI("The current power policy is %s", policyId.c_str());
