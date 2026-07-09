@@ -16,6 +16,7 @@
 
 package com.android.car.am;
 
+import static android.Manifest.permission.MANAGE_ACTIVITY_TASKS;
 import static android.car.feature.Flags.FLAG_ROOT_TASK_CLUSTER;
 import static android.car.feature.Flags.FLAG_ROOT_TASK_STICKY_ROUTING_BEHAVIORS;
 import static android.view.Display.DEFAULT_DISPLAY;
@@ -276,5 +277,39 @@ public class CarActivityServiceUnitTest {
 
         mCarActivityService.onRootTaskVanished(runningTaskInfo.getTaskId());
         verifyNoInteractions(mockListener);
+    }
+
+    @Test
+    public void onRootTaskAppearedThrowsException_withoutPermission() {
+        when(mContext.checkCallingOrSelfPermission(eq(MANAGE_ACTIVITY_TASKS)))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        assertThrows(SecurityException.class,
+                () -> mCarActivityService.onRootTaskAppeared(
+                        "TEST_ROOT_TASK", new ActivityManager.RunningTaskInfo(), new Binder()));
+    }
+
+    @Test
+    public void onRootTaskCreatedThrowsException_withoutPermission() {
+        when(mContext.checkCallingOrSelfPermission(eq(MANAGE_ACTIVITY_TASKS)))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        assertThrows(SecurityException.class,
+                () -> mCarActivityService.onRootTaskCreated(
+                        "TEST_ROOT_TASK", new ActivityManager.RunningTaskInfo(), new Binder()));
+    }
+
+    @Test
+    public void onRootTaskVanishedThrowsException_withoutPermission() {
+        when(mContext.checkCallingOrSelfPermission(eq(MANAGE_ACTIVITY_TASKS)))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        assertThrows(SecurityException.class,
+                () -> mCarActivityService.onRootTaskVanished(1234));
+    }
+
+    @Test
+    public void onRootTaskVanished_nonExistingTaskId_doesNotThrow() {
+        mCarActivityService.onRootTaskVanished(999999);
     }
 }
