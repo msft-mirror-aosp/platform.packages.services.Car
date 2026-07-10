@@ -267,7 +267,7 @@ public class AutoCaptionController {
                     taskInfo.taskId, captionRegionInfo.getCaptionRegionBounds());
         }
         captionRegionInfo.getAutoCaptionBarViewController().updateView(
-                captionDecor.getView(), taskInfo);
+                captionDecor.getView(), taskInfo, captionRegionInfo.getCaptionRegionBounds());
         String transactionName = String.format(
                 TRANSACTION_NAME_FORMAT, "Bounds", taskInfo.taskId);
         AutoSurfaceTransaction autoSurfaceTransaction =
@@ -324,7 +324,7 @@ public class AutoCaptionController {
         AutoCaptionBarViewController autoCaptionBarViewController =
                 captionRegionInfo.getAutoCaptionBarViewController();
         Rect captionBarBounds = captionRegionInfo.getCaptionRegionBounds();
-        View captionView = autoCaptionBarViewController.createView(taskInfo);
+        View captionView = autoCaptionBarViewController.createView(taskInfo, captionBarBounds);
 
         if (captionView == null) {
             Slogf.e(TAG, "Caption view is not provided for task %d", taskInfo.taskId);
@@ -441,7 +441,7 @@ public class AutoCaptionController {
 
         if (captionRegionInfo != null && captionDecor != null) {
             captionRegionInfo.mAutoCaptionBarViewController.updateView(captionDecor.getView(),
-                    task);
+                    task, captionRegionInfo.getCaptionRegionBounds());
         }
     }
 

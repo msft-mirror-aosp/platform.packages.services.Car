@@ -184,7 +184,7 @@ public class AutoCaptionControllerTest {
         mController.getCaptionRegionInfoPerRootTask().append(TEST_ROOT_TASK_ID, captionRegionInfo);
         mAutoAppTaskListener.onTaskChanged(taskInfo);
 
-        verify(mAutoCaptionBarViewController).updateView(eq(mView), eq(taskInfo));
+        verify(mAutoCaptionBarViewController).updateView(eq(mView), eq(taskInfo), any(Rect.class));
     }
 
     @Test
@@ -211,7 +211,7 @@ public class AutoCaptionControllerTest {
         mController.getCaptionRegionInfoPerDisplay().append(TEST_DISPLAY_ID, captionRegionInfo);
         mAutoAppTaskListener.onTaskChanged(taskInfo);
 
-        verify(mAutoCaptionBarViewController).updateView(eq(mView), eq(taskInfo));
+        verify(mAutoCaptionBarViewController).updateView(eq(mView), eq(taskInfo), any(Rect.class));
     }
 
     @Test
@@ -261,7 +261,7 @@ public class AutoCaptionControllerTest {
         when(mAutoDecorManager.createAutoDecor(any(), anyInt(), eq(initialRegion), anyString()))
                 .thenReturn(initialDecor);
         mController.setCaptionRegion(rootTaskStack, initialRegion, mAutoCaptionBarViewController);
-        when(mAutoCaptionBarViewController.createView(any())).thenReturn(initialDecorView);
+        when(mAutoCaptionBarViewController.createView(any(), any())).thenReturn(initialDecorView);
         when(mAutoTaskRepository.getRootTaskStack(rootTaskId)).thenReturn(rootTaskStack);
         mAutoAppTaskListener.onTaskAppeared(taskInfo);
 
@@ -270,7 +270,8 @@ public class AutoCaptionControllerTest {
         mController.setCaptionRegion(rootTaskStack, updatedRegion, mAutoCaptionBarViewController);
 
         // Verify it updates the existing view and bounds without creating a new AutoDecor.
-        verify(mAutoCaptionBarViewController).updateView(eq(initialDecorView), eq(taskInfo));
+        verify(mAutoCaptionBarViewController).updateView(eq(initialDecorView), eq(taskInfo),
+                any(Rect.class));
         verify(mAutoSurfaceTransaction).setBounds(eq(initialDecor), eq(updatedRegion));
         verify(mAutoSurfaceTransaction).apply();
         verify(mAutoDecorManager, never()).createAutoDecor(any(), anyInt(), eq(updatedRegion),
@@ -296,7 +297,7 @@ public class AutoCaptionControllerTest {
         when(mAutoDecorManager.createAutoDecor(any(), anyInt(), eq(initialRegion), anyString()))
                 .thenReturn(initialDecor);
         mController.setCaptionRegion(displayId, initialRegion, mAutoCaptionBarViewController);
-        when(mAutoCaptionBarViewController.createView(any())).thenReturn(initialDecorView);
+        when(mAutoCaptionBarViewController.createView(any(), any())).thenReturn(initialDecorView);
         mAutoAppTaskListener.onTaskAppeared(taskInfo);
 
         // Update the caption region.
@@ -304,7 +305,8 @@ public class AutoCaptionControllerTest {
         mController.setCaptionRegion(displayId, updatedRegion, mAutoCaptionBarViewController);
 
         // Verify it updates the existing view and bounds without creating a new AutoDecor.
-        verify(mAutoCaptionBarViewController).updateView(eq(initialDecorView), eq(taskInfo));
+        verify(mAutoCaptionBarViewController).updateView(eq(initialDecorView), eq(taskInfo),
+                any(Rect.class));
         verify(mAutoSurfaceTransaction).setBounds(eq(initialDecor), eq(updatedRegion));
         verify(mAutoSurfaceTransaction).apply();
         verify(mAutoDecorManager, never()).createAutoDecor(any(), anyInt(), eq(updatedRegion),
@@ -334,7 +336,7 @@ public class AutoCaptionControllerTest {
         when(mAutoDecorManager.createAutoDecor(any(), anyInt(), eq(initialRegion), anyString()))
                 .thenReturn(initialDecor);
         mController.setCaptionRegion(rootTaskStack, initialRegion, mAutoCaptionBarViewController);
-        when(mAutoCaptionBarViewController.createView(any())).thenReturn(mock(View.class));
+        when(mAutoCaptionBarViewController.createView(any(), any())).thenReturn(mock(View.class));
         when(mAutoTaskRepository.getRootTaskStack(rootTaskId)).thenReturn(rootTaskStack);
         mAutoAppTaskListener.onTaskAppeared(taskInfo);
 
