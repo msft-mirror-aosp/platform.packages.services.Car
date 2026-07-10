@@ -228,7 +228,9 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
         if (appWidgetManager.isRequestPinAppWidgetSupported) {
             val success = appWidgetManager.requestPinAppWidget(provider, null, null)
             Toast.makeText(context, "Pin request sent: $success", Toast.LENGTH_SHORT).show()
-            Log.d(TAG, "requestPinAppWidget sent: $success")
+            if (success) {
+                activity?.moveTaskToBack(true)
+            }
         } else {
             Toast.makeText(context, "Pin not supported", Toast.LENGTH_SHORT).show()
             Log.e(TAG, "isRequestPinAppWidgetSupported is false!")
