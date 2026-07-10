@@ -122,6 +122,7 @@ public class CarPropertySupportTest {
     public void onDocumentSet_registersCallback() {
         when(mMockBridge.getNamedInts()).thenReturn(new String[]{"car.vhal.current_gear"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.CURRENT_GEAR))
@@ -136,6 +137,7 @@ public class CarPropertySupportTest {
     public void onChangeCallback_mapsIntCorrectly() {
         when(mMockBridge.getNamedInts()).thenReturn(new String[]{"car.vhal.current_gear"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.CURRENT_GEAR))
@@ -156,6 +158,7 @@ public class CarPropertySupportTest {
     public void onChangeCallback_mapsFloatCorrectly() {
         when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
@@ -176,6 +179,7 @@ public class CarPropertySupportTest {
     public void onChangeCallback_mapsDoubleToFloatCorrectly() {
         when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
@@ -197,6 +201,7 @@ public class CarPropertySupportTest {
         when(mMockBridge.getNamedLongs())
                 .thenReturn(new String[]{"car.vhal.ev_charge_time_remaining"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
         when(mMockCarPropertyManager.getCarPropertyConfig(
@@ -219,6 +224,7 @@ public class CarPropertySupportTest {
     public void onChangeCallback_mapsBooleanToIntCorrectly() {
         when(mMockBridge.getNamedInts()).thenReturn(new String[]{"car.vhal.door_lock"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaDoor.DOOR_ROW_1_LEFT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_DOOR);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
@@ -240,6 +246,7 @@ public class CarPropertySupportTest {
     public void registerProperties_subscribesWithDynamicRate() {
         when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
@@ -265,6 +272,7 @@ public class CarPropertySupportTest {
     public void registerProperties_subscribesOnChangeForToggles() {
         when(mMockBridge.getNamedInts()).thenReturn(new String[]{"car.vhal.current_gear"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.CURRENT_GEAR))
@@ -449,6 +457,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_globalProperty() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
                 .thenReturn((CarPropertyConfig) mockConfig);
@@ -469,6 +478,7 @@ public class CarPropertySupportTest {
         CarPropertySupport lhdSupport = new CarPropertySupport(mMockCarPropertyManager,
                 "com.mock.provider");
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_1_LEFT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -489,6 +499,7 @@ public class CarPropertySupportTest {
         CarPropertySupport rhdSupport = new CarPropertySupport(mMockCarPropertyManager,
                 "com.mock.provider");
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_1_RIGHT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -509,6 +520,7 @@ public class CarPropertySupportTest {
         CarPropertySupport lhdSupport = new CarPropertySupport(mMockCarPropertyManager,
                 "com.mock.provider");
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaDoor.DOOR_ROW_1_LEFT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_DOOR);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.DOOR_LOCK))
                 .thenReturn((CarPropertyConfig) mockConfig);
@@ -526,6 +538,7 @@ public class CarPropertySupportTest {
         CarPropertySupport rhdSupport = new CarPropertySupport(mMockCarPropertyManager,
                 "com.mock.provider");
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaDoor.DOOR_ROW_1_RIGHT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_DOOR);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.DOOR_LOCK))
                 .thenReturn((CarPropertyConfig) mockConfig);
@@ -539,6 +552,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_seatZonedProperty_row3Left() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_3_LEFT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -555,6 +569,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_seatZonedProperty_constantOverride() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_1_RIGHT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -571,6 +586,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_seatZonedProperty_row2Center() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_2_CENTER});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -587,6 +603,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_seatZonedProperty_row3CenterConstant() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_3_CENTER});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -603,6 +620,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_doorZonedProperty_hood() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaDoor.DOOR_HOOD});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_DOOR);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.DOOR_LOCK))
                 .thenReturn((CarPropertyConfig) mockConfig);
@@ -616,6 +634,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_doorZonedProperty_rearConstant() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaDoor.DOOR_REAR});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_DOOR);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.DOOR_LOCK))
                 .thenReturn((CarPropertyConfig) mockConfig);
@@ -629,6 +648,7 @@ public class CarPropertySupportTest {
     @Test
     public void resolveAreaId_invalidZoneToken() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -645,6 +665,7 @@ public class CarPropertySupportTest {
     @Test
     public void onDocumentSet_withZonedFloatVar() {
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_1_LEFT});
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -680,6 +701,7 @@ public class CarPropertySupportTest {
         CarPropertySupport undefinedSupport = new CarPropertySupport(mMockCarPropertyManager,
                 "com.mock.provider");
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mMockCarPropertyManager.getCarPropertyConfig(
                 VehiclePropertyIds.HVAC_TEMPERATURE_SET))
@@ -741,6 +763,7 @@ public class CarPropertySupportTest {
         when(mMockBridge.getNamedFloats())
                 .thenReturn(new String[]{"car.vhal.speed", "car.vhal.speed"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
@@ -756,6 +779,7 @@ public class CarPropertySupportTest {
         when(mMockBridge.getNamedFloats())
                 .thenReturn(new String[]{"car.vhal.speed", "car.vhal.speed.driver"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
@@ -777,6 +801,7 @@ public class CarPropertySupportTest {
     public void onDocumentSet_calledMultipleTimes() {
         when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
@@ -786,6 +811,7 @@ public class CarPropertySupportTest {
 
         when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.ev_battery_level"});
         CarPropertyConfig<?> mockBatConfig = mock(CarPropertyConfig.class);
+        when(mockBatConfig.getAreaIds()).thenReturn(new int[0]);
         when(mockBatConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.EV_BATTERY_LEVEL))
@@ -805,6 +831,9 @@ public class CarPropertySupportTest {
                 "car.vhal.hvac_temperature_set.passenger"
         });
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{
+                VehicleAreaSeat.SEAT_ROW_1_LEFT, VehicleAreaSeat.SEAT_ROW_1_RIGHT
+        });
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
@@ -865,6 +894,46 @@ public class CarPropertySupportTest {
 
         mSupport.onDocumentSet(mMockContext, mMockBridge);
 
+        verify(mMockCarPropertyManager, never()).getPropertiesAsync(
+                any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    public void resolveAreaId_combinatorialAreaId_mapped() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
+        // 0x44 = ROW_2_RIGHT (0x40) | ROW_1_RIGHT (0x04)
+        int combinatorialAreaId =
+                VehicleAreaSeat.SEAT_ROW_2_RIGHT | VehicleAreaSeat.SEAT_ROW_1_RIGHT;
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{combinatorialAreaId});
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.HVAC_TEMPERATURE_SET))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedFloats())
+                .thenReturn(new String[]{"car.vhal.hvac_temperature_set.passenger"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // Should map passenger (4) to the combinatorial ID (0x44)
+        verifyAsyncQuery(VehiclePropertyIds.HVAC_TEMPERATURE_SET, combinatorialAreaId);
+    }
+
+    @Test
+    public void resolveAreaId_globalProperty_mismatchedZonedRequest_rejected() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        // VHAL says GLOBAL
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL);
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.HVAC_TEMPERATURE_SET))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        // Request zoned variable (resolves to area ID 1)
+        when(mMockBridge.getNamedFloats())
+                .thenReturn(new String[]{"car.vhal.hvac_temperature_set.driver"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // Should be rejected, so no async query
         verify(mMockCarPropertyManager, never()).getPropertiesAsync(
                 any(), anyLong(), any(), any(), any());
     }

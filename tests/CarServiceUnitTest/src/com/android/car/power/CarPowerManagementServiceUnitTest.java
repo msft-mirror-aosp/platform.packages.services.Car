@@ -23,6 +23,7 @@ import static com.android.dx.mockito.inline.extended.ExtendedMockito.doAnswer;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doReturn;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doNothing;
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.verify;
+import static com.android.server.power.feature.flags.Flags.FLAG_PARTIAL_SLEEP_WAKELOCKS;
 
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.common.truth.Truth.assertWithMessage;
@@ -83,6 +84,7 @@ import android.os.Looper;
 import android.os.RemoteCallbackList;
 import android.os.SystemClock;
 import android.os.UserManager;
+import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.AtomicFile;
 import android.util.Log;
 import android.util.Pair;
@@ -154,6 +156,9 @@ import java.util.stream.IntStream;
 @SmallTest
 public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMockitoTestCase {
     private static final String TAG = CarPowerManagementServiceUnitTest.class.getSimpleName();
+
+    @Rule
+    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
     private static final Object sLock = new Object();
 
@@ -280,12 +285,11 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     @Override
     protected void onSessionBuilder(CustomMockitoSessionBuilder session) {
         session
-            .spyStatic(ActivityManager.class)
-            .spyStatic(ActivityManagerHelper.class)
-            .spyStatic(VoiceInteractionHelper.class)
-            .spyStatic(AppOpsManagerHelper.class)
-            .spyStatic(PowerManagerHelper.class)
-            .spyStatic(com.android.server.power.feature.flags.Flags.class);
+                .spyStatic(ActivityManager.class)
+                .spyStatic(ActivityManagerHelper.class)
+                .spyStatic(VoiceInteractionHelper.class)
+                .spyStatic(AppOpsManagerHelper.class)
+                .spyStatic(PowerManagerHelper.class);
     }
 
     @Before
@@ -1038,6 +1042,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testShutdownPostponeAfterSuspend() throws Exception {
+        mSetFlagsRule.enableFlags(FLAG_PARTIAL_SLEEP_WAKELOCKS);
         grantPowerPolicyPermission();
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
         mPowerSignalListener.addEventListener(PowerHalService.SET_DEEP_SLEEP_ENTRY);
@@ -1060,14 +1065,17 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.scheduleNextWakeupTime(WAKE_UP_DELAY);
         // Second processing after wakeup
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
-        // Wait for resume to transition to SUSPEND_EXIT and notify daemon
-        assertWithMessage("SUSPEND_EXIT state notified to daemon").that(
-                mCarPowerManagementDaemon.waitForStateNotified(
-                        ICarPowerManagementDelegate.PowerState.SUSPEND_EXIT, WAIT_TIMEOUT_MS))
+        int expectedDaemonState = NativePowerNotificationsFlag.isFeatureSupported()
+                ? ICarPowerManagementDelegate.PowerState.SUSPEND_EXIT
+                : ICarPowerManagementDelegate.PowerState.WAIT_FOR_VHAL;
+        String expectedDaemonStateName = NativePowerNotificationsFlag.isFeatureSupported()
+                ? "SUSPEND_EXIT" : "WAIT_FOR_VHAL";
+        // Wait for resume to transition to the expected state and notify daemon
+        assertWithMessage(expectedDaemonStateName + " state notified to daemon")
+                .that(mCarPowerManagementDaemon.waitForStateNotified(
+                        expectedDaemonState, WAIT_TIMEOUT_MS))
                 .isTrue();
-        // Wait for CPMS to process the policy change callback
-        CarServiceUtils.runOnLooperSync(mService.mPowerPolicyHandler.getLooper(), () -> { });
-        expectPowerPolicySet(SYSTEM_POWER_POLICY_INITIAL_ON);
+        waitForPowerPolicy(SYSTEM_POWER_POLICY_INITIAL_ON);
 
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
         mDisplayInterface.waitForAllDisplaysOn(WAIT_TIMEOUT_MS);
@@ -1105,6 +1113,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
     @Test
     public void testRegisterListenerWithCompletion() throws Exception {
+        mService.setShutdownTimersForTest(0, 0);
         grantAdjustShutdownProcessPermission();
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
         mPowerSignalListener.addEventListener(PowerHalService.SET_SHUTDOWN_START);

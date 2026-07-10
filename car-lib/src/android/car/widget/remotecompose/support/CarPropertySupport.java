@@ -477,17 +477,18 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                 : CarPropertyManager.SENSOR_RATE_ONCHANGE;
 
         // Resolve target VHAL Area ID for this variable
-        int areaId = resolveAreaId(info, resolved.zoneToken());
-        if (areaId == -1) {
+        int resolvedAreaId = resolveAreaId(info, resolved.zoneToken());
+        if (resolvedAreaId == -1) {
             if (DEBUG) {
                 Log.w(TAG, "Failed to resolve area ID for variable: " + varName);
             }
             return;
         }
 
-        if (!isAreaIdSupported(config, areaId)) {
+        int areaId = getSupportedAreaId(config, resolvedAreaId);
+        if (areaId == -1) {
             if (DEBUG) {
-                Log.w(TAG, "Area ID " + areaId + " not supported for property " + info.id()
+                Log.w(TAG, "Area ID " + resolvedAreaId + " not supported for property " + info.id()
                         + " (" + varName + ")");
             }
             return;
@@ -590,20 +591,20 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         return sDoorAreaMapping.getOrDefault(normalized, -1);
     }
 
-    private static boolean isAreaIdSupported(CarPropertyConfig<?> config, int areaId) {
+    private static int getSupportedAreaId(CarPropertyConfig<?> config, int areaId) {
         if (config.getAreaType() == VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL) {
-            return areaId == 0;
+            return areaId == 0 ? 0 : -1;
         }
         int[] supportedAreaIds = config.getAreaIds();
-        if (supportedAreaIds == null || supportedAreaIds.length == 0) {
-            return true;
-        }
-        for (int id : supportedAreaIds) {
-            if (id == areaId) {
-                return true;
+        // Check if requested areaId is supported (exact match or subset of a supported one)
+        if (areaId > 0) {
+            for (int id : supportedAreaIds) {
+                if ((id & areaId) == areaId) {
+                    return id;
+                }
             }
         }
-        return false;
+        return -1;
     }
 
     @Override

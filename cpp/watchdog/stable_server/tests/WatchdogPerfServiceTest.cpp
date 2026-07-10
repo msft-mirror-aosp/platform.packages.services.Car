@@ -1689,6 +1689,10 @@ TEST_F(WatchdogPerfServiceTest, TestHandlesInvalidDumpArguments) {
     const char* fifthArgs[] = {"Invalid flag"};
 
     ASSERT_FALSE(mService->onCustomCollection(-1, fifthArgs, /*numArgs=*/1).ok());
+
+    const char* sixthArgs[] = {kStartCustomCollectionFlag, kFilterPackagesFlag};
+
+    ASSERT_FALSE(mService->onCustomCollection(-1, sixthArgs, /*numArgs=*/2).ok());
 }
 
 TEST_F(WatchdogPerfServiceTest, TestOnCarWatchdogServiceRegistered) {
