@@ -150,8 +150,8 @@ public final class AudioManagerHelper {
 
     /**
      * Returns the audio gain information for the specified device.
-     * @param deviceInfo
-     * @return
+     * @param deviceInfo Audio device to get gain info from
+     * @return The {@link AudioGainInfo} for the device
      */
     public static AudioGainInfo getAudioGainInfo(@NonNull AudioDeviceInfo deviceInfo) {
         Objects.requireNonNull(deviceInfo, "Audio device gain info can not be null");
