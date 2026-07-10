@@ -15,17 +15,15 @@
  */
 package com.android.car.power;
 
-import static com.google.common.truth.Truth.assertThat;
-
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession;
+
+import static com.google.common.truth.Truth.assertThat;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 import android.car.Car;
 import android.car.builtin.power.PowerManagerHelper;
-import android.content.Context;
-import android.car.feature.Flags;
 import android.car.hardware.power.CarPowerManager;
 import android.car.hardware.power.CarPowerPolicy;
 import android.car.hardware.power.CarPowerPolicyFilter;
@@ -34,9 +32,9 @@ import android.car.hardware.power.ICarPowerStateListener;
 import android.car.hardware.power.PowerComponent;
 import android.car.hardware.property.VehicleHalStatusCode;
 import android.car.test.mocks.JavaMockitoHelper;
+import android.content.Context;
 import android.hardware.automotive.vehicle.VehicleApPowerStateConfigFlag;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReport;
-import android.hardware.display.DisplayManager;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReq;
 import android.hardware.automotive.vehicle.VehicleApPowerStateReqIndex;
 import android.hardware.automotive.vehicle.VehicleApPowerStateShutdownParam;
@@ -67,20 +65,14 @@ import com.android.internal.annotations.GuardedBy;
 
 import com.google.android.collect.Lists;
 
-import org.junit.Before;
-import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mockito;
-import android.platform.test.annotations.DisableFlags;
-import android.platform.test.flag.junit.SetFlagsRule;
 
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -90,9 +82,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RunWith(AndroidJUnit4.class)
 @MediumTest
 public class CarPowerManagementServiceTest extends MockedCarTestBase {
-
-    @Rule
-    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
     private static final int STATE_POLLING_INTERVAL_MS = 1; // Milliseconds
     private static final int STATE_TRANSITION_MAX_WAIT_MS = 5 * STATE_POLLING_INTERVAL_MS;
@@ -118,13 +107,13 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
     }
 
     private static final class MockedContext extends MockedCarTestContext {
-        MockedContext(android.content.Context base) {
+        MockedContext(Context base) {
             super(base);
         }
     }
 
     @Override
-    protected MockedCarTestContext createMockedCarTestContext(android.content.Context context) {
+    protected MockedCarTestContext createMockedCarTestContext(Context context) {
         return new MockedContext(context);
     }
 
@@ -288,30 +277,6 @@ public class CarPowerManagementServiceTest extends MockedCarTestBase {
                 .acquire(Mockito.anyLong());
     }
 
-    @Test
-    public void testShutdownPrepare_withFlagDisabled_doesNotAcquireSleepLock() throws Exception {
-        // 1. Explicitly disable the feature flag
-        mSetFlagsRule.disableFlags(
-                com.android.server.power.feature.flags.Flags.FLAG_PARTIAL_SLEEP_WAKELOCKS);
-
-        assertWaitForVhal();
-        registerListenerToFakeGarageMode();
-
-        // 2. Transition to ON state
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.ON,
-                0,
-                VehicleApPowerStateReport.ON);
-
-        // 3. Send SHUTDOWN_PREPARE
-        mPowerStateHandler.sendStateAndCheckResponse(
-                VehicleApPowerStateReq.SHUTDOWN_PREPARE,
-                VehicleApPowerStateShutdownParam.CAN_SLEEP,
-                VehicleApPowerStateReport.SHUTDOWN_PREPARE);
-
-        // 4. Verify SleepLock was NEVER acquired because the flag is disabled
-        Mockito.verify(mCarSleepLock, Mockito.never()).acquire(Mockito.anyLong());
-    }
 
     @Test
     public void testReleaseSleepLockLocked_whenEmpty_doesNothing() throws Exception {

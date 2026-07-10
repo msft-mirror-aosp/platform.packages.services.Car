@@ -117,7 +117,6 @@ import com.android.car.user.UserHandleHelper;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.Preconditions;
-import com.android.server.power.feature.flags.Flags;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -4307,9 +4306,6 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     @GuardedBy("mLock")
     private void acquireSleepLockLocked(long timeoutMs) {
-        if (!Flags.partialSleepWakelocks()) {
-            return;
-        }
         if (timeoutMs <= 0) {
             Slogf.i(TAG, "Skipping SleepLock acquisition as timeoutMs is %d", timeoutMs);
             return;
@@ -4331,9 +4327,6 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     @GuardedBy("mLock")
     private void releaseSleepLockLocked() {
-        if (!Flags.partialSleepWakelocks()) {
-            return;
-        }
         if (mGlobalSleepLock == null || !mGlobalSleepLock.isHeld()) {
             return;
         }
