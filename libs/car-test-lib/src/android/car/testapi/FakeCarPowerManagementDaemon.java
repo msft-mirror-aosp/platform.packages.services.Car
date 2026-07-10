@@ -31,7 +31,6 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.RemoteException;
 import android.os.SystemClock;
-import android.util.ArrayMap;
 import android.util.IntArray;
 import android.util.Log;
 import android.util.SparseArray;
@@ -48,8 +47,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -254,13 +253,13 @@ public final class FakeCarPowerManagementDaemon extends
         ICarPowerManagementDelegateCallback callback = getPowerManagementDelegateCallback();
         mHandler.post(() -> {
             try {
-                callback.updatePowerComponents(accumulatedPolicy);
-                callback.onApplyPowerPolicySucceeded(requestId, accumulatedPolicy, deferred);
                 if (!deferred) {
                     synchronized (mLock) {
                         mCurrentPowerPolicyId = policyId;
                     }
                 }
+                callback.updatePowerComponents(accumulatedPolicy);
+                callback.onApplyPowerPolicySucceeded(requestId, accumulatedPolicy, deferred);
             } catch (Exception e) {
                 Log.w(TAG, "Cannot call onApplyPowerPolicySucceeded", e);
             }
@@ -303,13 +302,13 @@ public final class FakeCarPowerManagementDaemon extends
         }
         mHandler.post(() -> {
             try {
-                callback.updatePowerComponents(policy);
-                callback.onApplyPowerPolicySucceeded(requestId, policy, /* deferred= */ false);
                 synchronized (mLock) {
                     mNotifiedPowerStates.add(state);
                     mComponentHandler.applyPolicy(policy);
                     mCurrentPowerPolicyId = policy.policyId;
                 }
+                callback.updatePowerComponents(policy);
+                callback.onApplyPowerPolicySucceeded(requestId, policy, /* deferred= */ false);
             } catch (Exception e) {
                 Log.w(TAG, "Cannot call onApplyPowerPolicySucceeded", e);
             }
@@ -445,25 +444,26 @@ public final class FakeCarPowerManagementDaemon extends
      * @throws InterruptedException if awaiting state notification is interrupted
      */
     public boolean waitForStateNotified(int state, long timeoutMs) throws InterruptedException {
-        boolean stateNotified = false;
-        synchronized (mLock) {
-            stateNotified = mNotifiedPowerStates.getLast().equals(state);
-        }
-        while (!stateNotified && timeoutMs > 0) {
-            long startTimeMs = SystemClock.elapsedRealtime();
-            mNotifiedStateLock.lock();
-            try {
+        long endTimeMs = SystemClock.elapsedRealtime() + timeoutMs;
+        mNotifiedStateLock.lock();
+        try {
+            boolean stateNotified;
+            synchronized (mLock) {
+                stateNotified = mNotifiedPowerStates.contains(state);
+            }
+            while (!stateNotified && timeoutMs > 0) {
                 mNotifiedStateCondition.await(timeoutMs, TimeUnit.MILLISECONDS);
                 synchronized (mLock) {
-                    stateNotified = mNotifiedPowerStates.getLast().equals(state);
+                    stateNotified = mNotifiedPowerStates.contains(state);
                 }
-            } finally {
-                mNotifiedStateLock.unlock();
+                timeoutMs = endTimeMs - SystemClock.elapsedRealtime();
             }
-            timeoutMs -= SystemClock.elapsedRealtime() - startTimeMs;
+            return stateNotified;
+        } finally {
+            mNotifiedStateLock.unlock();
         }
-        return stateNotified;
     }
+
 
     private void applyPowerPolicyInternal(String policyId, String errMsg) {
         CarPowerPolicy accumulatedPolicy;
