@@ -219,7 +219,6 @@ PRODUCT_PACKAGES += \
     CarMediaApp \
     CarMessengerApp \
     CarHTMLViewer \
-    CarMapsPlaceholder \
     CarLatinIME \
     CarUsbHandler \
     android.car.builtin \

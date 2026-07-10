@@ -47,6 +47,7 @@ PRODUCT_PACKAGES += \
     PhotoTable \
     preinstalled-packages-platform-aosp-product.xml \
     WallpaperPicker \
+    CarMapsPlaceholder \
 
 PRODUCT_PACKAGES_DEBUG += \
     KitchenSinkServerlessRemoteTaskClientRRO \
