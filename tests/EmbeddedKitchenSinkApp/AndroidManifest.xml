@@ -648,7 +648,8 @@
             android:name=".remotecompose.WidgetConfigActivity"
             android:exported="true"
             android:theme="@style/KitchenSinkActivityTheme"
-            android:label="Configure Test Widget">
+            android:label="Configure Test Widget"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
                 <!-- ACTION_CREATE is used by launcher to discover the widget as custom widget. -->
