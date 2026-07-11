@@ -59,10 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.android.car.oem.tokens.Token
-import java.lang.reflect.Field
 import java.text.DecimalFormat
-import java.util.Collections
-import java.util.HashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,40 +71,6 @@ import kotlinx.coroutines.withContext
 object SharedWidgetUi {
     private const val TAG = "SharedWidgetUi"
 
-    // Cached constructors for reflection workarounds to avoid class loading overhead during composition
-    private val backgroundModifierConstructor by lazy {
-        try {
-            val clazz = Class.forName(
-                "androidx.compose.remote.creation.compose.modifier.BackgroundModifier"
-            )
-            val constructor = clazz.getDeclaredConstructor(RemoteColor::class.java)
-            constructor.isAccessible = true
-            constructor
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to resolve BackgroundModifier constructor", e)
-            null
-        }
-    }
-
-    private val clipModifierConstructor by lazy {
-        try {
-            val clazz = Class.forName(
-                "androidx.compose.remote.creation.compose.modifier.ClipModifier"
-            )
-            val shapeClazz = Class.forName(
-                "androidx.compose.remote.creation.compose.shapes.RemoteShape"
-            )
-            val constructor = clazz.getDeclaredConstructor(shapeClazz)
-            constructor.isAccessible = true
-            constructor
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to resolve ClipModifier constructor", e)
-            null
-        }
-    }
-
-    // Cache resolved Field references to eliminate hierarchy traversal overhead during composition
-    private val fieldCache = Collections.synchronizedMap(HashMap<Class<*>, Field?>())
     const val DEFAULT_BG_TOKEN = "color.car.surface_container_high"
     const val DEFAULT_TEXT_TOKEN = "color.car.on_surface"
     const val DEFAULT_SHAPE_TOKEN = "car.shape.corner.medium"
@@ -519,25 +482,7 @@ object SharedWidgetUi {
         val base = rememberNamedRemoteColor(name, fallback, domain)
         return remember(base) {
             Log.d(TAG, "rememberColor called: name=$name")
-            clearConstantValue(base)
             base
-        }
-    }
-
-    // TODO(b/499049643): Remove reflection workaround once public background extension is fixed.
-    @Composable
-    fun RemoteModifier.backgroundWithToken(color: RemoteColor): RemoteModifier {
-        val constructor = backgroundModifierConstructor
-        return if (constructor != null) {
-            try {
-                val instance = constructor.newInstance(color) as RemoteModifier.Element
-                this.then(instance)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to instantiate BackgroundModifier using cached constructor", e)
-                this.background(color)
-            }
-        } else {
-            this.background(color)
         }
     }
 
@@ -547,7 +492,6 @@ object SharedWidgetUi {
         val domain = NoneDomain
         val base = rememberNamedRemoteFloat(name, domain) { fallback.rf }
         return remember(base) {
-            clearConstantValue(base)
             base
         }
     }
@@ -558,56 +502,7 @@ object SharedWidgetUi {
         val domain = NoneDomain
         val base = rememberNamedRemoteInt(name, fallback, domain)
         return remember(base) {
-            clearConstantValue(base)
             base
-        }
-    }
-
-    private fun clearConstantValue(variable: Any) {
-        val clazz = variable.javaClass
-        try {
-            val field: Field? = if (fieldCache.containsKey(clazz)) {
-                fieldCache[clazz]
-            } else {
-                var currentClazz: Class<*>? = clazz
-                var resolvedField: Field? = null
-                while (currentClazz != null) {
-                    try {
-                        resolvedField = currentClazz.getDeclaredField("constantValueOrNull")
-                        resolvedField.isAccessible = true
-                        break
-                    } catch (e: NoSuchFieldException) {
-                        currentClazz = currentClazz.superclass
-                    }
-                }
-                fieldCache[clazz] = resolvedField
-                resolvedField
-            }
-
-            if (field != null) {
-                field.set(variable, null)
-            } else {
-                Log.w(TAG, "Field constantValueOrNull not found in hierarchy of ${clazz.name}")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to clear constantValueOrNull on ${clazz.name}", e)
-        }
-    }
-
-    // TODO(b/499049643): Remove reflection workaround once public clip extension is fixed.
-    @Composable
-    fun RemoteModifier.clipWithToken(shape: RemoteRoundedCornerShape): RemoteModifier {
-        val constructor = clipModifierConstructor
-        return if (constructor != null) {
-            try {
-                val instance = constructor.newInstance(shape) as RemoteModifier.Element
-                this.then(instance)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to instantiate ClipModifier using cached constructor", e)
-                this.clip(shape)
-            }
-        } else {
-            this.clip(shape)
         }
     }
 
@@ -695,10 +590,15 @@ object SharedWidgetUi {
             drawRect(dummyPaint, size = RemoteSize(dummyArray[cruiseControl + offset], 0.rf))
         }
 
+        // TODO: b/533137513 - Remove this workaround once the player inflation bug is fixed.
+        // Dummy Box to force textColor resolution at root level (CanvasLayout) to prevent
+        // player pruning.
+        RemoteBox(modifier = RemoteModifier.size(0.rdp).background(textColor))
+
         val baseModifier = RemoteModifier.fillMaxSize()
             .padding(16.rdp)
-            .clipWithToken(RemoteRoundedCornerShape(cornerRadius))
-            .backgroundWithToken(backgroundColor)
+            .clip(RemoteRoundedCornerShape(cornerRadius))
+            .background(backgroundColor)
 
         val modifier = if (onClickAction != null) {
             baseModifier.clickable(onClickAction)

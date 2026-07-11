@@ -776,9 +776,10 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  unsets audio mirror for zone [value],");
         pw.println("\t  [value] must be a valid zone id");
         pw.println("\t  use --requestId to disable a request id instead");
-        pw.println("\tstart-fixed-activity displayId packageName activityName");
+        pw.printf("\t%s displayId packageName activityName\n",
+                COMMAND_START_FIXED_ACTIVITY_MODE);
         pw.println("\t  Start an Activity the specified display as fixed mode");
-        pw.println("\tstop-fixed-mode displayId");
+        pw.printf("\t%s displayId\n", COMMAND_STOP_FIXED_ACTIVITY_MODE);
         pw.println("\t  Stop fixed Activity mode for the given display. "
                 + "The Activity will not be restarted upon crash.");
         pw.println("\tenable-feature featureName");
