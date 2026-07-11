@@ -27,7 +27,7 @@
 
     <item target="bool/config_enableTopSystemBar" value="false"/>
     <item target="bool/config_enableBottomSystemBar" value="true"/>
-    <item target="bool/config_enableScalableUI" value="false"/>
+    <item target="bool/config_enableScalableUI" value="@bool/config_enableScalableUI"/>
     <item target="string/config_notificationPanelViewMediator" value="@string/config_notificationPanelViewMediator" />
 
     <item target="id/notifications" value="@id/notifications" />
@@ -39,6 +39,7 @@
     <item target="attr/intent" value="@attr/intent"/>
     <item target="attr/longIntent" value="@attr/longIntent"/>
     <item target="attr/componentNames" value="@attr/componentNames"/>
+    <item target="attr/panelNames" value="@attr/panelNames"/>
     <item target="attr/highlightWhenSelected" value="@attr/highlightWhenSelected"/>
     <item target="attr/categories" value="@attr/categories"/>
     <item target="attr/packages" value="@attr/packages"/>
@@ -90,6 +91,7 @@
     <item target="id/hvac_increase_button" value="@id/hvac_increase_button"/>
     <item target="id/control_center_nav" value="@id/control_center_nav"/>
     <item target="string/system_bar_control_center_label" value="@string/system_bar_control_center_label"/>
+    <item target="string/config_homePanelVisibilities" value="@string/config_homePanelVisibilities"/>
     <item target="dimen/system_bar_button_size" value="@dimen/system_bar_button_size"/>
     <item target="dimen/system_bar_button_padding" value="@dimen/system_bar_button_padding"/>
 
