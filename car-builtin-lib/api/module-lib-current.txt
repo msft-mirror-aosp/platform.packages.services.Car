@@ -421,10 +421,12 @@ package android.car.builtin.remotecompose {
     method @NonNull public String[] getNamedFloats();
     method @NonNull public String[] getNamedInts();
     method @NonNull public String[] getNamedLongs();
+    method @NonNull public String[] getNamedStrings();
     method public void invalidate();
     method public void setLocalColor(@NonNull String, int);
     method public void setLocalFloat(@NonNull String, float);
     method public void setLocalInt(@NonNull String, int);
+    method public void setLocalString(@NonNull String, @NonNull String);
     method public void setLong(@NonNull String, long);
   }
 
