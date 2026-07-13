@@ -3701,6 +3701,16 @@
         </receiver>
 
         <receiver
+            android:name="com.android.settings.bluetooth.quicksettings.auracast_mic.AuracastMicTileReceiver"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="com.android.settings.flags.add_auracast_mic_qs_tile"
+            tools:node="merge"
+            tools:replace="android:exported,android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </receiver>
+
+        <receiver
             android:name="com.android.settings.network.telephony.NetworkChangeNotification"
             android:enabled="false"
             android:exported="false"
