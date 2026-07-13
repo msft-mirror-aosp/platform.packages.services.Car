@@ -15,20 +15,27 @@
  */
 package com.google.android.car.kitchensink.camera2;
 
+import static com.google.android.car.kitchensink.camera2.SharedModeCameraPreviewManager.SharedModePreviewFlowType;
+
 import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
 import android.os.Bundle;
 import android.os.HandlerThread;
 import android.util.Log;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.fragment.app.FragmentActivity;
 
 import com.google.android.car.kitchensink.R;
@@ -46,11 +53,15 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
 
     protected final List<CheckBox> mSelectionCheckBoxList = new ArrayList<>();
 
+    protected final List<TextView> mCamFrameInfoTextViewList = new ArrayList<>();
+
     protected CameraManager mCameraManager;
 
     protected HandlerThread mSessionHandlerThread;
 
     protected boolean mIsPreviewStarted;
+
+    protected Spinner mPreviewFlowSelectionSpinner;
 
     /** Required method from subclasses to provide a tag to use for logging. */
     protected abstract String getTagForSubclass();
@@ -94,6 +105,17 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
         mSessionHandlerThread = new HandlerThread(getTagForSubclass() + "_session_thread");
         mSessionHandlerThread.start();
 
+        mPreviewFlowSelectionSpinner = findViewById(R.id.preview_flow_selector_spinner);
+        String[] previewFlowOptions = {
+            getString(R.string.camera2_shared_mode_preview_flow_option_surface_view),
+            getString(R.string.camera2_shared_mode_preview_flow_option_image_reader)
+        };
+        ArrayAdapter<String> adapter =
+                new ArrayAdapter<>(
+                        this, R.layout.camera2_preview_flow_spinner_item, previewFlowOptions);
+        adapter.setDropDownViewResource(R.layout.camera2_preview_flow_spinner_item);
+        mPreviewFlowSelectionSpinner.setAdapter(adapter);
+
         TextView processInfoText = findViewById(R.id.process_info_text);
         processInfoText.setText(
                 getString(R.string.camera2_client_label_with_pid, android.os.Process.myPid()));
@@ -103,6 +125,10 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
         mSharedModeSupportingCameraIds.addAll(retrieveConnectedSharedModeCameraIds());
 
         // Set up views only for the applicable connected cameras.
+        setupCameraViews();
+    }
+
+    private void setupCameraViews() {
         addEmptyCellPreviewsForConnectedCameras();
 
         // Create a connection to each applicable camera.
@@ -112,12 +138,37 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
                     "Setting up a connection to the camera with ID "
                             + mSharedModeSupportingCameraIds.get(cameraIdx));
 
+            String thisCameraId = mSharedModeSupportingCameraIds.get(cameraIdx);
             SharedModeCameraPreviewManager sharedModeCameraPreviewManager =
                     new SharedModeCameraPreviewManager(
-                            mSharedModeSupportingCameraIds.get(cameraIdx),
+                            thisCameraId,
                             mPreviewSurfaceViewList.get(cameraIdx),
                             mCameraManager,
                             mSessionHandlerThread);
+
+            TextView thisCamFrameInfoTextView = mCamFrameInfoTextViewList.get(cameraIdx);
+            sharedModeCameraPreviewManager.setExternalCaptureCallback(
+                    new CameraCaptureSession.CaptureCallback() {
+                        @Override
+                        public void onCaptureStarted(
+                                @NonNull CameraCaptureSession session,
+                                @NonNull CaptureRequest request,
+                                long timestamp,
+                                long frameNumber) {
+                            if (mIsPreviewStarted && (thisCamFrameInfoTextView != null)) {
+                                if (thisCamFrameInfoTextView.getVisibility() != View.VISIBLE) {
+                                    thisCamFrameInfoTextView.setVisibility(View.VISIBLE);
+                                }
+                                thisCamFrameInfoTextView.setText(
+                                        getString(
+                                                R.string.camera2_shared_mode_frame_info,
+                                                thisCameraId,
+                                                frameNumber,
+                                                timestamp));
+                            }
+                        }
+                    });
+
             mSharedModeCameraPreviewManagerList.add(sharedModeCameraPreviewManager);
         }
     }
@@ -256,6 +307,9 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
 
         SurfaceView surfaceView = (SurfaceView) previewLayout.findViewById(R.id.preview_surface);
         mPreviewSurfaceViewList.add(surfaceView);
+
+        TextView frameInfoTextView = (TextView) previewLayout.findViewById(R.id.frame_info_text);
+        mCamFrameInfoTextViewList.add(frameInfoTextView);
     }
 
     protected void startSharedCameraPreviews() {
@@ -281,6 +335,8 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
         }
 
         ArrayList<String> camerasWithPreviewStarted = new ArrayList<>();
+        @SharedModePreviewFlowType
+        int selectedFlow = mPreviewFlowSelectionSpinner.getSelectedItemPosition();
 
         // Start previews depending on the selected cameras.
         for (int thisCamIdx = 0; thisCamIdx < mSharedModeSupportingCameraIds.size(); thisCamIdx++) {
@@ -288,6 +344,7 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
                 String thisCameraId = mSharedModeSupportingCameraIds.get(thisCamIdx);
                 SharedModeCameraPreviewManager thisCameraPreviewManager =
                         mSharedModeCameraPreviewManagerList.get(thisCamIdx);
+                thisCameraPreviewManager.setPreviewFlow(selectedFlow);
                 // Before starting streaming, ensure that the camera has been opened.
                 if (!thisCameraPreviewManager.isCameraCurrentlyOpen()) {
                     boolean openSuccess = thisCameraPreviewManager.openSharedCamera();
@@ -315,6 +372,7 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
 
         if (!camerasWithPreviewStarted.isEmpty()) {
             mIsPreviewStarted = true;
+            mPreviewFlowSelectionSpinner.setEnabled(false);
 
             // Disable the checkboxes while the preview is being shown.
             for (int thisCamIdx = 0;
@@ -339,29 +397,60 @@ public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivi
 
         // Stop all active previews, and close the cameras as well.
         for (int thisCamIdx = 0; thisCamIdx < mSharedModeSupportingCameraIds.size(); thisCamIdx++) {
-            if (mSelectionCheckBoxList.get(thisCamIdx).isChecked()) {
-                SharedModeCameraPreviewManager thisCamPreviewManager =
-                        mSharedModeCameraPreviewManagerList.get(thisCamIdx);
-                try {
-                    thisCamPreviewManager.stopSession();
-                    thisCamPreviewManager.closeCamera();
-                } catch (Exception e) {
-                    Log.e(
-                            getTagForSubclass(),
-                            "Failed to stop the session or close camera "
-                                    + mSharedModeSupportingCameraIds.get(thisCamIdx),
-                            e);
-                    thisCamPreviewManager.releaseResources();
+            SharedModeCameraPreviewManager thisCamPreviewManager =
+                    mSharedModeCameraPreviewManagerList.get(thisCamIdx);
+            try {
+                thisCamPreviewManager.releaseResources();
+            } catch (Exception e) {
+                Log.e(
+                        getTagForSubclass(),
+                        "Failed to stop the session or close camera "
+                                + mSharedModeSupportingCameraIds.get(thisCamIdx),
+                        e);
+            }
+        }
+
+        recreateCameraStreamingViews();
+
+        mPreviewFlowSelectionSpinner.setEnabled(true);
+        mIsPreviewStarted = false;
+    }
+
+    private void recreateCameraStreamingViews() {
+        // Persist the camera selection state across streaming sessions.
+        List<String> selectedCameraIds = new ArrayList<>();
+        for (int i = 0; i < mSharedModeSupportingCameraIds.size(); i++) {
+            if (i < mSelectionCheckBoxList.size()) {
+                CheckBox thisSelectionCheckBox = mSelectionCheckBoxList.get(i);
+                if (thisSelectionCheckBox.isChecked()) {
+                    selectedCameraIds.add(mSharedModeSupportingCameraIds.get(i));
                 }
             }
         }
 
-        // Re-enable the checkboxes.
-        for (CheckBox thisCheckbox : mSelectionCheckBoxList) {
-            thisCheckbox.setEnabled(true);
+        LinearLayout previewRoot = findViewById(R.id.preview_root);
+        if (previewRoot != null) {
+            previewRoot.removeAllViews();
         }
 
-        mIsPreviewStarted = false;
+        mSharedModeCameraPreviewManagerList.clear();
+        mSelectionCheckBoxList.clear();
+        mPreviewSurfaceViewList.clear();
+        mCamFrameInfoTextViewList.clear();
+
+        // Re-initialize the views, along with the preview manager and other relevant UI.
+        setupCameraViews();
+
+        // For any cameras that were previously selected, restore that state.
+        for (int i = 0; i < mSharedModeSupportingCameraIds.size(); i++) {
+            String cameraId = mSharedModeSupportingCameraIds.get(i);
+            if (i < mSelectionCheckBoxList.size()) {
+                if (selectedCameraIds.contains(cameraId)) {
+                    CheckBox thisCameraSelectionCheckBox = mSelectionCheckBoxList.get(i);
+                    thisCameraSelectionCheckBox.setChecked(true);
+                }
+            }
+        }
     }
 
     @Override

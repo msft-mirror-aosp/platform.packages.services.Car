@@ -557,6 +557,10 @@
     <string name="camera2_selection_checkbox" translatable="false">Camera ID: %1$s</string>
     <string name="camera2_no_cameras_selected" translatable="false">No cameras were selected</string>
     <string name="camera2_client_label_with_pid" translatable="false">Camera client (PID: %1$s)</string>
+    <string name="camera2_shared_mode_preview_flow_label" translatable="false">Surface Type:</string>
+    <string name="camera2_shared_mode_preview_flow_option_surface_view" translatable="false">Surface View</string>
+    <string name="camera2_shared_mode_preview_flow_option_image_reader" translatable="false">Image Reader</string>
+    <string name="camera2_shared_mode_frame_info" translatable="false">Cam: %1$s | Frame: %2$d | TS: %3$d ns</string>
 
     <!-- Data Subscription -->
     <string name="data_subscription_inactive" translatable="false">Inactive</string>
