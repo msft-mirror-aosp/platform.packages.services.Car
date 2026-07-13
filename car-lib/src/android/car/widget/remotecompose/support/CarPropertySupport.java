@@ -19,7 +19,6 @@ package android.car.widget.remotecompose.support;
 import android.annotation.Hide;
 import android.annotation.NonNull;
 import android.car.Car;
-import android.car.VehicleAreaDoor;
 import android.car.VehicleAreaSeat;
 import android.car.VehicleAreaType;
 import android.car.VehiclePropertyIds;
@@ -42,6 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Extension to bridge Car Properties to RemoteCompose.
@@ -54,55 +54,6 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
             || BuildHelper.isEngBuild();
     private static final long GET_PROPERTIES_ASYNC_TIMEOUT_MS = 2000L;
 
-    // Friendly zone suffixes used in Remote Compose layout variables (e.g., "rear_left", "driver")
-    private static final String ZONE_GLOBAL = "global";
-    private static final String ZONE_DRIVER = "driver";
-    private static final String ZONE_PASSENGER = "passenger";
-    private static final String ZONE_REAR_LEFT = "rear_left";
-    private static final String ZONE_REAR_RIGHT = "rear_right";
-
-    private static final String ZONE_ROW2_LEFT = "row2_left";
-    private static final String ZONE_ROW2_RIGHT = "row2_right";
-    private static final String ZONE_ROW2_CENTER = "row2_center";
-    private static final String ZONE_DOOR_HOOD = "hood";
-    private static final String ZONE_DOOR_REAR = "rear";
-
-    private static final String ZONE_ROW3_LEFT = "row3_left";
-    private static final String ZONE_ROW3_RIGHT = "row3_right";
-    private static final String ZONE_ROW3_CENTER = "row3_center";
-
-    // Strict AOSP physical area names supported for compatibility/strictness
-    // (e.g., "seat_row_2_left")
-    private static final String CONST_SEAT_ROW_1_LEFT = "seat_row_1_left";
-    private static final String CONST_SEAT_ROW_1_RIGHT = "seat_row_1_right";
-    private static final String CONST_SEAT_ROW_1_CENTER = "seat_row_1_center";
-    private static final String CONST_SEAT_ROW_2_LEFT = "seat_row_2_left";
-    private static final String CONST_SEAT_ROW_2_RIGHT = "seat_row_2_right";
-    private static final String CONST_SEAT_ROW_2_CENTER = "seat_row_2_center";
-    private static final String CONST_SEAT_ROW_3_LEFT = "seat_row_3_left";
-    private static final String CONST_SEAT_ROW_3_RIGHT = "seat_row_3_right";
-    private static final String CONST_SEAT_ROW_3_CENTER = "seat_row_3_center";
-
-    private static final String CONST_DOOR_ROW_1_LEFT = "door_row_1_left";
-    private static final String CONST_DOOR_ROW_1_RIGHT = "door_row_1_right";
-    private static final String CONST_DOOR_ROW_2_LEFT = "door_row_2_left";
-    private static final String CONST_DOOR_ROW_2_RIGHT = "door_row_2_right";
-    private static final String CONST_DOOR_ROW_3_LEFT = "door_row_3_left";
-    private static final String CONST_DOOR_ROW_3_RIGHT = "door_row_3_right";
-    private static final String CONST_DOOR_HOOD = "door_hood";
-    private static final String CONST_DOOR_REAR = "door_rear";
-
-    /**
-     * Internal metadata structure defining vehicle property mapping attributes.
-     *
-     * @param id the VHAL property ID.
-     * @param permission the required Android permission.
-     * @param areaType the vehicle area type.
-     */
-    @Hide
-    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
-    public record PropertyInfo(int id, String permission, int areaType) {}
-
     /**
      * Retrieves the corresponding {@link PropertyInfo} metadata for a given variable name.
      *
@@ -110,102 +61,10 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
      * @return the resolved {@link PropertyInfo}, or {@code null} if not supported.
      */
     @Hide
-    @VisibleForTesting(visibility = VisibleForTesting.Visibility.PACKAGE)
+    @VisibleForTesting
     public static PropertyInfo getPropertyInfo(String varName) {
-        return sMapping.get(varName);
+        return CarPropertyMapping.getMapping(varName);
     }
-
-    private static final Map<String, PropertyInfo> sMapping = Map.ofEntries(
-            Map.entry("car.vhal.ev_battery_level", new PropertyInfo(
-                    VehiclePropertyIds.EV_BATTERY_LEVEL, Car.PERMISSION_ENERGY,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.fuel_level", new PropertyInfo(
-                    VehiclePropertyIds.FUEL_LEVEL, Car.PERMISSION_ENERGY,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.range_remaining", new PropertyInfo(
-                    VehiclePropertyIds.RANGE_REMAINING, Car.PERMISSION_ENERGY,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.speed_display", new PropertyInfo(
-                    VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY, Car.PERMISSION_SPEED,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.speed", new PropertyInfo(
-                    VehiclePropertyIds.PERF_VEHICLE_SPEED, Car.PERMISSION_SPEED,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.current_gear", new PropertyInfo(
-                    VehiclePropertyIds.CURRENT_GEAR, Car.PERMISSION_POWERTRAIN,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.gear_selection", new PropertyInfo(
-                    VehiclePropertyIds.GEAR_SELECTION, Car.PERMISSION_POWERTRAIN,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.ev_charge_time_remaining", new PropertyInfo(
-                    VehiclePropertyIds.EV_CHARGE_TIME_REMAINING, Car.PERMISSION_ENERGY,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.hvac_temperature_set", new PropertyInfo(
-                    VehiclePropertyIds.HVAC_TEMPERATURE_SET,
-                    Car.PERMISSION_CONTROL_CAR_CLIMATE,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_SEAT)),
-            Map.entry("car.vhal.hvac_ac_on", new PropertyInfo(
-                    VehiclePropertyIds.HVAC_AC_ON, Car.PERMISSION_CONTROL_CAR_CLIMATE,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_SEAT)),
-            Map.entry("car.vhal.hvac_auto_on", new PropertyInfo(
-                    VehiclePropertyIds.HVAC_AUTO_ON, Car.PERMISSION_CONTROL_CAR_CLIMATE,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_SEAT)),
-            Map.entry("car.vhal.hvac_power_on", new PropertyInfo(
-                    VehiclePropertyIds.HVAC_POWER_ON, Car.PERMISSION_CONTROL_CAR_CLIMATE,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_SEAT)),
-            Map.entry("car.vhal.outside_temperature", new PropertyInfo(
-                    VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE,
-                    Car.PERMISSION_EXTERIOR_ENVIRONMENT,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL)),
-            Map.entry("car.vhal.door_lock", new PropertyInfo(
-                    VehiclePropertyIds.DOOR_LOCK, Car.PERMISSION_CONTROL_CAR_DOORS,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_DOOR)),
-            Map.entry("car.vhal.cruise_control_enabled", new PropertyInfo(
-                    VehiclePropertyIds.CRUISE_CONTROL_ENABLED,
-                    Car.PERMISSION_READ_ADAS_SETTINGS,
-                    VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL))
-    );
-
-    // Maps seat zone tokens to physical area IDs
-    private static final Map<String, Integer> sSeatAreaMapping = Map.ofEntries(
-            Map.entry(ZONE_REAR_LEFT, VehicleAreaSeat.SEAT_ROW_2_LEFT),
-            Map.entry(ZONE_ROW2_LEFT, VehicleAreaSeat.SEAT_ROW_2_LEFT),
-            Map.entry(CONST_SEAT_ROW_2_LEFT, VehicleAreaSeat.SEAT_ROW_2_LEFT),
-            Map.entry(ZONE_REAR_RIGHT, VehicleAreaSeat.SEAT_ROW_2_RIGHT),
-            Map.entry(ZONE_ROW2_RIGHT, VehicleAreaSeat.SEAT_ROW_2_RIGHT),
-            Map.entry(CONST_SEAT_ROW_2_RIGHT, VehicleAreaSeat.SEAT_ROW_2_RIGHT),
-            Map.entry(ZONE_ROW2_CENTER, VehicleAreaSeat.SEAT_ROW_2_CENTER),
-            Map.entry(CONST_SEAT_ROW_2_CENTER, VehicleAreaSeat.SEAT_ROW_2_CENTER),
-            Map.entry(ZONE_ROW3_LEFT, VehicleAreaSeat.SEAT_ROW_3_LEFT),
-            Map.entry(CONST_SEAT_ROW_3_LEFT, VehicleAreaSeat.SEAT_ROW_3_LEFT),
-            Map.entry(ZONE_ROW3_RIGHT, VehicleAreaSeat.SEAT_ROW_3_RIGHT),
-            Map.entry(CONST_SEAT_ROW_3_RIGHT, VehicleAreaSeat.SEAT_ROW_3_RIGHT),
-            Map.entry(ZONE_ROW3_CENTER, VehicleAreaSeat.SEAT_ROW_3_CENTER),
-            Map.entry(CONST_SEAT_ROW_3_CENTER, VehicleAreaSeat.SEAT_ROW_3_CENTER),
-            Map.entry(CONST_SEAT_ROW_1_LEFT, VehicleAreaSeat.SEAT_ROW_1_LEFT),
-            Map.entry(CONST_SEAT_ROW_1_RIGHT, VehicleAreaSeat.SEAT_ROW_1_RIGHT),
-            Map.entry(CONST_SEAT_ROW_1_CENTER, VehicleAreaSeat.SEAT_ROW_1_CENTER)
-    );
-
-    // Maps door zone tokens to physical area IDs
-    private static final Map<String, Integer> sDoorAreaMapping = Map.ofEntries(
-            Map.entry(ZONE_REAR_LEFT, VehicleAreaDoor.DOOR_ROW_2_LEFT),
-            Map.entry(ZONE_ROW2_LEFT, VehicleAreaDoor.DOOR_ROW_2_LEFT),
-            Map.entry(CONST_DOOR_ROW_2_LEFT, VehicleAreaDoor.DOOR_ROW_2_LEFT),
-            Map.entry(ZONE_REAR_RIGHT, VehicleAreaDoor.DOOR_ROW_2_RIGHT),
-            Map.entry(ZONE_ROW2_RIGHT, VehicleAreaDoor.DOOR_ROW_2_RIGHT),
-            Map.entry(CONST_DOOR_ROW_2_RIGHT, VehicleAreaDoor.DOOR_ROW_2_RIGHT),
-            Map.entry(ZONE_ROW3_LEFT, VehicleAreaDoor.DOOR_ROW_3_LEFT),
-            Map.entry(CONST_DOOR_ROW_3_LEFT, VehicleAreaDoor.DOOR_ROW_3_LEFT),
-            Map.entry(ZONE_ROW3_RIGHT, VehicleAreaDoor.DOOR_ROW_3_RIGHT),
-            Map.entry(CONST_DOOR_ROW_3_RIGHT, VehicleAreaDoor.DOOR_ROW_3_RIGHT),
-            Map.entry(ZONE_DOOR_HOOD, VehicleAreaDoor.DOOR_HOOD),
-            Map.entry(CONST_DOOR_HOOD, VehicleAreaDoor.DOOR_HOOD),
-            Map.entry(ZONE_DOOR_REAR, VehicleAreaDoor.DOOR_REAR),
-            Map.entry(CONST_DOOR_REAR, VehicleAreaDoor.DOOR_REAR),
-            Map.entry(CONST_DOOR_ROW_1_LEFT, VehicleAreaDoor.DOOR_ROW_1_LEFT),
-            Map.entry(CONST_DOOR_ROW_1_RIGHT, VehicleAreaDoor.DOOR_ROW_1_RIGHT)
-    );
 
     private record PropertyKey(int propId, int areaId) {}
 
@@ -252,6 +111,7 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                 mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_LEFT;
             } else {
                 mDriverSeatId = -1; // Reset to undefined on invalid VHAL value
+                mPassengerSeatId = -1;
             }
         } catch (Exception e) {
             if (DEBUG) {
@@ -440,25 +300,26 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         VarAndZone resolved = resolveBaseVarAndZone(varName);
         if (resolved == null) return;
 
-        PropertyInfo info = sMapping.get(resolved.baseVarName());
+        PropertyInfo info = CarPropertyMapping.getMapping(resolved.baseVarName());
         if (info == null) return;
 
+        String requiredPermission = mCarPropertyManager.getReadPermission(info.id());
+
         // Check host permission
-        if (context.checkSelfPermission(info.permission()) != PackageManager.PERMISSION_GRANTED) {
+        if (!checkPermissionCondition(context, requiredPermission)) {
             if (DEBUG) {
-                Log.w(TAG, "Host missing permission " + info.permission() + " for property "
-                        + varName);
+                Log.w(TAG, "Host missing required permission: " + requiredPermission
+                        + " for property " + varName);
             }
             return;
         }
 
         // Check provider permission
         PackageManager pm = context.getPackageManager();
-        if (pm.checkPermission(info.permission(), mProviderPackage)
-                != PackageManager.PERMISSION_GRANTED) {
+        if (!checkPermissionCondition(pm, requiredPermission, mProviderPackage)) {
             if (DEBUG) {
-                Log.w(TAG, "Provider " + mProviderPackage + " missing permission "
-                        + info.permission() + " for property " + varName);
+                Log.w(TAG, "Provider " + mProviderPackage + " missing required permission: "
+                        + requiredPermission + " for property " + varName);
             }
             return;
         }
@@ -477,7 +338,8 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                 : CarPropertyManager.SENSOR_RATE_ONCHANGE;
 
         // Resolve target VHAL Area ID for this variable
-        int resolvedAreaId = resolveAreaId(info, resolved.zoneToken());
+        int resolvedAreaId = CarPropertyMapping.resolveAreaId(
+                config.getAreaType(), resolved.zoneToken(), mDriverSeatId, mPassengerSeatId);
         if (resolvedAreaId == -1) {
             if (DEBUG) {
                 Log.w(TAG, "Failed to resolve area ID for variable: " + varName);
@@ -519,76 +381,16 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
     private record VarAndZone(String baseVarName, String zoneToken) {}
 
     private VarAndZone resolveBaseVarAndZone(String varName) {
-        if (sMapping.containsKey(varName)) {
-            return new VarAndZone(varName, ZONE_GLOBAL);
+        if (CarPropertyMapping.containsMapping(varName)) {
+            return new VarAndZone(varName, CarPropertyMapping.ZONE_GLOBAL);
         }
-        for (String baseKey : sMapping.keySet()) {
+        for (String baseKey : CarPropertyMapping.getMappingKeys()) {
             if (varName.startsWith(baseKey + ".")) {
                 String suffix = varName.substring(baseKey.length() + 1);
                 return new VarAndZone(baseKey, suffix);
             }
         }
         return null;
-    }
-
-    private int resolveAreaId(PropertyInfo info, String zoneToken) {
-        int areaType = info.areaType();
-        if (areaType == VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL) {
-            return 0;
-        }
-
-        String normalized = (zoneToken == null || zoneToken.isEmpty()
-                || zoneToken.equalsIgnoreCase(ZONE_GLOBAL))
-                ? ZONE_DRIVER : zoneToken.toLowerCase();
-
-        if (areaType == VehicleAreaType.VEHICLE_AREA_TYPE_SEAT) {
-            return resolveSeatAreaId(normalized);
-        } else if (areaType == VehicleAreaType.VEHICLE_AREA_TYPE_DOOR) {
-            return resolveDoorAreaId(normalized);
-        }
-        return -1;
-    }
-
-    private int resolveSeatAreaId(String normalized) {
-        if (normalized.equals(ZONE_DRIVER)) {
-            if (mDriverSeatId == -1) {
-                Log.w(TAG, "Driver VHAL zone requested, but vehicle layout is UNDEFINED. "
-                        + "Rejecting token.");
-                return -1;
-            }
-            return mDriverSeatId;
-        }
-        if (normalized.equals(ZONE_PASSENGER)) {
-            if (mPassengerSeatId == -1) {
-                Log.w(TAG, "Passenger VHAL zone requested, but vehicle layout is UNDEFINED. "
-                        + "Rejecting token.");
-                return -1;
-            }
-            return mPassengerSeatId;
-        }
-        return sSeatAreaMapping.getOrDefault(normalized, -1);
-    }
-
-    private int resolveDoorAreaId(String normalized) {
-        if (normalized.equals(ZONE_DRIVER)) {
-            if (mDriverSeatId == -1) {
-                Log.w(TAG, "Driver VHAL zone requested, but vehicle layout is UNDEFINED. "
-                        + "Rejecting token.");
-                return -1;
-            }
-            return (mDriverSeatId == VehicleAreaSeat.SEAT_ROW_1_RIGHT)
-                    ? VehicleAreaDoor.DOOR_ROW_1_RIGHT : VehicleAreaDoor.DOOR_ROW_1_LEFT;
-        }
-        if (normalized.equals(ZONE_PASSENGER)) {
-            if (mPassengerSeatId == -1) {
-                Log.w(TAG, "Passenger VHAL zone requested, but vehicle layout is UNDEFINED. "
-                        + "Rejecting token.");
-                return -1;
-            }
-            return (mPassengerSeatId == VehicleAreaSeat.SEAT_ROW_1_RIGHT)
-                    ? VehicleAreaDoor.DOOR_ROW_1_RIGHT : VehicleAreaDoor.DOOR_ROW_1_LEFT;
-        }
-        return sDoorAreaMapping.getOrDefault(normalized, -1);
     }
 
     private static int getSupportedAreaId(CarPropertyConfig<?> config, int areaId) {
@@ -620,5 +422,53 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         mCarPropertyManager = null;
         mBridge = null;
         mKeyToVarName.clear();
+    }
+
+    private static boolean checkPermissionCondition(Context context, String permissionCondition) {
+        return checkPermissionCondition(permissionCondition,
+                permission -> context.checkSelfPermission(permission)
+                        == PackageManager.PERMISSION_GRANTED);
+    }
+
+    private static boolean checkPermissionCondition(PackageManager pm,
+            String permissionCondition, String providerPackage) {
+        return checkPermissionCondition(permissionCondition,
+                permission -> pm.checkPermission(permission, providerPackage)
+                        == PackageManager.PERMISSION_GRANTED);
+    }
+
+    /**
+     * Evaluates a permission condition string.
+     * Note: This parser assumes the condition is strictly formatted by the system as either:
+     * 1. A single permission (e.g. "android.car.permission.CAR_MILEAGE")
+     * 2. A flat OR condition (e.g. "(PERM_A || PERM_B)")
+     * 3. A flat AND condition (e.g. "(PERM_A && PERM_B)")
+     * Mixed operators or nested parentheses are not supported.
+     */
+    private static boolean checkPermissionCondition(String permissionCondition,
+            Predicate<String> checkFunction) {
+        if (permissionCondition == null || permissionCondition.isEmpty()) {
+            return true;
+        }
+        String clean = permissionCondition.replace("(", "").replace(")", "").trim();
+        if (clean.contains("||")) {
+            String[] parts = clean.split("\\|\\|");
+            for (String part : parts) {
+                if (checkFunction.test(part.trim())) {
+                    return true;
+                }
+            }
+            return false;
+        } else if (clean.contains("&&")) {
+            String[] parts = clean.split("&&");
+            for (String part : parts) {
+                if (!checkFunction.test(part.trim())) {
+                    return false;
+                }
+            }
+            return true;
+        } else {
+            return checkFunction.test(clean);
+        }
     }
 }
