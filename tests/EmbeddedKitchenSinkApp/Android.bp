@@ -126,6 +126,7 @@ android_app {
     libs: [
         "android.car",
         "token-shared-lib-prebuilt",
+        "com.android.extensions.appfunctions.stubs",
     ],
 
     required: [
