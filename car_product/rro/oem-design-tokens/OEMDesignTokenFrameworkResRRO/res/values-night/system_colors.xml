@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 The Android Open Source Project
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources>
+    <color name="system_accent1_0">@color/color_primary_palette_100</color>
+    <color name="system_accent1_10">@color/color_primary_palette_99</color>
+    <color name="system_accent1_100">@color/color_primary_palette_90</color>
+    <color name="system_accent1_1000">@color/color_primary_palette_0</color>
+    <color name="system_accent1_200">@color/color_primary_palette_80</color>
+    <color name="system_accent1_300">@color/color_primary_palette_70</color>
+    <color name="system_accent1_400">@color/color_primary_palette_60</color>
+    <color name="system_accent1_50">@color/color_primary_palette_95</color>
+    <color name="system_accent1_500">@color/color_primary_palette_50</color>
+    <color name="system_accent1_600">@color/color_primary_palette_40</color>
+    <color name="system_accent1_700">@color/color_primary_palette_30</color>
+    <color name="system_accent1_800">@color/color_primary_palette_20</color>
+    <color name="system_accent1_900">@color/color_primary_palette_10</color>
+    <color name="system_accent2_0">@color/color_secondary_palette_100</color>
+    <color name="system_accent2_10">@color/color_secondary_palette_99</color>
+    <color name="system_accent2_100">@color/color_secondary_palette_90</color>
+    <color name="system_accent2_1000">@color/color_secondary_palette_0</color>
+    <color name="system_accent2_200">@color/color_secondary_palette_80</color>
+    <color name="system_accent2_300">@color/color_secondary_palette_70</color>
+    <color name="system_accent2_400">@color/color_secondary_palette_60</color>
+    <color name="system_accent2_50">@color/color_secondary_palette_95</color>
+    <color name="system_accent2_500">@color/color_secondary_palette_50</color>
+    <color name="system_accent2_600">@color/color_secondary_palette_40</color>
+    <color name="system_accent2_700">@color/color_secondary_palette_30</color>
+    <color name="system_accent2_800">@color/color_secondary_palette_20</color>
+    <color name="system_accent2_900">@color/color_secondary_palette_10</color>
+    <color name="system_accent3_0">@color/color_tertiary_palette_100</color>
+    <color name="system_accent3_10">@color/color_tertiary_palette_99</color>
+    <color name="system_accent3_100">@color/color_tertiary_palette_90</color>
+    <color name="system_accent3_1000">@color/color_tertiary_palette_0</color>
+    <color name="system_accent3_200">@color/color_tertiary_palette_80</color>
+    <color name="system_accent3_300">@color/color_tertiary_palette_70</color>
+    <color name="system_accent3_400">@color/color_tertiary_palette_60</color>
+    <color name="system_accent3_50">@color/color_tertiary_palette_95</color>
+    <color name="system_accent3_500">@color/color_tertiary_palette_50</color>
+    <color name="system_accent3_600">@color/color_tertiary_palette_40</color>
+    <color name="system_accent3_700">@color/color_tertiary_palette_30</color>
+    <color name="system_accent3_800">@color/color_tertiary_palette_20</color>
+    <color name="system_accent3_900">@color/color_tertiary_palette_10</color>
+    <color name="system_error_0">@color/color_error_palette_100</color>
+    <color name="system_error_10">@color/color_error_palette_99</color>
+    <color name="system_error_100">@color/color_error_palette_90</color>
+    <color name="system_error_1000">@color/color_error_palette_0</color>
+    <color name="system_error_200">@color/color_error_palette_80</color>
+    <color name="system_error_300">@color/color_error_palette_70</color>
+    <color name="system_error_400">@color/color_error_palette_60</color>
+    <color name="system_error_50">@color/color_error_palette_95</color>
+    <color name="system_error_500">@color/color_error_palette_50</color>
+    <color name="system_error_600">@color/color_error_palette_40</color>
+    <color name="system_error_700">@color/color_error_palette_30</color>
+    <color name="system_error_800">@color/color_error_palette_20</color>
+    <color name="system_error_900">@color/color_error_palette_10</color>
+    <color name="system_neutral1_0">@color/color_neutral_palette_100</color>
+    <color name="system_neutral1_10">@color/color_neutral_palette_99</color>
+    <color name="system_neutral1_100">@color/color_neutral_palette_90</color>
+    <color name="system_neutral1_1000">@color/color_neutral_palette_0</color>
+    <color name="system_neutral1_200">@color/color_neutral_palette_80</color>
+    <color name="system_neutral1_300">@color/color_neutral_palette_70</color>
+    <color name="system_neutral1_400">@color/color_neutral_palette_60</color>
+    <color name="system_neutral1_50">@color/color_neutral_palette_95</color>
+    <color name="system_neutral1_500">@color/color_neutral_palette_50</color>
+    <color name="system_neutral1_600">@color/color_neutral_palette_40</color>
+    <color name="system_neutral1_700">@color/color_neutral_palette_30</color>
+    <color name="system_neutral1_800">@color/color_neutral_palette_20</color>
+    <color name="system_neutral1_900">@color/color_neutral_palette_10</color>
+    <color name="system_neutral2_0">@color/color_neutral_variant_palette_100</color>
+    <color name="system_neutral2_10">@color/color_neutral_variant_palette_99</color>
+    <color name="system_neutral2_100">@color/color_neutral_variant_palette_90</color>
+    <color name="system_neutral2_1000">@color/color_neutral_variant_palette_0</color>
+    <color name="system_neutral2_200">@color/color_neutral_variant_palette_80</color>
+    <color name="system_neutral2_300">@color/color_neutral_variant_palette_70</color>
+    <color name="system_neutral2_400">@color/color_neutral_variant_palette_60</color>
+    <color name="system_neutral2_50">@color/color_neutral_variant_palette_95</color>
+    <color name="system_neutral2_500">@color/color_neutral_variant_palette_50</color>
+    <color name="system_neutral2_600">@color/color_neutral_variant_palette_40</color>
+    <color name="system_neutral2_700">@color/color_neutral_variant_palette_30</color>
+    <color name="system_neutral2_800">@color/color_neutral_variant_palette_20</color>
+    <color name="system_neutral2_900">@color/color_neutral_variant_palette_10</color>
+</resources>

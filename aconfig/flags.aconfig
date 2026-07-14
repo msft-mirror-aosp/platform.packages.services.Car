@@ -398,14 +398,6 @@ flag {
   bug: "331282711"
 }
 
-# CarInputService
-flag {
-  name: "car_input_start_btpairing_lptt"
-  namespace: "car_framework"
-  description: "Start BT pairing form long press PTT"
-  bug: "352562350"
-}
-
 # 3P VHAL Property Strategy
 flag {
     name: "vehicle_property_remove_system_api_tags"

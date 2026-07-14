@@ -1426,7 +1426,23 @@
             android:enabled="false"
             android:exported="false"
             tools:node="merge"
-            tools:replace="android:exported">
+            tools:replace="android:exported,android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity android:name="com.android.settings.Settings$AudioStreamsQrScanActivity"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported,android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity android:name="com.android.settings.Settings$AudioStreamDetailActivity"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported,android:enabled">
             <intent-filter tools:node="removeAll"/>
         </activity>
 
@@ -3532,7 +3548,17 @@
             android:name="com.android.settings.Settings$ControlAutoSimPinManagementActivity"
             android:enabled="false"
             android:exported="false"
-            android:featureFlag="android.security.auto_sim_pin_management"
+            android:featureFlag="android.security.enable_auto_sim_pin_ui"
+            tools:node="merge"
+            tools:replace="android:exported, android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
+            android:name="com.android.settings.Settings$ProtectSimPrimaryScreenActivity"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="com.android.settings.flags.protect_sim_primary_screen"
             tools:node="merge"
             tools:replace="android:exported, android:enabled">
             <intent-filter tools:node="removeAll"/>
