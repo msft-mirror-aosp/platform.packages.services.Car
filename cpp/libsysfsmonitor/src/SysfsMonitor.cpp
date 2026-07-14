@@ -19,7 +19,6 @@
 
 #include "SysfsMonitor.h"
 
-#include <android-base/stringprintf.h>
 #include <log/log.h>
 
 #include <sys/epoll.h>
@@ -28,7 +27,6 @@ namespace {
 
 using ::android::base::Error;
 using ::android::base::Result;
-using ::android::base::StringPrintf;
 
 // The maximum number of sysfs files to monitor.
 constexpr int32_t EPOLL_MAX_EVENTS = 10;
@@ -76,10 +74,10 @@ Result<void> SysfsMonitor::release() {
 
 Result<void> SysfsMonitor::registerFd(int32_t fd) {
     if (fd < 0) {
-        return Error() << StringPrintf("fd(%d) is invalid", fd);
+        return Error() << "fd(" << fd << ") is invalid";
     }
     if (mMonitoringFds.count(fd) > 0) {
-        return Error() << StringPrintf("fd(%d) is already being monitored", fd);
+        return Error() << "fd(" << fd << ") is already being monitored";
     }
     if (mMonitoringFds.size() == EPOLL_MAX_EVENTS) {
         return Error() << "Cannot monitor more than " << EPOLL_MAX_EVENTS << " sysfs files";
@@ -88,8 +86,7 @@ Result<void> SysfsMonitor::registerFd(int32_t fd) {
     eventItem.events = EPOLLIN | EPOLLPRI | EPOLLET;
     eventItem.data.fd = fd;
     if (int result = epoll_ctl(mEpollFd.get(), EPOLL_CTL_ADD, fd, &eventItem); result != 0) {
-        return Error() << StringPrintf("Failed to add fd(%d) to epoll instance: errno = %d", fd,
-                                       errno);
+        return Error() << "Failed to add fd(" << fd << ") to epoll instance: errno = " << errno;
     }
     mMonitoringFds.insert(fd);
     return {};
@@ -97,10 +94,10 @@ Result<void> SysfsMonitor::registerFd(int32_t fd) {
 
 Result<void> SysfsMonitor::unregisterFd(int32_t fd) {
     if (fd < 0) {
-        return Error() << StringPrintf("fd(%d) is invalid", fd);
+        return Error() << "fd(" << fd << ") is invalid";
     }
     if (mMonitoringFds.count(fd) == 0) {
-        return Error() << StringPrintf("fd(%d) is not being monitored", fd);
+        return Error() << "fd(" << fd << ") is not being monitored";
     }
     // Even when epoll_ctl() fails, we proceed to handle the request.
     if (epoll_ctl(mEpollFd.get(), EPOLL_CTL_DEL, fd, /*event=*/nullptr)) {
