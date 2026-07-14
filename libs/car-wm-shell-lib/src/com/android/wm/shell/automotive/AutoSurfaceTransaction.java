@@ -88,8 +88,13 @@ public class AutoSurfaceTransaction {
      * using a {@link SurfaceSyncGroup} and updates the state of all affected {@link AutoDecor}s.
      */
     public void apply() {
-        mSurfaceSyncGroup.addTransaction(mTransaction);
-        mSurfaceSyncGroup.markSyncReady();
+        if (mSurfaceSyncGroup != null && mTransaction != null) {
+            mSurfaceSyncGroup.addTransaction(mTransaction);
+            mSurfaceSyncGroup.markSyncReady();
+        } else {
+            Slogf.w(TAG, "Skipping SurfaceSyncGroup synchronization in apply: "
+                    + "mSurfaceSyncGroup=%s, mTransaction=%s", mSurfaceSyncGroup, mTransaction);
+        }
         // Update all the Decors state
         for (Map.Entry<AutoDecor, AutoDecorPendingChanges> entry : mPendingAutoDecors.entrySet()) {
             AutoDecor decor = entry.getKey();
@@ -106,8 +111,12 @@ public class AutoSurfaceTransaction {
 
         mPendingAutoDecors.clear();
         mPendingTaskStackChanges.clear();
-        mSurfaceSyncGroup = new SurfaceSyncGroup(getTransactionName());
-        mTransaction = new SurfaceControl.Transaction();
+        if (mSurfaceSyncGroup != null) {
+            mSurfaceSyncGroup = new SurfaceSyncGroup(getTransactionName());
+        }
+        if (mTransaction != null) {
+            mTransaction = new SurfaceControl.Transaction();
+        }
     }
 
     /**
