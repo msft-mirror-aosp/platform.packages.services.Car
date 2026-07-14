@@ -24,6 +24,7 @@ import android.os.IBinder
 import android.view.SurfaceControl
 import android.window.TransitionInfo
 import android.window.TransitionRequestInfo
+import android.window.WindowContainerToken
 import com.android.internal.protolog.ProtoLog
 import com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SHELL_TASK_STACK_CONTROLLER
 import com.android.wm.shell.shared.annotations.ShellMainThread
@@ -187,6 +188,13 @@ interface AutoTaskStackController {
      * @param rootTaskStackId The ID of the root task stack, or null to clear the default.
      */
     fun setDefaultRootTaskStackOnDisplay(displayId: Int, rootTaskStackId: Int?)
+
+    /**
+     * Returns the per-root-task visibility barrier token for the given [rootTaskId].
+     */
+    fun getRootTaskBarrierToken(rootTaskId: Int): WindowContainerToken? {
+        return null
+    }
 
     /**
      * Starts a transaction with the specified [transaction].

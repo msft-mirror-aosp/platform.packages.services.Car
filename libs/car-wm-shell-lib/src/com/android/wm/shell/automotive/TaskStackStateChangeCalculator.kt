@@ -21,7 +21,9 @@ import android.graphics.Rect
 import android.view.WindowManager
 import android.window.TransitionInfo
 import com.android.internal.protolog.ProtoLog
+import com.android.wm.shell.Flags
 import com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SHELL_TASK_STACK_CONTROLLER
+import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils
 import com.android.wm.shell.shared.TransitionUtil
 
 /**
@@ -41,7 +43,6 @@ import com.android.wm.shell.shared.TransitionUtil
  *    requested.
  */
 object TaskStackStateChangeCalculator {
-
 
     private class AccumulatedTaskStackChange(val taskStackId: Int) {
         var bounds: Rect? = null
@@ -86,8 +87,14 @@ object TaskStackStateChangeCalculator {
                     acc.transitionVisibility = change.taskInfo?.isVisible
                 }
 
-                // Check for empty root task stack
-                if (TransitionUtil.isClosingMode(change.mode) && taskInfo.numActivities == 0) {
+                // Check for empty root task stack.
+                // Note: When the last activity in a task is finishing (the task is vanishing),
+                // `numActivities` might still report > 0 during the TRANSIT_CLOSE transition.
+                // `topActivity` being null provides the reliable signal that the task is emptying.
+                val isBecomingEmptyCondition =
+                    taskInfo.numActivities == 0 ||
+                        (Flags.enableAutoTaskStackController() && taskInfo.topActivity == null)
+                if (TransitionUtil.isClosingMode(change.mode) && isBecomingEmptyCondition) {
                     acc.isBecomingEmpty = true
                     ProtoLog.i(
                         CAR_WM_SHELL_TASK_STACK_CONTROLLER,
@@ -98,7 +105,7 @@ object TaskStackStateChangeCalculator {
             } else {
                 // Opening child task forces parent to become visible
                 if (TransitionUtil.isOpeningMode(change.mode) ||
-                    (com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.isMUMDScalableUIEnabled() &&
+                    (AutoWmShellUtils.isMUMDScalableUIEnabled() &&
                             change.mode == WindowManager.TRANSIT_CHANGE &&
                             (taskStackStateMap[taskStackId]
                                 ?.isAboveBarrier ?: false) != taskInfo.isVisible)) {
@@ -146,7 +153,8 @@ object TaskStackStateChangeCalculator {
             val finalVisibility = if (acc.transitionVisibility != null) {
                 acc.transitionVisibility!!
             } else if (acc.requestedVisibility != null) {
-                val actualWmVisibility = (taskStack as? RootTaskStack)?.rootTaskInfo?.isVisible ?: false
+                val actualWmVisibility =
+                    (taskStack as? RootTaskStack)?.rootTaskInfo?.isVisible ?: false
                 if (acc.requestedVisibility == actualWmVisibility) {
                     acc.requestedVisibility!!
                 } else {
@@ -170,10 +178,13 @@ object TaskStackStateChangeCalculator {
             if (isStateChanged || isBecomingEmpty) {
                 val reason = when {
                     isBecomingEmpty -> "task stack became empty"
-                    acc.transitionVisibility != null && finalVisibility != baseState.isAboveBarrier ->
+                    acc.transitionVisibility != null &&
+                        finalVisibility != baseState.isAboveBarrier ->
                         "visibility changed to $finalVisibility due to transition mode"
-                    acc.requestedVisibility != null && finalVisibility != baseState.isAboveBarrier ->
-                        "visibility reconciled to actual WM visibility $finalVisibility (requested ${acc.requestedVisibility})"
+                    acc.requestedVisibility != null &&
+                        finalVisibility != baseState.isAboveBarrier ->
+                        "visibility reconciled to actual WM visibility " +
+                            "$finalVisibility (requested ${acc.requestedVisibility})"
                     finalLayer != baseState.layer -> "layer changed to $finalLayer"
                     finalBounds != baseState.bounds -> "bounds changed to $finalBounds"
                     else -> "state change"
