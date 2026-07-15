@@ -14,12 +14,11 @@
  * limitations under the License.
  */
 
-package android.car.builtin.remotecompose;
+package android.car.builtin.view;
 
 import static org.mockito.Mockito.verify;
 
 import android.view.LayoutInflater;
-import android.widget.RemoteViews;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -27,18 +26,18 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
 @RunWith(MockitoJUnitRunner.class)
-public final class RemoteViewsPlatformHelperTest {
+public final class LayoutInflaterAccessorTest {
 
     @Mock
-    private RemoteViews mRemoteViews;
+    private LayoutInflater mLayoutInflater;
 
     @Mock
     private LayoutInflater.Factory2 mFactory;
 
     @Test
-    public void setLayoutInflaterFactory_delegate() {
-        RemoteViewsPlatformHelper.setLayoutInflaterFactory(mRemoteViews, mFactory);
+    public void setPrivateFactory_delegate() {
+        LayoutInflaterAccessor.setPrivateFactory(mLayoutInflater, mFactory);
 
-        verify(mRemoteViews).setLayoutInflaterFactory(mFactory);
+        verify(mLayoutInflater).setPrivateFactory(mFactory);
     }
 }
