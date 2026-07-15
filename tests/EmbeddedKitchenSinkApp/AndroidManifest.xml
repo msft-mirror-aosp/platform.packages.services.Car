@@ -810,5 +810,38 @@
         <service android:name=".widgets.widgetcatalog.Widget11Service"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 
+        <!-- Widget 12 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget12Provider"
+            android:label="Max Resize Test Widget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_12_info" />
+        </receiver>
+
+        <!-- Widget 13 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget13Provider"
+            android:label="Large Min Size Test Widget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_13_info" />
+        </receiver>
+
+        <!-- Widget 14 -->
+        <receiver android:name=".widgets.widgetcatalog.Widget14Provider"
+            android:label="Min Resize Override Widget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_14_info" />
+        </receiver>
+
      </application>
 </manifest>

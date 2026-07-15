@@ -39,7 +39,7 @@ using ::android::automotive::evs::V1_1::implementation::IPermissionsChecker;
 using ::android::base::EqualsIgnoreCase;
 using ::android::base::Error;
 using ::android::base::StringAppendF;
-using ::android::base::StringPrintf;
+using ::android::base::StrCat;
 using ::android::base::WriteStringToFd;
 using ::android::hardware::hidl_handle;
 using ::android::hardware::IPCThreadState;
@@ -658,7 +658,7 @@ void Enumerator::cmdDump(int fd, const hidl_vec<hidl_string>& options) {
     } else if (EqualsIgnoreCase(option, "--configure-emulated-camera")) {
         cmdConfigureEmulatedCamera(fd, options);
     } else {
-        WriteStringToFd(StringPrintf("Invalid option: %s\n", option.c_str()), fd);
+        WriteStringToFd(StrCat("Invalid option: ", option, "\n"), fd);
     }
 }
 
@@ -694,8 +694,7 @@ void Enumerator::cmdList(int fd, const hidl_vec<hidl_string>& options) {
         listCameras = listAll || EqualsIgnoreCase(option, kDumpDeviceCamera);
         listDisplays = listAll || EqualsIgnoreCase(option, kDumpDeviceDisplay);
         if (!listCameras && !listDisplays) {
-            WriteStringToFd(StringPrintf("Unrecognized option, %s, is ignored.\n", option.c_str()),
-                            fd);
+            WriteStringToFd(StrCat("Unrecognized option, ", option, ", is ignored.\n"), fd);
 
             // Nothing to show, return
             return;
@@ -754,15 +753,12 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
         dumpCameras = EqualsIgnoreCase(target, kDumpDeviceCamera);
         dumpDisplays = EqualsIgnoreCase(target, kDumpDeviceDisplay);
         if (!dumpCameras && !dumpDisplays) {
-            WriteStringToFd(StringPrintf("Unrecognized option, %s, is ignored.\n", target.c_str()),
-                            fd);
+            WriteStringToFd(StrCat("Unrecognized option, ", target, ", is ignored.\n"), fd);
             cmdHelp(fd);
             return;
         }
     } else {
-        WriteStringToFd(StringPrintf("Necessary arguments are missing.  "
-                                     "Please check the usages:\n"),
-                        fd);
+        WriteStringToFd("Necessary arguments are missing.  Please check the usages:\n", fd);
         cmdHelp(fd);
         return;
     }
@@ -770,9 +766,7 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
     if (dumpCameras) {
         // --dump camera [all|device_id] --[current|collected|custom] [args]
         if (numOptions < kDumpCameraMinNumArgs) {
-            WriteStringToFd(StringPrintf("Necessary arguments are missing.  "
-                                         "Please check the usages:\n"),
-                            fd);
+            WriteStringToFd("Necessary arguments are missing.  Please check the usages:\n", fd);
             cmdHelp(fd);
             return;
         }
@@ -782,8 +776,7 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
         const bool dumpAllCameras = EqualsIgnoreCase(deviceId, kDumpOptionAll);
         if (!dumpAllCameras && target == mActiveCameras.end()) {
             // Unknown camera identifier
-            WriteStringToFd(StringPrintf("Given camera ID %s is unknown or not active.\n",
-                                         deviceId.c_str()),
+            WriteStringToFd(StrCat("Given camera ID ", deviceId, " is unknown or not active.\n"),
                             fd);
             return;
         }
@@ -814,7 +807,7 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
                     }
                 }
             } else {
-                WriteStringToFd(StringPrintf("Client monitor is not available.\n"), fd);
+                WriteStringToFd("Client monitor is not available.\n", fd);
                 return;
             }
         } else if (EqualsIgnoreCase(command, kDumpCameraCommandCustom)) {
@@ -822,15 +815,13 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
             // --dump camera device_id --custom start [interval] [duration]
             // or, --dump camera device_id --custom stop
             if (numOptions < kDumpCameraMinNumArgs + 1) {
-                WriteStringToFd(StringPrintf("Necessary arguments are missing. "
-                                             "Please check the usages:\n"),
-                                fd);
+                WriteStringToFd("Necessary arguments are missing. Please check the usages:\n", fd);
                 cmdHelp(fd);
                 return;
             }
 
             if (!mMonitorEnabled) {
-                WriteStringToFd(StringPrintf("Client monitor is not available."), fd);
+                WriteStringToFd("Client monitor is not available.", fd);
                 return;
             }
 
@@ -860,7 +851,7 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
                 }
             } else if (EqualsIgnoreCase(subcommand, kDumpCameraCommandCustomStop)) {
                 if (!mMonitorEnabled) {
-                    WriteStringToFd(StringPrintf("Client monitor is not available."), fd);
+                    WriteStringToFd("Client monitor is not available.", fd);
                     return;
                 }
 
@@ -874,14 +865,13 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
                     cameraInfo += *result;
                 }
             } else {
-                WriteStringToFd(StringPrintf("Unknown argument: %s\n", subcommand.c_str()), fd);
+                WriteStringToFd(StrCat("Unknown argument: ", subcommand, "\n"), fd);
                 cmdHelp(fd);
                 return;
             }
         } else {
-            WriteStringToFd(StringPrintf("Unknown command: %s\n"
-                                         "Please check the usages:\n",
-                                         command.c_str()),
+            WriteStringToFd(StrCat("Unknown command: ", command, "\n",
+                                   "Please check the usages:\n"),
                             fd);
             cmdHelp(fd);
             return;
@@ -903,7 +893,7 @@ void Enumerator::cmdDumpDevice(int fd, const hidl_vec<hidl_string>& options) {
 
 void Enumerator::cmdConfigureEmulatedCamera(int fd, const hidl_vec<hidl_string>& options) {
     if (options.size() < 6) {
-        WriteStringToFd(StringPrintf("Necessary arguments are missing.\n"), fd);
+        WriteStringToFd("Necessary arguments are missing.\n", fd);
         cmdHelp(fd);
         return;
     }
@@ -911,15 +901,14 @@ void Enumerator::cmdConfigureEmulatedCamera(int fd, const hidl_vec<hidl_string>&
     // --configure-emulated-camera [id] [path] [width] [height] [interval]
     const std::string id = options[1];
     if (!std::regex_match(id.c_str(), kEmulatedCameraNamePattern)) {
-        WriteStringToFd(StringPrintf("%s does not match to the pattern.\n", id.c_str()), fd);
+        WriteStringToFd(StrCat(id, " does not match to the pattern.\n"), fd);
         return;
     }
 
     if (mCameraDevices.find(id) != mCameraDevices.end()) {
-        WriteStringToFd(StringPrintf("Updating %s's configuration.  "
-                                     "This will get effective when currently active stream is "
-                                     "closed.\n",
-                                     id.c_str()),
+        WriteStringToFd(StrCat("Updating ", id, "'s configuration.  "
+                               "This will get effective when currently active stream is "
+                               "closed.\n"),
                         fd);
     }
 
@@ -928,10 +917,10 @@ void Enumerator::cmdConfigureEmulatedCamera(int fd, const hidl_vec<hidl_string>&
     int height = std::stoi(options[4]);
     std::chrono::nanoseconds interval = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::milliseconds(std::stoi(options[5])));
-    WriteStringToFd(StringPrintf("Configuring %s as:\n"
-                                 "\tResolution: %dx%d\n"
-                                 "\tInterval: %f ms\n",
-                                 id.c_str(), width, height, interval.count() / 1000000.),
+    WriteStringToFd(StrCat("Configuring ", id, " as:\n",
+                           "\tResolution: ", std::to_string(width), "x",
+                           std::to_string(height), "\n",
+                           "\tInterval: ", std::to_string(interval.count() / 1000000.), " ms\n"),
                     fd);
 
     EmulatedCameraDesc desc = {width, height, sourceDir, interval};
