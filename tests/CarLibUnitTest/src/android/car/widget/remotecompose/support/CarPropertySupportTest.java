@@ -93,6 +93,7 @@ public class CarPropertySupportTest {
         when(mMockBridge.getNamedInts()).thenReturn(new String[0]);
         when(mMockBridge.getNamedLongs()).thenReturn(new String[0]);
         when(mMockBridge.getNamedStrings()).thenReturn(new String[0]);
+        when(mMockBridge.getNamedColors()).thenReturn(new String[0]);
 
         when(mMockCarPropertyManager.getIntProperty(VehiclePropertyIds.INFO_DRIVER_SEAT, 0))
                 .thenReturn(VehicleAreaSeat.SEAT_ROW_1_LEFT);
@@ -283,6 +284,106 @@ public class CarPropertySupportTest {
 
         verify(mMockBridge).setLocalInt("car.vhal.door_lock", 1);
         verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_convertsLongToFloatCorrectly() {
+        // Document expects a Float variable
+        when(mMockBridge.getNamedFloats())
+                .thenReturn(new String[]{"car.vhal.ev_charge_time_remaining"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.EV_CHARGE_TIME_REMAINING))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // VHAL returns Long
+        CarPropertyValue<Long> eventValue = new CarPropertyValue<>(
+                VehiclePropertyIds.EV_CHARGE_TIME_REMAINING, 0, 120L);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        // Verify it was converted and set as Float
+        verify(mMockBridge).setLocalFloat("car.vhal.ev_charge_time_remaining", 120.0f);
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_convertsLongToStringCorrectly() {
+        // Document expects a String variable
+        when(mMockBridge.getNamedStrings())
+                .thenReturn(new String[]{"car.vhal.ev_charge_time_remaining"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.EV_CHARGE_TIME_REMAINING))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // VHAL returns Long
+        CarPropertyValue<Long> eventValue = new CarPropertyValue<>(
+                VehiclePropertyIds.EV_CHARGE_TIME_REMAINING, 0, 120L);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        // Verify it was converted and set as String
+        verify(mMockBridge).setLocalString("car.vhal.ev_charge_time_remaining", "120");
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_convertsFloatToStringCorrectly() {
+        // Document expects a String variable
+        when(mMockBridge.getNamedStrings()).thenReturn(new String[]{"car.vhal.speed"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // VHAL returns Float
+        CarPropertyValue<Float> eventValue = new CarPropertyValue<>(
+                VehiclePropertyIds.PERF_VEHICLE_SPEED, 0, 60.5f);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        // Verify it was converted and set as String
+        verify(mMockBridge).setLocalString("car.vhal.speed", "60.5");
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_failsGracefullyOnIncompatibleType() {
+        // Document expects a Float variable
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // VHAL returns incompatible String value (which cannot be parsed as float)
+        CarPropertyValue<String> eventValue = new CarPropertyValue<>(
+                VehiclePropertyIds.PERF_VEHICLE_SPEED, 0, "not_a_float");
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        // Verify it did not crash, did NOT update the bridge, and did NOT invalidate
+        verify(mMockBridge, never()).setLocalFloat(eq("car.vhal.speed"), anyFloat());
+        verify(mMockBridge, never()).invalidate();
     }
 
     @Test
@@ -1088,6 +1189,53 @@ public class CarPropertySupportTest {
         mRegisteredCallback.onChangeEvent(eventValue);
 
         verify(mMockBridge).setLocalString("car.vhal.test_string", "Google");
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_convertsArrayToStringCorrectly() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_array_str",
+                new PropertyInfo(9995));
+        when(mMockBridge.getNamedStrings()).thenReturn(new String[]{"car.vhal.test_array_str"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC);
+        when(mMockCarPropertyManager.getCarPropertyConfig(9995))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        Integer[] activeEnums = new Integer[]{1, 10};
+        CarPropertyValue<Integer[]> eventValue = new CarPropertyValue<>(
+                9995, 0, activeEnums);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        verify(mMockBridge).setLocalString("car.vhal.test_array_str", "[1, 10]");
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_convertsByteArrayToStringCorrectly() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_byte_array_str",
+                new PropertyInfo(9994));
+        when(mMockBridge.getNamedStrings())
+                .thenReturn(new String[]{"car.vhal.test_byte_array_str"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC);
+        when(mMockCarPropertyManager.getCarPropertyConfig(9994))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        byte[] bytes = new byte[]{65, 66, 67}; // "ABC"
+        CarPropertyValue<byte[]> eventValue = new CarPropertyValue<>(
+                9994, 0, bytes);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        verify(mMockBridge).setLocalString("car.vhal.test_byte_array_str", "[65, 66, 67]");
         verify(mMockBridge).invalidate();
     }
 
