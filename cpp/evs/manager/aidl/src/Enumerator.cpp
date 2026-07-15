@@ -44,7 +44,7 @@ using ::aidl::android::hardware::automotive::evs::Stream;
 using ::aidl::android::hardware::automotive::evs::UltrasonicsArrayDesc;
 using ::android::base::EqualsIgnoreCase;
 using ::android::base::StringAppendF;
-using ::android::base::StringPrintf;
+using ::android::base::StrCat;
 using ::android::base::WriteStringToFd;
 using ::ndk::ScopedAStatus;
 
@@ -662,7 +662,7 @@ void Enumerator::cmdDump(int fd, const char** args, uint32_t numArgs) {
     } else if (EqualsIgnoreCase(option, "--dump")) {
         cmdDumpDevice(fd, args, numArgs);
     } else {
-        WriteStringToFd(StringPrintf("Invalid option: %s\n", option.data()), fd);
+        WriteStringToFd(StrCat("Invalid option: ", option, "\n"), fd);
     }
 }
 
@@ -692,8 +692,7 @@ void Enumerator::cmdList(int fd, const char** args, uint32_t numArgs) {
         listCameras = listAll || EqualsIgnoreCase(option, kDumpDeviceCamera);
         listDisplays = listAll || EqualsIgnoreCase(option, kDumpDeviceDisplay);
         if (!listCameras && !listDisplays) {
-            WriteStringToFd(StringPrintf("Unrecognized option, %s, is ignored.\n", option.data()),
-                            fd);
+            WriteStringToFd(StrCat("Unrecognized option, ", option, ", is ignored.\n"), fd);
 
             // Nothing to show, return
             return;
@@ -750,15 +749,12 @@ void Enumerator::cmdDumpDevice(int fd, const char** args, uint32_t numArgs) {
         dumpCameras = EqualsIgnoreCase(target, kDumpDeviceCamera);
         dumpDisplays = EqualsIgnoreCase(target, kDumpDeviceDisplay);
         if (!dumpCameras && !dumpDisplays) {
-            WriteStringToFd(StringPrintf("Unrecognized option, %s, is ignored.\n", target.data()),
-                            fd);
+            WriteStringToFd(StrCat("Unrecognized option, ", target, ", is ignored.\n"), fd);
             cmdHelp(fd);
             return;
         }
     } else {
-        WriteStringToFd(StringPrintf("Necessary arguments are missing.  "
-                                     "Please check the usages:\n"),
-                        fd);
+        WriteStringToFd("Necessary arguments are missing.  Please check the usages:\n", fd);
         cmdHelp(fd);
         return;
     }
@@ -766,9 +762,7 @@ void Enumerator::cmdDumpDevice(int fd, const char** args, uint32_t numArgs) {
     if (dumpCameras) {
         // --dump camera [all|device_id] --[current|collected|custom] [args]
         if (numArgs < kDumpCameraMinNumArgs) {
-            WriteStringToFd(StringPrintf("Necessary arguments are missing.  "
-                                         "Please check the usages:\n"),
-                            fd);
+            WriteStringToFd("Necessary arguments are missing.  Please check the usages:\n", fd);
             cmdHelp(fd);
             return;
         }
@@ -778,8 +772,7 @@ void Enumerator::cmdDumpDevice(int fd, const char** args, uint32_t numArgs) {
         const bool dumpAllCameras = EqualsIgnoreCase(deviceId, kDumpOptionAll);
         if (!dumpAllCameras && target == mActiveCameras.end()) {
             // Unknown camera identifier
-            WriteStringToFd(StringPrintf("Given camera ID %s is unknown or not active.\n",
-                                         deviceId.data()),
+            WriteStringToFd(StrCat("Given camera ID ", deviceId, " is unknown or not active.\n"),
                             fd);
             return;
         }
@@ -815,7 +808,7 @@ void Enumerator::cmdDumpDevice(int fd, const char** args, uint32_t numArgs) {
                     }
                 }
             } else {
-                WriteStringToFd(StringPrintf("Client monitor is not available.\n"), fd);
+                WriteStringToFd("Client monitor is not available.\n", fd);
                 return;
             }
         } else if (EqualsIgnoreCase(command, kDumpCameraCommandCustom)) {
@@ -823,15 +816,13 @@ void Enumerator::cmdDumpDevice(int fd, const char** args, uint32_t numArgs) {
             // --dump camera device_id --custom start [interval] [duration]
             // or, --dump camera device_id --custom stop
             if (numArgs < kDumpCameraMinNumArgs + 1) {
-                WriteStringToFd(StringPrintf("Necessary arguments are missing. "
-                                             "Please check the usages:\n"),
-                                fd);
+                WriteStringToFd("Necessary arguments are missing. Please check the usages:\n", fd);
                 cmdHelp(fd);
                 return;
             }
 
             if (!mMonitorEnabled) {
-                WriteStringToFd(StringPrintf("Client monitor is not available."), fd);
+                WriteStringToFd("Client monitor is not available.", fd);
                 return;
             }
 
@@ -861,7 +852,7 @@ void Enumerator::cmdDumpDevice(int fd, const char** args, uint32_t numArgs) {
                 }
             } else if (EqualsIgnoreCase(subcommand, kDumpCameraCommandCustomStop)) {
                 if (!mMonitorEnabled) {
-                    WriteStringToFd(StringPrintf("Client monitor is not available."), fd);
+                    WriteStringToFd("Client monitor is not available.", fd);
                     return;
                 }
 
@@ -875,14 +866,13 @@ void Enumerator::cmdDumpDevice(int fd, const char** args, uint32_t numArgs) {
                     cameraInfo += *result;
                 }
             } else {
-                WriteStringToFd(StringPrintf("Unknown argument: %s\n", subcommand.data()), fd);
+                WriteStringToFd(StrCat("Unknown argument: ", subcommand, "\n"), fd);
                 cmdHelp(fd);
                 return;
             }
         } else {
-            WriteStringToFd(StringPrintf("Unknown command: %s\n"
-                                         "Please check the usages:\n",
-                                         command.data()),
+            WriteStringToFd(StrCat("Unknown command: ", command, "\n",
+                                   "Please check the usages:\n"),
                             fd);
             cmdHelp(fd);
             return;
