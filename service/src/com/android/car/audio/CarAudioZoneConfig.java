@@ -20,7 +20,9 @@ import static android.car.media.CarVolumeGroupEvent.EXTRA_INFO_VOLUME_INDEX_CHAN
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 
 import android.annotation.Nullable;
+import android.annotation.UserIdInt;
 import android.car.builtin.media.AudioManagerHelper;
+import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
 import android.car.media.CarAudioZoneConfigInfo;
 import android.car.media.CarVolumeGroupEvent;
@@ -428,6 +430,17 @@ final class CarAudioZoneConfig {
         for (int index = 0; index < mVolumeGroups.size(); index++) {
             mVolumeGroups.get(index).loadVolumesSettingsForUser(userId);
         }
+    }
+
+    /**
+     * Returns the user ID assigned to this zone configuration.
+     * <p>Note: All volume groups within a single zone configuration share the same user assignment,
+     * so querying the first volume group's user ID is sufficient.
+     */
+    @UserIdInt
+    int getUserId() {
+        return mVolumeGroups.isEmpty() ? UserManagerHelper.USER_NULL
+                : mVolumeGroups.get(0).getUserId();
     }
 
     boolean isAudioDeviceInfoValidForZone(AudioDeviceInfo info) {
