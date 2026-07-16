@@ -28,6 +28,9 @@
     <uses-permission android:name="android.permission.RECOVERY"
                      tools:node="remove" />
 
+    <uses-permission android:name="android.permission.PERSONAL_CONTEXT_WRITE_SETTINGS"
+                     tools:node="remove" />
+
     <application android:label="@string/development_settings_title"
                  android:theme="@style/Theme.CDOBaseTheme"
                  tools:node="merge"
@@ -669,6 +672,15 @@
 
         <activity
             android:name="com.android.settings.Settings$PhysicalKeyboardLayoutPickerActivity"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
+            android:name="com.android.settings.Settings$PersonalContextSettingsActivity"
             android:enabled="false"
             android:exported="false"
             tools:node="merge"
