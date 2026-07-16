@@ -25,6 +25,9 @@ per-file src/com/android/car/hal/InputHalServiceTest.java = kanant@google.com
 # OccupantZone
 per-file src/com/android/car/CarOccupantZoneServiceTest.java = xiangw@google.com
 
+# Oem
+per-file src/com/android/car/oem/* = hubertmis@google.com
+
 # PackageManager
 per-file src/com/android/car/pm/* = gauravbhola@google.com
 
