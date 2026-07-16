@@ -17,6 +17,7 @@ package com.android.wm.shell.automotive.mumd.host;
 
 import android.app.ActivityManager.RunningTaskInfo;
 import android.view.SurfaceControl;
+import android.view.SurfaceControlViewHost;
 import android.window.DisplayAreaInfo;
 import android.window.TaskAppearedInfo;
 import android.window.TaskCreationParams;
@@ -27,7 +28,11 @@ import android.window.WindowContainerTransaction;
 * See {@link com.android.wm.shell.automotive.mumd.host.CarWmShellHost}
 */
 interface ICarWmShellHost {
-    void updateDisplayIdsForUser(int userId, in List displayIds);
+    /* For proxy book-keeping on host side */
+    void updateDisplayIdsForUser(int userId, in int[] displayIds);
+    void addProxy(int userId, IBinder proxy);
+    void onAutoDecorAdded(in SurfaceControlViewHost.SurfacePackage surfacePackage);
+    void onAutoDecorRemoved(in SurfaceControlViewHost.SurfacePackage surfacePackage);
 
     /* For Transitions */
     IBinder startTransition(int type, in WindowContainerTransaction wct);

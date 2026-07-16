@@ -34,6 +34,7 @@ import android.os.RemoteException;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.view.SurfaceControl;
+import android.view.SurfaceControlViewHost;
 import android.window.DisplayAreaInfo;
 import android.window.TaskAppearedInfo;
 import android.window.TaskCreationParams;
@@ -92,12 +93,13 @@ public class CarWmShellProxyTest {
         // Arrange
         int userId = 10;
         List<Integer> displayIds = List.of(0, 1);
+        int[] displayIdArray = new int[]{0, 1};
 
         // Act
         mProxy.updateDisplayIdsForUser(userId, displayIds);
 
         // Assert
-        verify(mMockHost).updateDisplayIdsForUser(userId, displayIds);
+        verify(mMockHost).updateDisplayIdsForUser(eq(userId), eq(displayIdArray));
     }
 
     @Test
@@ -276,6 +278,32 @@ public class CarWmShellProxyTest {
         // Assert
         verify(mMockHost).getDisplayAreaInfo(0);
         assertThat(result).isEqualTo(info);
+    }
+
+    @Test
+    public void onAutoDecorAdded_callHostOnAutoDecorAdded() throws RemoteException {
+        // Arrange
+        SurfaceControlViewHost.SurfacePackage mockSurfacePackage = mock(
+                SurfaceControlViewHost.SurfacePackage.class);
+
+        // Act
+        mProxy.onAutoDecorAdded(mockSurfacePackage);
+
+        // Assert
+        verify(mMockHost).onAutoDecorAdded(mockSurfacePackage);
+    }
+
+    @Test
+    public void onAutoDecorRemoved_callHostOnAutoDecorRemoved() throws RemoteException {
+        // Arrange
+        SurfaceControlViewHost.SurfacePackage mockSurfacePackage = mock(
+                SurfaceControlViewHost.SurfacePackage.class);
+
+        // Act
+        mProxy.onAutoDecorRemoved(mockSurfacePackage);
+
+        // Assert
+        verify(mMockHost).onAutoDecorRemoved(mockSurfacePackage);
     }
 
     @Test
