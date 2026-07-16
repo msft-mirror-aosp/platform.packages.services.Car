@@ -54,6 +54,8 @@ import org.junit.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import java.util.Optional;
+
 @SmallTest
 @EnableFlags(Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL)
 public class TransitionsProxyTest {
@@ -88,7 +90,7 @@ public class TransitionsProxyTest {
                 mContext, mShellInit, mShellCommandHandler, mShellController, mOrganizer,
                 mPool, mDisplayController, mDisplayInsetsController, mMainExecutor,
                 mMainHandler, mAnimExecutor, mTransitionLeashManager, mRootTDAOrganizer,
-                mHomeTransitionObserver, mFocusTransitionObserver, mProxy
+                mHomeTransitionObserver, mFocusTransitionObserver, Optional::empty, mProxy
         );
     }
 

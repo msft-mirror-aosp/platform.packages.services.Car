@@ -31,6 +31,7 @@ import com.android.wm.shell.common.DisplayController;
 import com.android.wm.shell.common.DisplayInsetsController;
 import com.android.wm.shell.common.ShellExecutor;
 import com.android.wm.shell.dagger.WMSingleton;
+import com.android.wm.shell.desktopmode.DesktopTasksController;
 import com.android.wm.shell.shared.TransactionPool;
 import com.android.wm.shell.shared.annotations.ShellAnimationThread;
 import com.android.wm.shell.shared.annotations.ShellMainThread;
@@ -41,6 +42,10 @@ import com.android.wm.shell.transition.FocusTransitionObserver;
 import com.android.wm.shell.transition.HomeTransitionObserver;
 import com.android.wm.shell.transition.TransitionLeashManager;
 import com.android.wm.shell.transition.Transitions;
+
+import dagger.Lazy;
+
+import java.util.Optional;
 
 import javax.inject.Inject;
 
@@ -73,11 +78,12 @@ public class TransitionsProxy extends Transitions {
             @NonNull RootTaskDisplayAreaOrganizer rootTDAOrganizer,
             @NonNull HomeTransitionObserver homeTransitionObserver,
             @NonNull FocusTransitionObserver focusTransitionObserver,
+            @NonNull Lazy<Optional<DesktopTasksController>> desktopTasksController,
             CarWmShellProxy proxy) {
         super(context, shellInit, shellCommandHandler, shellController, organizer, pool,
                 displayController, displayInsetsController, mainExecutor, mainHandler, animExecutor,
                 transitionLeashManager, rootTDAOrganizer, homeTransitionObserver,
-                focusTransitionObserver);
+                focusTransitionObserver, desktopTasksController);
         mProxy = proxy;
     }
 
