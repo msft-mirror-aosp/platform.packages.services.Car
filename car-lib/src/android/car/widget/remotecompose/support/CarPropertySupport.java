@@ -456,9 +456,10 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         }
         int[] supportedAreaIds = config.getAreaIds();
         // Check if requested areaId is supported (exact match or subset of a supported one)
-        if (areaId > 0) {
+        if (areaId >= 0) {
             for (int id : supportedAreaIds) {
-                if ((id & areaId) == areaId) {
+                boolean matchesArea = (areaId == 0) ? (id == 0) : ((id & areaId) == areaId);
+                if (matchesArea) {
                     return id;
                 }
             }
