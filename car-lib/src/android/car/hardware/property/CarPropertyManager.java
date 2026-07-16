@@ -2257,7 +2257,12 @@ public class CarPropertyManager extends CarManagerBase {
             return 0;
         }
         for (int areaId : propConfig.getAreaIds()) {
-            if ((area & areaId) == area) {
+            // When area is 0 (e.g. VehicleAreaWheel.WHEEL_UNKNOWN, VehicleAreaSeat.SEAT_UNKNOWN),
+            // bitwise AND (0 & areaId == 0) would evaluate to true for any non-zero areaId.
+            // Therefore, area 0 only matches an areaId of 0. For non-zero area values,
+            // check if all bit flags of area are set in areaId.
+            boolean matchesArea = (area == 0) ? (areaId == 0) : ((area & areaId) == area);
+            if (matchesArea) {
                 if (DBG) {
                     Slog.d(TAG, "getAreaId returns " + toAreaIdString(propertyId, areaId));
                 }
