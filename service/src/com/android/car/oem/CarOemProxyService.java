@@ -212,13 +212,16 @@ public final class CarOemProxyService implements CarServiceBase {
 
     @Override
     public void destroy() {
-        if (mCreatedHelper != null) {
-            mCreatedHelper.close();
+        if (mHandler != null) {
+            mHandler.removeCallbacksAndMessages(null);
         }
         try {
             CarServiceUtils.releaseHandlerThread(HANDLER_THREAD_NAME);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        }
+        if (mCreatedHelper != null) {
+            mCreatedHelper.close();
         }
     }
 
@@ -342,6 +345,9 @@ public final class CarOemProxyService implements CarServiceBase {
 
     @Override
     public void release() {
+        if (mHandler != null) {
+            mHandler.removeCallbacksAndMessages(null);
+        }
         synchronized (mLock) {
             // Stop OEM Service;
             if (mIsFeatureEnabled) {
@@ -601,17 +607,17 @@ public final class CarOemProxyService implements CarServiceBase {
 
     private void waitForOemServiceConnected() {
         synchronized (mLock) {
-            if (!mInitComplete) {
-                // No CarOemService call should be made before or during init of ICarImpl.
-                throw new IllegalStateException(
-                        "CarOemService should not be call before CarService initialization");
-            }
-
             if (!mIsFeatureEnabled) {
                 if (DBG) {
                     Slogf.d(TAG, "Feature is disabled, skip waiting for connection.");
                 }
                 return;
+            }
+
+            if (!mInitComplete) {
+                // No CarOemService call should be made before or during init of ICarImpl.
+                throw new IllegalStateException(
+                        "CarOemService should not be called before CarService initialization");
             }
 
             if (mIsOemServiceConnected) {
