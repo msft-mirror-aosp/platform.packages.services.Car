@@ -93,6 +93,38 @@ public class CarPropertySupportTest {
         when(mMockCarPropertyManager.getIntProperty(VehiclePropertyIds.INFO_DRIVER_SEAT, 0))
                 .thenReturn(VehicleAreaSeat.SEAT_ROW_1_LEFT);
 
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.EV_BATTERY_LEVEL))
+                .thenReturn(Car.PERMISSION_ENERGY);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.FUEL_LEVEL))
+                .thenReturn(Car.PERMISSION_ENERGY);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.RANGE_REMAINING))
+                .thenReturn(Car.PERMISSION_ENERGY);
+        when(mMockCarPropertyManager.getReadPermission(
+                VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY))
+                .thenReturn(Car.PERMISSION_SPEED);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.PERF_VEHICLE_SPEED))
+                .thenReturn(Car.PERMISSION_SPEED);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.CURRENT_GEAR))
+                .thenReturn(Car.PERMISSION_POWERTRAIN);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.GEAR_SELECTION))
+                .thenReturn(Car.PERMISSION_POWERTRAIN);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.EV_CHARGE_TIME_REMAINING))
+                .thenReturn(Car.PERMISSION_ENERGY);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.HVAC_TEMPERATURE_SET))
+                .thenReturn(Car.PERMISSION_CONTROL_CAR_CLIMATE);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.HVAC_AC_ON))
+                .thenReturn(Car.PERMISSION_CONTROL_CAR_CLIMATE);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.HVAC_AUTO_ON))
+                .thenReturn(Car.PERMISSION_CONTROL_CAR_CLIMATE);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.HVAC_POWER_ON))
+                .thenReturn(Car.PERMISSION_CONTROL_CAR_CLIMATE);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE))
+                .thenReturn(Car.PERMISSION_EXTERIOR_ENVIRONMENT);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.DOOR_LOCK))
+                .thenReturn(Car.PERMISSION_CONTROL_CAR_DOORS);
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.CRUISE_CONTROL_ENABLED))
+                .thenReturn(Car.PERMISSION_READ_ADAS_SETTINGS);
+
         when(mMockCarPropertyManager.generateGetPropertyRequest(anyInt(), anyInt()))
                 .thenAnswer(inv -> {
                     int propId = inv.getArgument(0);
@@ -305,154 +337,192 @@ public class CarPropertySupportTest {
 
     @Test
     public void registryMapping_evBatteryLevel() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.ev_battery_level");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.EV_BATTERY_LEVEL);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_ENERGY);
     }
 
     @Test
     public void registryMapping_fuelLevel() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.fuel_level");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.FUEL_LEVEL);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_ENERGY);
     }
 
     @Test
     public void registryMapping_rangeRemaining() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.range_remaining");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.RANGE_REMAINING);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_ENERGY);
     }
 
     @Test
     public void registryMapping_speedDisplay() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.speed_display");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_SPEED);
     }
 
     @Test
     public void registryMapping_speed() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.speed");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.PERF_VEHICLE_SPEED);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_SPEED);
     }
 
     @Test
     public void registryMapping_currentGear() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.current_gear");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.CURRENT_GEAR);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_POWERTRAIN);
     }
 
     @Test
     public void registryMapping_gearSelection() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.gear_selection");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.GEAR_SELECTION);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_POWERTRAIN);
     }
 
     @Test
     public void registryMapping_evChargeTime() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.ev_charge_time_remaining");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.EV_CHARGE_TIME_REMAINING);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_ENERGY);
     }
 
     @Test
     public void registryMapping_hvacTemperatureSet() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.hvac_temperature_set");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.HVAC_TEMPERATURE_SET);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_CONTROL_CAR_CLIMATE);
     }
 
     @Test
     public void registryMapping_hvacAcOn() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.hvac_ac_on");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.HVAC_AC_ON);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_CONTROL_CAR_CLIMATE);
     }
 
     @Test
     public void registryMapping_hvacAutoOn() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.hvac_auto_on");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.HVAC_AUTO_ON);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_CONTROL_CAR_CLIMATE);
     }
 
     @Test
     public void registryMapping_hvacPowerOn() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.hvac_power_on");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.HVAC_POWER_ON);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_CONTROL_CAR_CLIMATE);
     }
 
     @Test
     public void registryMapping_outsideTemp() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.outside_temperature");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.ENV_OUTSIDE_TEMPERATURE);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_EXTERIOR_ENVIRONMENT);
     }
 
     @Test
     public void registryMapping_doorLock() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.door_lock");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.DOOR_LOCK);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_CONTROL_CAR_DOORS);
     }
 
     @Test
     public void registryMapping_cruiseControl() {
-        CarPropertySupport.PropertyInfo info =
+        PropertyInfo info =
                 CarPropertySupport.getPropertyInfo("car.vhal.cruise_control_enabled");
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.CRUISE_CONTROL_ENABLED);
-        assertThat(info.permission()).isEqualTo(Car.PERMISSION_READ_ADAS_SETTINGS);
     }
 
+    @Test
+    public void permissionCondition_orLogic_grantsAccessWhenOneGranted() {
+        // 1. Override the mock to return an OR condition for a specific property
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.EV_BATTERY_LEVEL))
+                .thenReturn("(android.car.permission.PERM_A || android.car.permission.PERM_B)");
+
+        // 2. Setup the Context to DENY the first, but GRANT the second
+        when(mMockContext.checkSelfPermission("android.car.permission.PERM_A"))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+        when(mMockContext.checkSelfPermission("android.car.permission.PERM_B"))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+
+        // Request variable
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.ev_battery_level"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.EV_BATTERY_LEVEL))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        // Trigger flow
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // Verify access succeeded (subscribed)
+        verify(mMockCarPropertyManager).subscribePropertyEvents(any(), any(), any());
+    }
+
+    @Test
+    public void permissionCondition_andLogic_deniesAccessWhenOneDenied() {
+        // 1. Override the mock to return an AND condition
+        when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.EV_BATTERY_LEVEL))
+                .thenReturn("(android.car.permission.PERM_A && android.car.permission.PERM_B)");
+
+        // 2. Setup the Context to GRANT the first, but DENY the second
+        when(mMockContext.checkSelfPermission("android.car.permission.PERM_A"))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+        when(mMockContext.checkSelfPermission("android.car.permission.PERM_B"))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        // Request variable
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.ev_battery_level"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.EV_BATTERY_LEVEL))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        // Trigger flow
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // Verify access failed (never subscribed)
+        verify(mMockCarPropertyManager, never()).subscribePropertyEvents(any(), any(), any());
+    }
 
     @Test
     public void resolveAreaId_globalProperty() {
@@ -461,7 +531,7 @@ public class CarPropertySupportTest {
         when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL);
         when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
                 .thenReturn((CarPropertyConfig) mockConfig);
-        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed.driver"});
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed"});
 
         mSupport.onDocumentSet(mMockContext, mMockBridge);
 
@@ -777,23 +847,27 @@ public class CarPropertySupportTest {
     @Test
     public void registerProperties_multipleVarsSameKey() {
         when(mMockBridge.getNamedFloats())
-                .thenReturn(new String[]{"car.vhal.speed", "car.vhal.speed.driver"});
+                .thenReturn(new String[]{
+                        "car.vhal.hvac_temperature_set",
+                        "car.vhal.hvac_temperature_set.driver"
+                });
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
-        when(mockConfig.getAreaIds()).thenReturn(new int[0]);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{VehicleAreaSeat.SEAT_ROW_1_LEFT});
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
         when(mockConfig.getChangeMode())
                 .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_CONTINUOUS);
-        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.HVAC_TEMPERATURE_SET))
                 .thenReturn((CarPropertyConfig) mockConfig);
 
         mSupport.onDocumentSet(mMockContext, mMockBridge);
 
         CarPropertyValue<Float> eventValue = new CarPropertyValue<>(
-                VehiclePropertyIds.PERF_VEHICLE_SPEED, 0, 65.0f);
+                VehiclePropertyIds.HVAC_TEMPERATURE_SET, VehicleAreaSeat.SEAT_ROW_1_LEFT, 22.0f);
 
         mRegisteredCallback.onChangeEvent(eventValue);
 
-        verify(mMockBridge).setLocalFloat("car.vhal.speed", 65.0f);
-        verify(mMockBridge).setLocalFloat("car.vhal.speed.driver", 65.0f);
+        verify(mMockBridge).setLocalFloat("car.vhal.hvac_temperature_set", 22.0f);
+        verify(mMockBridge).setLocalFloat("car.vhal.hvac_temperature_set.driver", 22.0f);
         verify(mMockBridge).invalidate();
     }
 

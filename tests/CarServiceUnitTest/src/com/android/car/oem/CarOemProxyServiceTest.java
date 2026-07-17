@@ -169,8 +169,11 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         mCarOemProxyService.init();
         mockServiceConnection();
 
-        assertThrows(IllegalStateException.class,
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
                 () -> mCarOemProxyService.getCarOemAudioFocusService());
+
+        assertWithMessage("Oem audio focus service exception").that(thrown)
+                .hasMessageThat().contains("should not be called before CarService initialization");
     }
 
     @Test
@@ -184,7 +187,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
                 () -> mCarOemProxyService.getCarOemAudioVolumeService());
 
         assertWithMessage("Oem audio volume service exception").that(thrown)
-                .hasMessageThat().contains("should not be call before CarService initialization");
+                .hasMessageThat().contains("should not be called before CarService initialization");
     }
 
     @Test
@@ -198,7 +201,7 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
                 () -> mCarOemProxyService.getCarOemAudioDuckingService());
 
         assertWithMessage("Oem audio ducking service exception").that(thrown)
-                .hasMessageThat().contains("should not be call before CarService initialization");
+                .hasMessageThat().contains("should not be called before CarService initialization");
     }
 
     @Test
@@ -378,8 +381,41 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         assertThat(mCarOemProxyService.getCarOemAudioDuckingService()).isNull();
     }
 
+    @Test
+    public void testRaceCondition_waitForOemServiceConnectedAfterRelease() throws Exception {
+        mockOemCarServiceComponent();
+        createCarOemProxyService();
+        mCarOemProxyService.init();
+        mockServiceConnection();
+
+        // Simulate the race condition where release() is called right before
+        // or during an in-flight initialization callback (such as onCarServiceReady
+        // or initOemServiceComponents) entering waitForOemServiceConnected().
+        mCarOemProxyService.release();
+
+        // When waitForOemServiceConnected() is invoked after release() sets both
+        // mIsFeatureEnabled and mInitComplete to false, it should return cleanly without
+        // throwing IllegalStateException.
+        java.lang.reflect.Method waitForOemServiceConnectedMethod =
+                CarOemProxyService.class.getDeclaredMethod("waitForOemServiceConnected");
+        waitForOemServiceConnectedMethod.setAccessible(true);
+        try {
+            waitForOemServiceConnectedMethod.invoke(mCarOemProxyService);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            if (e.getCause() instanceof Exception) {
+                throw (Exception) e.getCause();
+            }
+            throw e;
+        }
+    }
+
     private void waitForHandlerThreadToFinish() {
         int timeoutMs = 2000;
+        // Drain any currently executing or posted runnables on the handler thread.
+        assertWithMessage("handler not idle in %sms", timeoutMs)
+                .that(mHandler.runWithScissors(() -> {}, timeoutMs)).isTrue();
+        // Drain any second-order runnables posted by the first runnable
+        // (e.g. initOemServiceComponents posted during onCarServiceReady execution).
         assertWithMessage("handler not idle in %sms", timeoutMs)
                 .that(mHandler.runWithScissors(() -> {}, timeoutMs)).isTrue();
     }
