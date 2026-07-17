@@ -84,6 +84,7 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
     private int mDriverSeatId = -1; // Undefined default
     private int mPassengerSeatId = -1; // Undefined default
 
+    private Context mContext;
     private CarRemoteComposeDocumentBridge mBridge;
     private Car mCar;
     private CarPropertyManager mCarPropertyManager;
@@ -99,6 +100,14 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
     @Hide
     public CarPropertySupport(CarPropertyManager carPropertyManager,
             @NonNull String providerPackage) {
+        this(null, carPropertyManager, providerPackage);
+    }
+
+    @VisibleForTesting
+    @Hide
+    public CarPropertySupport(Car car, CarPropertyManager carPropertyManager,
+            @NonNull String providerPackage) {
+        mCar = car;
         mCarPropertyManager = carPropertyManager;
         mProviderPackage = providerPackage;
         resolveDriverAndPassengerSeats();
@@ -246,26 +255,59 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         if (mInitialized) {
             return;
         }
-        mCar = Car.createCar(context.getApplicationContext());
-        if (mCar != null) {
-            mCarPropertyManager = (CarPropertyManager) mCar.getCarManager(Car.PROPERTY_SERVICE);
-        }
-
-        resolveDriverAndPassengerSeats();
+        mContext = context.getApplicationContext();
+        mCar = Car.createCar(mContext, null, Car.CAR_WAIT_TIMEOUT_DO_NOT_WAIT,
+                (car, ready) -> {
+                    if (mContext == null) {
+                        return;
+                    }
+                    if (ready) {
+                        mCarPropertyManager = (CarPropertyManager) car.getCarManager(
+                                Car.PROPERTY_SERVICE);
+                        if (mCarPropertyManager == null) {
+                            Log.w(TAG, "CarPropertyManager not available");
+                            return;
+                        }
+                        resolveDriverAndPassengerSeats();
+                        if (mBridge != null) {
+                            Log.d(TAG, "CarService ready/reconnected, subscribing widgets");
+                            onDocumentSetInternal(mContext, mBridge);
+                        }
+                    } else {
+                        handleCarDisconnect();
+                    }
+                });
         mInitialized = true;
+    }
+
+    private void handleCarDisconnect() {
+        if (DEBUG) {
+            Log.d(TAG, "CarService disconnected");
+        }
+        mCarPropertyManager = null;
+        mKeyToVarName.clear();
     }
 
     @Override
     public void onDocumentSet(@NonNull Context context,
             @NonNull CarRemoteComposeDocumentBridge bridge) {
-        lazyInit(context);
         mBridge = bridge;
+        boolean wasConnected = mCarPropertyManager != null;
+        lazyInit(context);
 
         if (mCarPropertyManager == null) {
-            Log.w(TAG, "CarPropertyManager not available");
             return;
         }
 
+        if (!wasConnected) {
+            return;
+        }
+
+        onDocumentSetInternal(context, bridge);
+    }
+
+    private void onDocumentSetInternal(@NonNull Context context,
+            @NonNull CarRemoteComposeDocumentBridge bridge) {
         if (!mKeyToVarName.isEmpty()) {
             // Wipes active subscriptions clean if a document was already set on this
             // instance. This happens when swapping documents dynamically on an existing player
@@ -316,6 +358,9 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
 
 
         if (!subscriptions.isEmpty()) {
+            if (DEBUG) {
+                Log.d(TAG, "Subscribing to " + subscriptions.size() + " properties");
+            }
             mCarPropertyManager.subscribePropertyEvents(
                     subscriptions,
                     context.getMainExecutor(),
@@ -323,6 +368,9 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         }
 
         if (!requests.isEmpty()) {
+            if (DEBUG) {
+                Log.d(TAG, "Requesting initial values for " + requests.size() + " properties");
+            }
             mCarPropertyManager.getPropertiesAsync(
                     requests,
                     GET_PROPERTIES_ASYNC_TIMEOUT_MS,
@@ -332,6 +380,7 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                         @Override
                         public void onSuccess(
                                 @NonNull CarPropertyManager.GetPropertyResult<?> result) {
+
                             CarPropertyValue<?> value = new CarPropertyValue<>(
                                     result.getPropertyId(), result.getAreaId(),
                                     result.getValue());
@@ -510,6 +559,9 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
 
     @Override
     public void onDetachedFromWindow() {
+        if (DEBUG) {
+            Log.d(TAG, "onDetachedFromWindow");
+        }
         if (mCarPropertyManager != null) {
             mCarPropertyManager.unsubscribePropertyEvents(mCallback);
         }
@@ -520,6 +572,7 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         mCar = null;
         mCarPropertyManager = null;
         mBridge = null;
+        mContext = null;
         mKeyToVarName.clear();
     }
 

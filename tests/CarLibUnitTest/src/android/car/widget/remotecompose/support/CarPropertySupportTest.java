@@ -446,6 +446,16 @@ public class CarPropertySupportTest {
         verify(mMockCarPropertyManager).unsubscribePropertyEvents(any());
     }
 
+    @Test
+    public void onDetachedFromWindow_disconnectsCar() {
+        Car mockCar = mock(Car.class);
+        CarPropertySupport support = new CarPropertySupport(
+                mockCar, mMockCarPropertyManager, "com.mock.provider");
+        support.onDetachedFromWindow();
+
+        verify(mockCar).disconnect();
+    }
+
 
     @Test
     public void registryMapping_evBatteryLevel() {
