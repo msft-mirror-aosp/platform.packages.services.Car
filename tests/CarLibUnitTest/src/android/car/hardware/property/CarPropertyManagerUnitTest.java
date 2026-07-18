@@ -3669,6 +3669,22 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
     }
 
     @Test
+    public void testGetAreaId_areaZeroInNonFirstPosition_returnsZero() throws Exception {
+        CarPropertyConfig config = CarPropertyConfig.newBuilder(Integer.class,
+                HVAC_TEMPERATURE_SET,
+                VehicleAreaType.VEHICLE_AREA_TYPE_WHEEL)
+                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(1).build())
+                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(2).build())
+                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(4).build())
+                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(8).build())
+                .addAreaIdConfig(new AreaIdConfig.Builder<Integer>(0).build())
+                .build();
+        addCarPropertyConfig(config);
+
+        assertThat(mCarPropertyManager.getAreaId(HVAC_TEMPERATURE_SET, 0)).isEqualTo(0);
+    }
+
+    @Test
     public void testGetAreaId_areaNotSupported() throws Exception {
         int areaId = VehicleAreaSeat.SEAT_ROW_1_LEFT | VehicleAreaSeat.SEAT_ROW_1_CENTER;
         CarPropertyConfig config1 = CarPropertyConfig.newBuilder(Integer.class,
@@ -3680,6 +3696,8 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
 
         assertThrows(IllegalArgumentException.class, () -> mCarPropertyManager.getAreaId(
                 HVAC_TEMPERATURE_SET, VehicleAreaSeat.SEAT_ROW_1_RIGHT));
+        assertThrows(IllegalArgumentException.class, () -> mCarPropertyManager.getAreaId(
+                HVAC_TEMPERATURE_SET, 0));
     }
 
     @Test
