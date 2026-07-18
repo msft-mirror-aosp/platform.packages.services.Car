@@ -56,7 +56,7 @@ public class TaskInfoHelper {
     }
 
     /** Returns parent's task id of a task.*/
-    public static int geParentTaskId(@NonNull TaskInfo task) {
+    public static int getParentTaskId(@NonNull TaskInfo task) {
         return task.parentTaskId;
     }
 
