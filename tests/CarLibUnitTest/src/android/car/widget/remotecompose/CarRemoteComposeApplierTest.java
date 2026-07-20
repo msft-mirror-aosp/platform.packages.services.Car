@@ -17,8 +17,10 @@
 package android.car.widget.remotecompose;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.junit.Assert.assertThrows;
 
 import android.appwidget.flags.Flags;
 import android.car.test.AbstractExpectableTestCase;
@@ -29,7 +31,6 @@ import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.RemoteViews;
 
 import androidx.test.InstrumentationRegistry;
 
@@ -37,7 +38,6 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -46,43 +46,77 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
     @Rule
     public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
-    @Mock
-    private RemoteViews mRemoteViews;
-
     @Test
     @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
-    public void applyCarRemoteComposePlayer_flagEnabled_setsFactory() {
-        CarRemoteComposeApplier.applyCarRemoteComposePlayer(
-                mRemoteViews, "android.car.test.provider");
+    public void createContext_flagEnabled_returnsWrappedContext() {
+        Context baseContext = InstrumentationRegistry.getTargetContext();
+        Context wrappedContext = CarRemoteComposeApplier.createContext(
+                baseContext, "android.car.test.provider");
 
-        verify(mRemoteViews).setLayoutInflaterFactory(any(LayoutInflater.Factory2.class));
+        expectThat(wrappedContext).isNotSameInstanceAs(baseContext);
+
+        LayoutInflater inflater = wrappedContext.getSystemService(LayoutInflater.class);
+        expectThat(inflater).isNotNull();
     }
 
     @Test
     @DisableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
-    public void applyCarRemoteComposePlayer_flagDisabled_doesNothing() {
-        CarRemoteComposeApplier.applyCarRemoteComposePlayer(
-                mRemoteViews, "android.car.test.provider");
+    public void createContext_flagDisabled_returnsBaseContext() {
+        Context baseContext = InstrumentationRegistry.getTargetContext();
+        Context wrappedContext = CarRemoteComposeApplier.createContext(
+                baseContext, "android.car.test.provider");
 
-        verify(mRemoteViews, never()).setLayoutInflaterFactory(any());
+        expectThat(wrappedContext).isSameInstanceAs(baseContext);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
+    public void createContext_nullContext_throwsNpe() {
+        assertThrows(NullPointerException.class,
+                () -> CarRemoteComposeApplier.createContext(null, "android.car.test.provider"));
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
+    public void createContext_nullProviderPackage_throwsNpe() {
+        Context baseContext = InstrumentationRegistry.getTargetContext();
+        assertThrows(NullPointerException.class,
+                () -> CarRemoteComposeApplier.createContext(baseContext, null));
     }
 
     @Test
     @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
     @DisabledOnRavenwood(reason = "RemoteComposePlayer ViewGroup is not supported under Ravenwood")
-    public void applyCarRemoteComposePlayer_factoryInterceptsRemoteComposePlayer() {
-        CarRemoteComposeApplier.applyCarRemoteComposePlayer(
-                mRemoteViews, "android.car.test.provider");
+    public void createContext_factoryInterceptsRemoteComposePlayer() {
+        Context mockContext = mock(Context.class);
+        LayoutInflater mockBaseInflater = mock(LayoutInflater.class);
+        LayoutInflater mockClonedInflater = mock(LayoutInflater.class);
 
-        ArgumentCaptor<LayoutInflater.Factory2> captor =
+        when(mockContext.getSystemService(LayoutInflater.class))
+                .thenReturn(mockBaseInflater);
+        when(mockBaseInflater.cloneInContext(any(Context.class)))
+                .thenReturn(mockClonedInflater);
+        when(mockContext.getSystemServiceName(LayoutInflater.class))
+                .thenReturn(Context.LAYOUT_INFLATER_SERVICE);
+
+        Context wrappedContext = CarRemoteComposeApplier.createContext(
+                mockContext, "android.car.test.provider");
+
+        wrappedContext.getSystemService(LayoutInflater.class);
+
+        verify(mockBaseInflater).cloneInContext(wrappedContext);
+
+        ArgumentCaptor<LayoutInflater.Factory2> factoryCaptor =
                 ArgumentCaptor.forClass(LayoutInflater.Factory2.class);
-        verify(mRemoteViews).setLayoutInflaterFactory(captor.capture());
+        verify(mockClonedInflater).setPrivateFactory(factoryCaptor.capture());
 
-        LayoutInflater.Factory2 factory = captor.getValue();
-        Context context = InstrumentationRegistry.getTargetContext();
+        LayoutInflater.Factory2 factory = factoryCaptor.getValue();
+        expectThat(factory).isNotNull();
+
+        Context realContext = InstrumentationRegistry.getTargetContext();
         View view = factory.onCreateView(
                 "com.android.internal.widget.remotecompose.player.RemoteComposePlayer",
-                context, null);
+                realContext, null);
 
         expectThat(view).isNotNull();
     }

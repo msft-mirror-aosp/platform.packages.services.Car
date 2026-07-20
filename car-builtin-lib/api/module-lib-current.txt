@@ -439,10 +439,6 @@ package android.car.builtin.remotecompose {
     method @NonNull public static android.view.View createPlayer(@NonNull android.content.Context, @Nullable android.util.AttributeSet, @NonNull java.util.List<android.car.builtin.remotecompose.CarRemoteComposeDocumentLifecycleListener>);
   }
 
-  public final class RemoteViewsPlatformHelper {
-    method public static void setLayoutInflaterFactory(@NonNull android.widget.RemoteViews, @NonNull android.view.LayoutInflater.Factory2);
-  }
-
 }
 
 package android.car.builtin.util {
@@ -650,6 +646,10 @@ package android.car.builtin.view {
 
   public final class KeyEventHelper {
     method @Deprecated public static void setDisplayId(@NonNull android.view.KeyEvent, int);
+  }
+
+  public final class LayoutInflaterAccessor {
+    method public static void setPrivateFactory(@NonNull android.view.LayoutInflater, @NonNull android.view.LayoutInflater.Factory2);
   }
 
   public final class SurfaceControlHelper {
