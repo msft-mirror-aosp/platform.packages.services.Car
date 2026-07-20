@@ -19,19 +19,8 @@ import static android.car.media.CarVolumeGroupEvent.EVENT_TYPE_ATTENUATION_CHANG
 import static android.car.media.CarVolumeGroupEvent.EVENT_TYPE_MUTE_CHANGED;
 import static android.car.media.CarVolumeGroupEvent.EVENT_TYPE_VOLUME_BLOCKED_CHANGED;
 import static android.car.media.CarVolumeGroupEvent.EVENT_TYPE_VOLUME_GAIN_INDEX_CHANGED;
-import static android.media.AudioDeviceInfo.TYPE_AUX_LINE;
-import static android.media.AudioDeviceInfo.TYPE_BLE_BROADCAST;
-import static android.media.AudioDeviceInfo.TYPE_BLE_HEADSET;
-import static android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER;
 import static android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP;
-import static android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
 import static android.media.AudioDeviceInfo.TYPE_BUS;
-import static android.media.AudioDeviceInfo.TYPE_HDMI;
-import static android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY;
-import static android.media.AudioDeviceInfo.TYPE_USB_DEVICE;
-import static android.media.AudioDeviceInfo.TYPE_USB_HEADSET;
-import static android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES;
-import static android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET;
 
 import static com.android.car.audio.CarActivationVolumeConfig.ActivationVolumeInvocationType;
 import static com.android.car.audio.HalAudioGainCallback.reasonToString;
@@ -1207,23 +1196,9 @@ import java.util.Set;
     // of any type, we need to consider all BT types as the same, we are picking TYPE_BLUETOOTH_A2DP
     // for verification purposes, could pick any of them.
     private static int convertDeviceType(int type) {
-        switch (type) {
-            case TYPE_BLUETOOTH_A2DP: // fall through
-            case TYPE_BLE_HEADSET: // fall through
-            case TYPE_BLE_SPEAKER: // fall through
-            case TYPE_BLE_BROADCAST:
-                return TYPE_BLUETOOTH_A2DP;
-            case TYPE_BUILTIN_SPEAKER: // fall through
-            case TYPE_WIRED_HEADSET: // fall through
-            case TYPE_WIRED_HEADPHONES: // fall through
-            case TYPE_HDMI: // fall through
-            case TYPE_USB_ACCESSORY: // fall through
-            case TYPE_USB_DEVICE: // fall through
-            case TYPE_USB_HEADSET: // fall through
-            case TYPE_AUX_LINE: // fall through
-            case TYPE_BUS:
-            default:
-                return type;
+        if (CarAudioUtils.isBluetoothDeviceType(type)) {
+            return TYPE_BLUETOOTH_A2DP;
         }
+        return type;
     }
 }
