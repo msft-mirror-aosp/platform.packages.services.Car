@@ -1284,6 +1284,8 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
         verify(mAudioManager).unregisterAudioDeviceCallback(any());
         verify(mAudioManager).clearAudioServerStateCallback();
         verify(mAudioControlWrapperAidl).releaseModuleChangeCallback();
+        verify(mMockOccupantZoneService).unregisterCallback(any());
+        verify(mMockCarInputService).unregisterKeyEventListener(any());
     }
 
     @Test
