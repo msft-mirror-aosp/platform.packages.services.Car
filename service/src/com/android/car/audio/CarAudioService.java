@@ -794,7 +794,9 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         releaseHalAudioModuleChangeCallbackLocked();
         CarOccupantZoneService occupantZoneService = getCarOccupantZoneService();
         occupantZoneService.unregisterCallback(mOccupantZoneCallback);
-        mCarInputService.unregisterKeyEventListener(mCarKeyEventListener);
+        if (mCarInputService != null) {
+            mCarInputService.unregisterKeyEventListener(mCarKeyEventListener);
+        }
         // Audio control may be running in the same process as audio server.
         // Thus we can not release the audio control wrapper for now
         if (mIsAudioServerDown) {
