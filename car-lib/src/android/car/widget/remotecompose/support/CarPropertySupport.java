@@ -54,6 +54,7 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
             || BuildHelper.isEngBuild();
     private static final long GET_PROPERTIES_ASYNC_TIMEOUT_MS = 2000L;
 
+
     /**
      * Retrieves the corresponding {@link PropertyInfo} metadata for a given variable name.
      *
@@ -103,15 +104,15 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         try {
             mDriverSeatId = mCarPropertyManager.getIntProperty(
                     VehiclePropertyIds.INFO_DRIVER_SEAT, 0);
-            if (mDriverSeatId == VehicleAreaSeat.SEAT_ROW_1_LEFT) {
-                mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_RIGHT;
-            } else if (mDriverSeatId == VehicleAreaSeat.SEAT_ROW_1_RIGHT) {
-                mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_LEFT;
-            } else if (mDriverSeatId == VehicleAreaSeat.SEAT_ROW_1_CENTER) {
-                mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_LEFT;
-            } else {
-                mDriverSeatId = -1; // Reset to undefined on invalid VHAL value
-                mPassengerSeatId = -1;
+            switch (mDriverSeatId) {
+                case VehicleAreaSeat.SEAT_ROW_1_LEFT ->
+                        mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_RIGHT;
+                case VehicleAreaSeat.SEAT_ROW_1_RIGHT, VehicleAreaSeat.SEAT_ROW_1_CENTER ->
+                        mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_LEFT;
+                default -> {
+                    mDriverSeatId = -1; // Reset to undefined on invalid VHAL value
+                    mPassengerSeatId = -1;
+                }
             }
         } catch (Exception e) {
             if (DEBUG) {
@@ -151,7 +152,14 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
 
                     boolean anyUpdated = false;
                     for (String varName : varNames) {
-                        anyUpdated |= updateVariableValue(varName, value.getValue());
+                        VarAndZone resolved = resolveBaseVarAndZone(varName);
+                        PropertyInfo info = (resolved != null)
+                                ? CarPropertyMapping.getMapping(resolved.baseVarName()) : null;
+                        Object val = value.getValue();
+                        if (info != null) {
+                            val = extractValue(val, info);
+                        }
+                        anyUpdated |= updateVariableValue(varName, val);
                     }
                     if (anyUpdated) {
                         mBridge.invalidate();
@@ -166,8 +174,9 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                 }
             };
 
-    // Dispatches strongly-typed VHAL data into RemoteCompose state variables, returning true if
-    // a change occurred. This allows caller to batch UI invalidation exactly once per event pass.
+    // Dispatches strongly-typed VHAL data into RemoteCompose state variables,
+    // returning true if a change occurred. This allows caller to batch UI
+    // invalidation exactly once per event pass.
     private boolean updateVariableValue(String varName, Object val) {
         if (mBridge == null || val == null) return false;
         boolean updated = false;
@@ -187,13 +196,14 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
             }
             case Long l -> {
                 mBridge.setLong(varName, l);
-                // Since current remotecompose drop doesn't have rememberNamedRemoteLong
-                // support that can be displayed, keep this as fallback.
-                mBridge.setLocalFloat(varName, (float) l);
                 updated = true;
             }
             case Boolean b -> {
                 mBridge.setLocalInt(varName, b ? 1 : 0);
+                updated = true;
+            }
+            case String s -> {
+                mBridge.setLocalString(varName, s);
                 updated = true;
             }
             default -> {
@@ -255,6 +265,11 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
 
         String[] namedLongs = bridge.getNamedLongs();
         for (String varName : namedLongs) {
+            bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+        }
+
+        String[] namedStrings = bridge.getNamedStrings();
+        for (String varName : namedStrings) {
             bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
         }
 
@@ -407,6 +422,48 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
             }
         }
         return -1;
+    }
+
+    private Object extractValue(Object val, PropertyInfo info) {
+        if (info.matchValue() >= 0) {
+            return isValuePresent(val, info.matchValue()) ? 1 : 0;
+        }
+        if (info.arrayIndex() >= 0) {
+            return extractArrayElement(val, info.arrayIndex());
+        }
+        return val;
+    }
+
+    private boolean isValuePresent(Object val, int matchValue) {
+        switch (val) {
+            case Integer i -> {
+                return i == matchValue;
+            }
+            case Integer[] arr -> {
+                for (Integer x : arr) {
+                    if (x != null && x == matchValue) {
+                        return true;
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+        return false;
+    }
+
+    private Object extractArrayElement(Object val, int index) {
+        switch (val) {
+            case Object[] arr -> {
+                return (index >= 0 && index < arr.length) ? arr[index] : null;
+            }
+            case byte[] arr -> {
+                return (index >= 0 && index < arr.length) ? arr[index] : null;
+            }
+            default -> {
+                return null;
+            }
+        }
     }
 
     @Override

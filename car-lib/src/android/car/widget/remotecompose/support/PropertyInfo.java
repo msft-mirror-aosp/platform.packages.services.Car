@@ -22,8 +22,31 @@ import android.annotation.Hide;
  * Internal metadata structure defining vehicle property mapping attributes.
  *
  * @param id the VHAL property ID.
+ * @param arrayIndex the index to extract if the property is an array (-1 if not).
+ * @param matchValue the value to check presence of if the property is an enum array (-1 if not).
  */
 @Hide
 public record PropertyInfo(
-        int id) {
+        int id,
+        int arrayIndex,
+        int matchValue) {
+
+    public PropertyInfo(int id) {
+        this(id, -1, -1);
+    }
+
+    /** @hide */
+    public static PropertyInfo of(int id) {
+        return new PropertyInfo(id, -1, -1);
+    }
+
+    /** @hide */
+    public static PropertyInfo withArrayIndex(int id, int arrayIndex) {
+        return new PropertyInfo(id, arrayIndex, -1);
+    }
+
+    /** @hide */
+    public static PropertyInfo withMatchValue(int id, int matchValue) {
+        return new PropertyInfo(id, -1, matchValue);
+    }
 }

@@ -120,6 +120,16 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
     }
 
     /**
+     * Returns the names of the named strings defined in the document.
+     */
+    @Hide
+    @Override
+    @NonNull
+    public String[] getNamedStrings() {
+        return super.getNamedStrings();
+    }
+
+    /**
      * Sets a local color variable.
      */
     @Hide
@@ -153,6 +163,15 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
     @Override
     public void setLong(@NonNull String name, long value) {
         mInner.setLong(name, value);
+    }
+
+    /**
+     * Sets a local string variable.
+     */
+    @Hide
+    @Override
+    public void setLocalString(@NonNull String name, @NonNull String value) {
+        mInner.setLocalString(name, value);
     }
 
     /**

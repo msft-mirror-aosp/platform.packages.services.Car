@@ -34,6 +34,8 @@ import android.car.Car;
 import android.car.VehicleAreaDoor;
 import android.car.VehicleAreaSeat;
 import android.car.VehicleAreaType;
+import android.car.VehicleAreaWheel;
+import android.car.VehicleAreaWindow;
 import android.car.VehiclePropertyIds;
 import android.car.builtin.remotecompose.CarRemoteComposeDocumentBridge;
 import android.car.hardware.CarPropertyConfig;
@@ -43,6 +45,7 @@ import android.car.hardware.property.Subscription;
 import android.content.Context;
 import android.content.pm.PackageManager;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -89,6 +92,7 @@ public class CarPropertySupportTest {
         when(mMockBridge.getNamedFloats()).thenReturn(new String[0]);
         when(mMockBridge.getNamedInts()).thenReturn(new String[0]);
         when(mMockBridge.getNamedLongs()).thenReturn(new String[0]);
+        when(mMockBridge.getNamedStrings()).thenReturn(new String[0]);
 
         when(mMockCarPropertyManager.getIntProperty(VehiclePropertyIds.INFO_DRIVER_SEAT, 0))
                 .thenReturn(VehicleAreaSeat.SEAT_ROW_1_LEFT);
@@ -98,7 +102,8 @@ public class CarPropertySupportTest {
         when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.FUEL_LEVEL))
                 .thenReturn(Car.PERMISSION_ENERGY);
         when(mMockCarPropertyManager.getReadPermission(VehiclePropertyIds.RANGE_REMAINING))
-                .thenReturn(Car.PERMISSION_ENERGY);
+                .thenReturn("(" + Car.PERMISSION_ENERGY + " || "
+                        + Car.PERMISSION_ADJUST_RANGE_REMAINING + ")");
         when(mMockCarPropertyManager.getReadPermission(
                 VehiclePropertyIds.PERF_VEHICLE_SPEED_DISPLAY))
                 .thenReturn(Car.PERMISSION_SPEED);
@@ -137,6 +142,11 @@ public class CarPropertySupportTest {
                 });
 
         mSupport = new CarPropertySupport(mMockCarPropertyManager, "com.mock.provider");
+    }
+
+    @After
+    public void tearDown() {
+        CarPropertyMapping.clearTestMappings();
     }
 
     private void verifyAsyncQuery(int expectedPropertyId, int expectedAreaId) {
@@ -229,7 +239,7 @@ public class CarPropertySupportTest {
     }
 
     @Test
-    public void onChangeCallback_mapsLongToFloatFallback() {
+    public void onChangeCallback_mapsLongCorrectly() {
         when(mMockBridge.getNamedLongs())
                 .thenReturn(new String[]{"car.vhal.ev_charge_time_remaining"});
         CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
@@ -248,7 +258,8 @@ public class CarPropertySupportTest {
         mRegisteredCallback.onChangeEvent(eventValue);
 
         verify(mMockBridge).setLong("car.vhal.ev_charge_time_remaining", 120L);
-        verify(mMockBridge).setLocalFloat("car.vhal.ev_charge_time_remaining", 120.0f);
+        verify(mMockBridge, never())
+                .setLocalFloat(eq("car.vhal.ev_charge_time_remaining"), anyFloat());
         verify(mMockBridge).invalidate();
     }
 
@@ -360,6 +371,7 @@ public class CarPropertySupportTest {
 
         assertThat(info).isNotNull();
         assertThat(info.id()).isEqualTo(VehiclePropertyIds.RANGE_REMAINING);
+
     }
 
     @Test
@@ -819,6 +831,51 @@ public class CarPropertySupportTest {
     }
 
     @Test
+    public void registerProperties_multiplePermissions_oneGranted_succeeds() {
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.range_remaining"});
+        // Grant ADJUST_RANGE_REMAINING, deny ENERGY
+        when(mMockContext.checkSelfPermission(Car.PERMISSION_ENERGY))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+        when(mMockContext.checkSelfPermission(Car.PERMISSION_ADJUST_RANGE_REMAINING))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+
+        // Provider permissions
+        when(mMockPackageManager.checkPermission(Car.PERMISSION_ENERGY, "com.mock.provider"))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+        when(mMockPackageManager.checkPermission(
+                Car.PERMISSION_ADJUST_RANGE_REMAINING, "com.mock.provider"))
+                .thenReturn(PackageManager.PERMISSION_GRANTED);
+
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_ONCHANGE);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.RANGE_REMAINING))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verify(mMockCarPropertyManager).subscribePropertyEvents(any(), any(), any());
+    }
+
+    @Test
+    public void registerProperties_multiplePermissions_noneGranted_fails() {
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.range_remaining"});
+        // Deny both
+        when(mMockContext.checkSelfPermission(Car.PERMISSION_ENERGY))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+        when(mMockContext.checkSelfPermission(Car.PERMISSION_ADJUST_RANGE_REMAINING))
+                .thenReturn(PackageManager.PERMISSION_DENIED);
+
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.RANGE_REMAINING))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verify(mMockCarPropertyManager, never()).subscribePropertyEvents(any(), any(), any());
+    }
+
+    @Test
     public void registerProperties_unsupportedProperty() {
         when(mMockBridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.unsupported_prop"});
 
@@ -1010,5 +1067,279 @@ public class CarPropertySupportTest {
         // Should be rejected, so no async query
         verify(mMockCarPropertyManager, never()).getPropertiesAsync(
                 any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    public void onChangeCallback_mapsStringCorrectly() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_string",
+                new PropertyInfo(9999));
+        when(mMockBridge.getNamedStrings()).thenReturn(new String[]{"car.vhal.test_string"});
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC);
+        when(mMockCarPropertyManager.getCarPropertyConfig(9999))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        CarPropertyValue<String> eventValue = new CarPropertyValue<>(
+                9999, 0, "Google");
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        verify(mMockBridge).setLocalString("car.vhal.test_string", "Google");
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_mapsArrayElementCorrectly() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_array.elem2",
+                PropertyInfo.withArrayIndex(9998, 2));
+        CarPropertyMapping.addTestMapping("car.vhal.test_array.elem0",
+                PropertyInfo.withArrayIndex(9998, 0));
+        when(mMockBridge.getNamedInts()).thenReturn(new String[]{
+                "car.vhal.test_array.elem2",
+                "car.vhal.test_array.elem0"
+        });
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC);
+        when(mMockCarPropertyManager.getCarPropertyConfig(9998))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        Integer[] dimensions = new Integer[]{1500, 4800, 1800, 2000, 2700, 1550, 1560, 11000};
+        CarPropertyValue<Integer[]> eventValue = new CarPropertyValue<>(
+                9998, 0, dimensions);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        verify(mMockBridge).setLocalInt("car.vhal.test_array.elem2", 1800);
+        verify(mMockBridge).setLocalInt("car.vhal.test_array.elem0", 1500);
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_mapsEnumPresenceCorrectly() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_enum.supports_val10",
+                PropertyInfo.withMatchValue(9997, 10));
+        CarPropertyMapping.addTestMapping("car.vhal.test_enum.supports_val3",
+                PropertyInfo.withMatchValue(9997, 3));
+        when(mMockBridge.getNamedInts()).thenReturn(new String[]{
+                "car.vhal.test_enum.supports_val10",
+                "car.vhal.test_enum.supports_val3"
+        });
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC);
+        when(mMockCarPropertyManager.getCarPropertyConfig(9997))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        Integer[] activeEnums = new Integer[]{1, 10};
+        CarPropertyValue<Integer[]> eventValue = new CarPropertyValue<>(
+                9997, 0, activeEnums);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        verify(mMockBridge).setLocalInt("car.vhal.test_enum.supports_val10", 1);
+        verify(mMockBridge).setLocalInt("car.vhal.test_enum.supports_val3", 0);
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void onChangeCallback_mapsScalarEnumPresenceCorrectly() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_enum.supports_val10",
+                PropertyInfo.withMatchValue(9997, 10));
+        CarPropertyMapping.addTestMapping("car.vhal.test_enum.supports_val3",
+                PropertyInfo.withMatchValue(9997, 3));
+        when(mMockBridge.getNamedInts()).thenReturn(new String[]{
+                "car.vhal.test_enum.supports_val10",
+                "car.vhal.test_enum.supports_val3"
+        });
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC);
+        when(mMockCarPropertyManager.getCarPropertyConfig(9997))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // VHAL returns scalar Integer 10 instead of int[]
+        CarPropertyValue<Integer> eventValue = new CarPropertyValue<>(
+                9997, 0, 10);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        verify(mMockBridge).setLocalInt("car.vhal.test_enum.supports_val10", 1);
+        verify(mMockBridge).setLocalInt("car.vhal.test_enum.supports_val3", 0);
+        verify(mMockBridge).invalidate();
+    }
+
+    @Test
+    public void resolveAreaId_zonedProperty_missingSuffix_filtered() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_WHEEL);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{
+                VehicleAreaWheel.WHEEL_LEFT_FRONT,
+        });
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.TIRE_PRESSURE))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{
+                "car.vhal.tire_pressure"
+        });
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verify(mMockCarPropertyManager, never()).getPropertiesAsync(
+                any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    public void resolveAreaId_wheelProperty() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_WHEEL);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{
+                VehicleAreaWheel.WHEEL_LEFT_FRONT,
+                VehicleAreaWheel.WHEEL_RIGHT_REAR
+        });
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.TIRE_PRESSURE))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedFloats()).thenReturn(new String[]{
+                "car.vhal.tire_pressure.front_left",
+                "car.vhal.tire_pressure.rear_right"
+        });
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        ArgumentCaptor<List<CarPropertyManager.GetPropertyRequest>> queryCap =
+                ArgumentCaptor.forClass(List.class);
+        verify(mMockCarPropertyManager).getPropertiesAsync(
+                queryCap.capture(), anyLong(), any(), any(), any());
+        List<CarPropertyManager.GetPropertyRequest> requests = queryCap.getValue();
+        assertThat(requests).hasSize(2);
+
+        boolean foundFL = false;
+        boolean foundRR = false;
+        for (CarPropertyManager.GetPropertyRequest req : requests) {
+            if (req.getPropertyId() == VehiclePropertyIds.TIRE_PRESSURE) {
+                if (req.getAreaId() == VehicleAreaWheel.WHEEL_LEFT_FRONT) {
+                    foundFL = true;
+                } else if (req.getAreaId() == VehicleAreaWheel.WHEEL_RIGHT_REAR) {
+                    foundRR = true;
+                }
+            }
+        }
+        assertThat(foundFL).isTrue();
+        assertThat(foundRR).isTrue();
+    }
+
+    @Test
+    public void registryMapping_testProperties() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_array.elem2",
+                PropertyInfo.withArrayIndex(9998, 2));
+        CarPropertyMapping.addTestMapping("car.vhal.test_enum.supports_val10",
+                PropertyInfo.withMatchValue(9997, 10));
+        PropertyInfo infoDimensions =
+                CarPropertySupport.getPropertyInfo("car.vhal.test_array.elem2");
+        assertThat(infoDimensions).isNotNull();
+        assertThat(infoDimensions.id()).isEqualTo(9998);
+        assertThat(infoDimensions.arrayIndex()).isEqualTo(2);
+
+        PropertyInfo infoFuel =
+                CarPropertySupport.getPropertyInfo("car.vhal.test_enum.supports_val10");
+        assertThat(infoFuel).isNotNull();
+        assertThat(infoFuel.id()).isEqualTo(9997);
+        assertThat(infoFuel.matchValue()).isEqualTo(10);
+
+        PropertyInfo infoTire =
+                CarPropertySupport.getPropertyInfo("car.vhal.tire_pressure");
+        assertThat(infoTire).isNotNull();
+        assertThat(infoTire.id()).isEqualTo(VehiclePropertyIds.TIRE_PRESSURE);
+    }
+
+    @Test
+    public void resolveAreaId_windowZonedProperty_row1Left() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(
+                new int[]{VehicleAreaWindow.WINDOW_ROW_1_LEFT});
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.WINDOW_POS))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedInts())
+                .thenReturn(new String[]{"car.vhal.window_pos.row1_left"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verifyAsyncQuery(VehiclePropertyIds.WINDOW_POS,
+                VehicleAreaWindow.WINDOW_ROW_1_LEFT);
+    }
+
+    @Test
+    public void resolveAreaId_windowZonedProperty_windowRow1Left() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(
+                new int[]{VehicleAreaWindow.WINDOW_ROW_1_LEFT});
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.WINDOW_POS))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedInts())
+                .thenReturn(new String[]{"car.vhal.window_pos.window_row_1_left"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verifyAsyncQuery(VehiclePropertyIds.WINDOW_POS,
+                VehicleAreaWindow.WINDOW_ROW_1_LEFT);
+    }
+
+    @Test
+    public void resolveAreaId_windowZonedProperty_frontWindshield() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaIds()).thenReturn(
+                new int[]{VehicleAreaWindow.WINDOW_FRONT_WINDSHIELD});
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.WINDOW_POS))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedInts())
+                .thenReturn(new String[]{"car.vhal.window_pos.front_windshield"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verifyAsyncQuery(VehiclePropertyIds.WINDOW_POS,
+                VehicleAreaWindow.WINDOW_FRONT_WINDSHIELD);
+    }
+
+    @Test
+    public void onChangeCallback_mapsIntegerArrayEnumPresenceCorrectly_withNulls() {
+        CarPropertyMapping.addTestMapping("car.vhal.test_enum.supports_val10",
+                PropertyInfo.withMatchValue(9997, 10));
+        when(mMockBridge.getNamedInts()).thenReturn(new String[]{
+                "car.vhal.test_enum.supports_val10"
+        });
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getChangeMode())
+                .thenReturn(CarPropertyConfig.VEHICLE_PROPERTY_CHANGE_MODE_STATIC);
+        when(mMockCarPropertyManager.getCarPropertyConfig(9997))
+                .thenReturn((CarPropertyConfig) mockConfig);
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        // Integer[] with null element
+        Integer[] activeEnums = new Integer[]{1, null, 10};
+        CarPropertyValue<Integer[]> eventValue = new CarPropertyValue<>(
+                9997, 0, activeEnums);
+
+        mRegisteredCallback.onChangeEvent(eventValue);
+
+        verify(mMockBridge).setLocalInt("car.vhal.test_enum.supports_val10", 1);
+        verify(mMockBridge).invalidate();
+    }
+    private static CarPropertyConfig<?> mockConfig(int areaType) {
+        CarPropertyConfig<?> config = mock(CarPropertyConfig.class);
+        when(config.getAreaType()).thenReturn(areaType);
+        when(config.getAreaIds()).thenReturn(new int[0]);
+        return config;
     }
 }
