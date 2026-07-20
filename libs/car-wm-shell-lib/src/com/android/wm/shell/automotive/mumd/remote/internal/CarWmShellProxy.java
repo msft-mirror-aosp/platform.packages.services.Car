@@ -26,6 +26,7 @@ import android.os.IBinder;
 import android.os.RemoteException;
 import android.util.Log;
 import android.view.SurfaceControl;
+import android.view.SurfaceControlViewHost.SurfacePackage;
 import android.window.DisplayAreaInfo;
 import android.window.TaskAppearedInfo;
 import android.window.TaskCreationParams;
@@ -58,7 +59,7 @@ import javax.inject.Inject;
  */
 @FlaggedApi(FLAG_ENABLE_MUMD_CAR_WM_SHELL)
 @WMSingleton
-public class CarWmShellProxy {
+public class CarWmShellProxy extends ICarWmShellProxy.Stub {
     private static final String TAG = CarWmShellProxy.class.getSimpleName();
     private static final boolean DEBUG = Build.isDebuggable();
 
@@ -99,7 +100,14 @@ public class CarWmShellProxy {
     public void updateDisplayIdsForUser(int userId, List<Integer> displayIds) {
         if (mHost != null) {
             try {
-                mHost.updateDisplayIdsForUser(userId, displayIds);
+                int[] displayIdArray = null;
+                if (displayIds != null) {
+                    displayIdArray = new int[displayIds.size()];
+                    for (int i = 0; i < displayIds.size(); i++) {
+                        displayIdArray[i] = displayIds.get(i);
+                    }
+                }
+                mHost.updateDisplayIdsForUser(userId, displayIdArray);
             } catch (RemoteException re) {
                 Log.e(TAG, "Failed to updateDisplayIdsForUser", re);
             }
@@ -283,6 +291,35 @@ public class CarWmShellProxy {
         } catch (RemoteException re) {
             Log.e(TAG, "Failed to getDisplayAreaInfo", re);
             return null;
+        }
+    }
+
+    /* For DecorPanel */
+    /**
+     * Adds a {@link SurfacePackage} to the host for rendering. This is typically used by the
+     * DecorPanel to display window decorations or overlays managed by the host.
+     *
+     * @param surfacePackage The surface package to be added.
+     */
+    public void onAutoDecorAdded(SurfacePackage surfacePackage) {
+        try {
+            mHost.onAutoDecorAdded(surfacePackage);
+        } catch (RemoteException re) {
+            Log.e(TAG, "Failed to onAutoDecorAdded", re);
+        }
+    }
+
+    /**
+     * Removes a {@link SurfacePackage} from the host. This is typically used to clean up
+     * window decorations or overlays previously added via {@link #onAutoDecorAdded}.
+     *
+     * @param surfacePackage The surface package to be removed.
+     */
+    public void onAutoDecorRemoved(SurfacePackage surfacePackage) {
+        try {
+            mHost.onAutoDecorRemoved(surfacePackage);
+        } catch (RemoteException re) {
+            Log.e(TAG, "Failed to onAutoDecorRemoved", re);
         }
     }
     // Routing call to the host - End
