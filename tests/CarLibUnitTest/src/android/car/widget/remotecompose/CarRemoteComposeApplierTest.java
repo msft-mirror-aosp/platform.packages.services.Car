@@ -48,6 +48,7 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
 
     @Test
     @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
+    @DisabledOnRavenwood(reason = "RemoteComposePlayer ViewGroup is not supported under Ravenwood")
     public void createContext_flagEnabled_returnsWrappedContext() {
         Context baseContext = InstrumentationRegistry.getTargetContext();
         Context wrappedContext = CarRemoteComposeApplier.createContext(
