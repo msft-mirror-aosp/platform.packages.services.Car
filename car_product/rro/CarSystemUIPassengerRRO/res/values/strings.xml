@@ -26,5 +26,5 @@
 
     <string name="config_homeComponentName" android:featureFlag="!com.android.wm.shell.automotive.enable_mumd_car_wm_shell" translatable="false">com.android.car.carlauncher/.CarLauncher</string>
     <string name="config_homeComponentName" android:featureFlag="com.android.wm.shell.automotive.enable_mumd_car_wm_shell" translatable="false"></string>
-    <string name="config_homePanelVisibilities" translatable="false">-app_panel;-assistant_panel;-suw_panel;passenger_home_panel</string>
+    <string name="config_homePanelVisibilities" translatable="false">-passenger_app_panel;-assistant_panel;-suw_panel;passenger_home_panel</string>
 </resources>
