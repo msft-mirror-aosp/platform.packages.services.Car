@@ -111,6 +111,7 @@
           <item type="string" name="config_customCountryDetector" translatable="false"/>
           <item type="bool" name="enableLongPressBluetoothVoiceRecognition"/>
           <item type="bool" name="config_switchGuestUserBeforeGoingSleep"/>
+          <item type="bool" name="config_carUserDefaultGuestEphemeral"/>
           <item type="bool" name="enableProfileUserAssignmentForMultiDisplay"/>
           <item type="string" name="config_defaultMediaSource" translatable="false"/>
           <item type="bool" name="config_callButtonEndsOngoingCall"/>

@@ -1385,6 +1385,14 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         flags |= userCreationRequest.isAdmin() ? UserManagerHelper.FLAG_ADMIN : 0;
         flags |= userCreationRequest.isEphemeral() ? UserManagerHelper.FLAG_EPHEMERAL : 0;
 
+        // If the request is for a guest user and the caller did not explicitly request ephemerality
+        // (e.g., legacy createGuest() callers), fall back to the CarService RRO configuration
+        // (config_carUserDefaultGuestEphemeral) to determine the default ephemerality.
+        if (userCreationRequest.isGuest() && !userCreationRequest.isEphemeral()
+                && mContext.getResources().getBoolean(R.bool.config_carUserDefaultGuestEphemeral)) {
+            flags |= UserManagerHelper.FLAG_EPHEMERAL;
+        }
+
         createUser(name, userType, flags, timeoutMs, callback, /* hasCallerRestrictions= */ false);
     }
 
@@ -1470,14 +1478,16 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     private void handleCreateUser(@Nullable String name, @NonNull String userType,
             int flags, int timeoutMs, @NonNull ResultCallbackImpl<UserCreationResult> callback,
             @NonNull UserHandle callingUser, boolean hasCallerRestrictions) {
-        if (userType.equals(UserManager.USER_TYPE_FULL_GUEST) && flags != 0) {
-            // Non-zero flags are not allowed when creating a guest user.
-            String internalErroMessage = String
-                    .format(ERROR_TEMPLATE_INVALID_FLAGS_FOR_GUEST_CREATION, flags, name);
-            Slogf.e(TAG, internalErroMessage);
-            sendUserCreationFailure(callback, UserCreationResult.STATUS_INVALID_REQUEST,
-                    internalErroMessage);
-            return;
+        if (userType.equals(UserManager.USER_TYPE_FULL_GUEST)) {
+            if ((flags & ~UserManagerHelper.FLAG_EPHEMERAL) != 0) {
+                // Flags other than EPHEMERAL are not allowed when creating a guest user.
+                String internalErroMessage = String
+                        .format(ERROR_TEMPLATE_INVALID_FLAGS_FOR_GUEST_CREATION, flags, name);
+                Slogf.e(TAG, internalErroMessage);
+                sendUserCreationFailure(callback, UserCreationResult.STATUS_INVALID_REQUEST,
+                        internalErroMessage);
+                return;
+            }
         }
         if (hasCallerRestrictions) {
             // Restrictions:

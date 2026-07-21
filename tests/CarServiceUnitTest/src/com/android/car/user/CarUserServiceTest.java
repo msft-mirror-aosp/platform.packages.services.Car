@@ -2555,17 +2555,116 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    public void testCreateUser_guest_failsWithNonZeroFlags() throws Exception {
+    public void testCreateUser_guest_success_defaultEphemeralWhenRroEnabled() throws Exception {
+        mockExistingUsersAndCurrentUser(mAdminUser);
+        int userId = mGuestUserId;
+        UserHandle expectedUser = expectGuestUserExists(mMockedUserHandleHelper, userId,
+                /* isEphemeral= */ true);
+        mockUmCreateUser(mMockedUserManager, "guest", UserManager.USER_TYPE_FULL_GUEST,
+                UserManagerHelper.FLAG_EPHEMERAL, expectedUser);
+        ArgumentCaptor<CreateUserRequest> requestCaptor =
+                mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
+
+        mCarUserService.createUser(new android.car.user.UserCreationRequest.Builder()
+                .setName("guest").setGuest().build(),
+                ASYNC_CALL_TIMEOUT_MS, mUserCreationResultCallback);
+        waitForHandlerThreadToFinish();
+
+        // Assert request
+        CreateUserRequest request = requestCaptor.getValue();
+        Log.d(TAG, "createUser() request: " + request);
+        assertThat(request.newUserName).isEqualTo("guest");
+        assertThat(request.newUserInfo.userId).isEqualTo(userId);
+        assertThat(request.newUserInfo.flags).isEqualTo(
+                android.hardware.automotive.vehicle.UserInfo.USER_FLAG_GUEST
+                        | android.hardware.automotive.vehicle.UserInfo.USER_FLAG_EPHEMERAL);
+        assertDefaultUsersInfo(request.usersInfo, mAdminUser);
+
+        UserCreationResult result = getUserCreationResult();
+        assertThat(result.getStatus()).isEqualTo(UserCreationResult.STATUS_SUCCESSFUL);
+        assertThat(result.getAndroidFailureStatus()).isNull();
+        assertThat(result.getErrorMessage()).isNull();
+        assertThat(result.getInternalErrorMessage()).isNull();
+        UserHandle newUser = result.getUser();
+        assertThat(newUser).isNotNull();
+        assertThat(newUser.getIdentifier()).isEqualTo(userId);
+
+        verify(mMockedUserManager, never()).createUser(anyString(), anyString(), anyInt());
+        verifyNoUserRemoved();
+        assertNoHalUserRemoval();
+    }
+
+    @Test
+    public void testCreateUser_guest_success_nonEphemeralWhenRroDisabled() throws Exception {
+        doReturn(false).when(mMockedResources).getBoolean(
+                com.android.car.R.bool.config_carUserDefaultGuestEphemeral);
+        mockExistingUsersAndCurrentUser(mAdminUser);
+        int userId = mGuestUserId;
+        UserHandle expectedUser = expectGuestUserExists(mMockedUserHandleHelper, userId,
+                /* isEphemeral= */ false);
+        mockUmCreateUser(mMockedUserManager, "guest", UserManager.USER_TYPE_FULL_GUEST,
+                /* flags= */ 0, expectedUser);
+        ArgumentCaptor<CreateUserRequest> requestCaptor =
+                mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
+
+        mCarUserService.createUser(new android.car.user.UserCreationRequest.Builder()
+                .setName("guest").setGuest().build(),
+                ASYNC_CALL_TIMEOUT_MS, mUserCreationResultCallback);
+        waitForHandlerThreadToFinish();
+
+        CreateUserRequest request = requestCaptor.getValue();
+        assertThat(request.newUserName).isEqualTo("guest");
+        assertThat(request.newUserInfo.userId).isEqualTo(userId);
+        assertThat(request.newUserInfo.flags).isEqualTo(
+                android.hardware.automotive.vehicle.UserInfo.USER_FLAG_GUEST);
+        assertDefaultUsersInfo(request.usersInfo, mAdminUser);
+
+        UserCreationResult result = getUserCreationResult();
+        assertThat(result.getStatus()).isEqualTo(UserCreationResult.STATUS_SUCCESSFUL);
+        assertThat(result.getAndroidFailureStatus()).isNull();
+        assertThat(result.getErrorMessage()).isNull();
+        assertThat(result.getInternalErrorMessage()).isNull();
+        UserHandle newUser = result.getUser();
+        assertThat(newUser).isNotNull();
+        assertThat(newUser.getIdentifier()).isEqualTo(userId);
+
+        verify(mMockedUserManager, never()).createUser(anyString(), anyString(), anyInt());
+        verifyNoUserRemoved();
+        assertNoHalUserRemoval();
+    }
+
+    @Test
+    public void testCreateUser_guest_failsWithInvalidFlags() throws Exception {
         mockExistingUsersAndCurrentUser(mAdminUser);
 
         String name = "guest";
-        int flags = UserManagerHelper.FLAG_EPHEMERAL;
+        int flags = UserManagerHelper.FLAG_ADMIN;
         createUser(name, UserManager.USER_TYPE_FULL_GUEST, flags, ASYNC_CALL_TIMEOUT_MS,
                 mUserCreationResultCallback, NO_CALLER_RESTRICTIONS);
 
         assertUserCreationInvalidArgumentsFailureWithInternalErrorMessage(
                 mSyncResultCallbackForCreateUser,
                 CarUserService.ERROR_TEMPLATE_INVALID_FLAGS_FOR_GUEST_CREATION, flags, name);
+    }
+
+    @Test
+    public void testCreateUser_guest_successWithEphemeralFlag() throws Exception {
+        mockExistingUsersAndCurrentUser(mAdminUser);
+        int userId = mGuestUserId;
+        UserHandle expectedUser = expectGuestUserExists(mMockedUserHandleHelper, userId,
+                /* isEphemeral= */ true);
+        mockUmCreateUser(mMockedUserManager, "guest", UserManager.USER_TYPE_FULL_GUEST,
+                UserManagerHelper.FLAG_EPHEMERAL, expectedUser);
+        ArgumentCaptor<CreateUserRequest> requestCaptor =
+                mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
+
+        createUser("guest", UserManager.USER_TYPE_FULL_GUEST, UserManagerHelper.FLAG_EPHEMERAL,
+                ASYNC_CALL_TIMEOUT_MS, mUserCreationResultCallback, NO_CALLER_RESTRICTIONS);
+
+        // Assert request
+        CreateUserRequest request = requestCaptor.getValue();
+        assertThat(request.newUserName).isEqualTo("guest");
+        assertThat(request.newUserInfo.userId).isEqualTo(userId);
     }
 
     @Test
