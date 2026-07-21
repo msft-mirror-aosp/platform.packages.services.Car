@@ -51,6 +51,11 @@ public final class CarVolumeGroupInfo implements Parcelable {
     @FlaggedApi(Flags.FLAG_AUDIO_SEND_RESTRICTIONS_TO_OEM_VOLUME_SERVICE)
     public static final int INDEX_UNINITIALIZED = -1;
 
+    /**
+     * Volume gain index value for an uninitialized volume group.
+     */
+    private static final int UNINITIALIZED_VOLUME_GAIN_INDEX = 0;
+
     private static final long IS_USED_FIELD_SET = 0x01;
 
     private final String mName;
@@ -785,7 +790,10 @@ public final class CarVolumeGroupInfo implements Parcelable {
         }
 
         private void validateGainIndexRange() {
-            Preconditions.checkArgument(mMinVolumeGainIndex < mMaxVolumeGainIndex,
+            Preconditions.checkArgument(
+                    mMinVolumeGainIndex < mMaxVolumeGainIndex
+                            || (mMinVolumeGainIndex == mMaxVolumeGainIndex
+                            && mMinVolumeGainIndex == UNINITIALIZED_VOLUME_GAIN_INDEX),
                     "Min volume gain index %d must be smaller than max volume gain index %d",
                     mMinVolumeGainIndex, mMaxVolumeGainIndex);
 
@@ -800,8 +808,11 @@ public final class CarVolumeGroupInfo implements Parcelable {
                     mMinVolumeGainIndex, mMaxVolumeGainIndex,
                     "Max activation volume gain index");
 
-            Preconditions.checkArgument(mMinActivationVolumeGainIndex
-                            < mMaxActivationVolumeGainIndex, "Min activation volume gain index"
+            Preconditions.checkArgument(
+                    mMinActivationVolumeGainIndex < mMaxActivationVolumeGainIndex
+                            || (mMinActivationVolumeGainIndex == mMaxActivationVolumeGainIndex
+                            && mMinActivationVolumeGainIndex == UNINITIALIZED_VOLUME_GAIN_INDEX),
+                    "Min activation volume gain index"
                             + " %d must be smaller than max activation volume gain index %d",
                     mMinActivationVolumeGainIndex, mMaxActivationVolumeGainIndex);
         }
