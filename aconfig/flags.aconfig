@@ -32,6 +32,14 @@ flag {
   }
 }
 
+flag {
+  name: "background_audio_while_driving_refactor"
+  namespace: "car_framework"
+  description: "Controls background audio support and concurrent playback filtering while driving"
+  bug: "465831481"
+}
+
+
 # CarPackageManager
 flag {
   name: "display_compatibility"

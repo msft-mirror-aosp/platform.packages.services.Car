@@ -542,6 +542,16 @@
          source in the car, for both playback and browse. -->
     <bool name="config_mediaSourceIndependentPlayback">true</bool>
 
+    <!-- Configuration to enable background audio support while driving.
+         If set to true, notification-only apps are allowed to be saved/emitted as primary media
+         sources and concurrent playback filtering is enforced.
+         WARNING: Enabling this alters the expected output of MediaSourceChangedListener
+         media sources to include media notification-only apps, which may not be a
+         MediaBrowserService or may not include a class name in their ComponentName (returning
+         package-only ComponentNames). If set to false, legacy behavior (retaining all MBS
+         sources) is maintained. -->
+    <bool name="car_media_service_background_audio_while_driving">false</bool>
+
     <!--
         Specifies optional features that can be enabled by this image. Note that vhal can disable
         them depending on product variation.

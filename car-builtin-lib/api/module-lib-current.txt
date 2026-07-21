@@ -68,6 +68,11 @@ package android.car.builtin.app {
     method public static boolean isKeyguardLocked();
   }
 
+  public final class NotificationHelper {
+    method public static void registerAsSystemService(@NonNull android.content.Context, @NonNull android.service.notification.NotificationListenerService, @NonNull android.content.ComponentName, int) throws android.os.RemoteException;
+    method public static void unregisterAsSystemService(@NonNull android.service.notification.NotificationListenerService) throws android.os.RemoteException;
+  }
+
   public class TaskInfoHelper {
     method public static int geParentTaskId(@NonNull android.app.TaskInfo);
     method @NonNull public static android.graphics.Rect getBounds(@NonNull android.app.TaskInfo);
