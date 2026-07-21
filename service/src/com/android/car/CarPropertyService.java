@@ -71,6 +71,7 @@ import com.android.car.internal.property.CarPropertyHelper;
 import com.android.car.internal.property.CarSubscription;
 import com.android.car.internal.property.GetPropertyConfigListResult;
 import com.android.car.internal.property.IAsyncPropertyResultCallback;
+import com.android.car.internal.property.ICancellationSignal;
 import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.InputSanitizationUtils;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
@@ -1188,13 +1189,12 @@ public class CarPropertyService extends ICarProperty.Stub
         Preconditions.checkArgument(timeoutInMs > 0, "timeoutInMs must be a positive number");
     }
 
-    /**
-     * Gets CarPropertyValues asynchronously.
-     */
+    /** Gets CarPropertyValues asynchronously. */
     @Override
-    public void getPropertiesAsync(
+    public ICancellationSignal getPropertiesAsync(
             AsyncPropertyServiceRequestList getPropertyServiceRequestsParcelable,
-            IAsyncPropertyResultCallback asyncPropertyResultCallback, long timeoutInMs) {
+            IAsyncPropertyResultCallback asyncPropertyResultCallback,
+            long timeoutInMs) {
         validateGetSetAsyncParameters(getPropertyServiceRequestsParcelable,
                 asyncPropertyResultCallback, timeoutInMs);
         long currentTime = System.currentTimeMillis();
@@ -1203,25 +1203,26 @@ public class CarPropertyService extends ICarProperty.Stub
         for (int i = 0; i < getPropertyServiceRequests.size(); i++) {
             validateGetAsyncParameters(getPropertyServiceRequests.get(i));
         }
-        mPropertyHalService.getCarPropertyValuesAsync(
-                getPropertyServiceRequests,
-                asyncPropertyResultCallback,
-                timeoutInMs,
-                currentTime,
-                canReadVendorErrorCode());
+        ICancellationSignal cancellationSignal =
+                mPropertyHalService.getCarPropertyValuesAsync(
+                        getPropertyServiceRequests,
+                        asyncPropertyResultCallback,
+                        timeoutInMs,
+                        currentTime,
+                        canReadVendorErrorCode());
         if (DBG) {
             Slogf.d(TAG, "Latency of getPropertyAsync is: %f", (float) (System
                     .currentTimeMillis() - currentTime));
         }
         mGetAsyncLatencyHistogram.logSample((float) (System.currentTimeMillis() - currentTime));
+        return cancellationSignal;
     }
 
-    /**
-     * Sets CarPropertyValues asynchronously.
-     */
+    /** Sets CarPropertyValues asynchronously. */
     @SuppressWarnings("FormatString")
     @Override
-    public void setPropertiesAsync(AsyncPropertyServiceRequestList setPropertyServiceRequests,
+    public ICancellationSignal setPropertiesAsync(
+            AsyncPropertyServiceRequestList setPropertyServiceRequests,
             IAsyncPropertyResultCallback asyncPropertyResultCallback,
             long timeoutInMs) {
         validateGetSetAsyncParameters(setPropertyServiceRequests, asyncPropertyResultCallback,
@@ -1257,17 +1258,19 @@ public class CarPropertyService extends ICarProperty.Stub
                 validateGetParameters(propertyId, areaId);
             }
         }
-        mPropertyHalService.setCarPropertyValuesAsync(
-                setPropertyServiceRequestList,
-                asyncPropertyResultCallback,
-                timeoutInMs,
-                currentTime,
-                canReadVendorErrorCode());
+        ICancellationSignal cancellationSignal =
+                mPropertyHalService.setCarPropertyValuesAsync(
+                        setPropertyServiceRequestList,
+                        asyncPropertyResultCallback,
+                        timeoutInMs,
+                        currentTime,
+                        canReadVendorErrorCode());
         if (DBG) {
             Slogf.d(TAG, "Latency of setPropertyAsync is: %f", (float) (System
                     .currentTimeMillis() - currentTime));
         }
         mSetAsyncLatencyHistogram.logSample((float) (System.currentTimeMillis() - currentTime));
+        return cancellationSignal;
     }
 
     @Override
@@ -1290,16 +1293,6 @@ public class CarPropertyService extends ICarProperty.Stub
         return getCarPropertyConfig(propertyId) != null
                 && mPropertyHalService.isWritable(mContext, propertyId)
                 && !mPropertyHalService.isReadable(mContext, propertyId);
-    }
-
-    /**
-     * Cancel on-going async requests.
-     *
-     * @param serviceRequestIds A list of async get/set property request IDs.
-     */
-    @Override
-    public void cancelRequests(int[] serviceRequestIds) {
-        mPropertyHalService.cancelRequests(serviceRequestIds);
     }
 
     /**

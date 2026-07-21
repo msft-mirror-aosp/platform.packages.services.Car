@@ -105,6 +105,7 @@ import com.android.car.internal.property.CarSubscription;
 import com.android.car.internal.property.GetSetValueResult;
 import com.android.car.internal.property.GetSetValueResultList;
 import com.android.car.internal.property.IAsyncPropertyResultCallback;
+import com.android.car.internal.property.ICancellationSignal;
 import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
 import com.android.car.internal.property.PropIdAreaId;
@@ -120,6 +121,7 @@ import com.android.modules.expresslog.Histogram;
 import java.io.PrintWriter;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -463,6 +465,47 @@ public class PropertyHalService extends HalServiceBase {
 
         public ISupportedValuesChangeCallback getCallback() {
             return mCallback;
+        }
+    }
+
+    private static final class CancellationSignalImpl extends ICancellationSignal.Stub {
+        private final WeakReference<PropertyHalService> mServiceRef;
+        private final List<WeakReference<AsyncPropRequestInfo>> mRequests;
+        private final Object mCancelledLock = new Object();
+        private boolean mCancelled = false;
+
+        CancellationSignalImpl(PropertyHalService service, List<AsyncPropRequestInfo> requests) {
+            mServiceRef = new WeakReference<>(service);
+            List<WeakReference<AsyncPropRequestInfo>> weakRequests =
+                    new ArrayList<>(requests.size());
+            for (int i = 0; i < requests.size(); i++) {
+                weakRequests.add(new WeakReference<>(requests.get(i)));
+            }
+            mRequests = List.copyOf(weakRequests);
+        }
+
+        @Override
+        public void cancel() {
+            synchronized (mCancelledLock) {
+                if (mCancelled) {
+                    return;
+                }
+                mCancelled = true;
+            }
+            PropertyHalService service = mServiceRef.get();
+            if (service == null) {
+                return;
+            }
+            List<AsyncPropRequestInfo> activeRequests = new ArrayList<>(mRequests.size());
+            for (int i = 0; i < mRequests.size(); i++) {
+                AsyncPropRequestInfo request = mRequests.get(i).get();
+                if (request != null) {
+                    activeRequests.add(request);
+                }
+            }
+            if (!activeRequests.isEmpty()) {
+                service.cancelPendingRequests(activeRequests);
+            }
         }
     }
 
@@ -2401,27 +2444,32 @@ public class PropertyHalService extends HalServiceBase {
     /**
      * Queries CarPropertyValue with list of AsyncPropertyServiceRequest objects.
      *
-     * <p>This method gets the CarPropertyValue using async methods. </p>
+     * <p>This method gets the CarPropertyValue using async methods.
      */
-    public void getCarPropertyValuesAsync(
+    public ICancellationSignal getCarPropertyValuesAsync(
             List<AsyncPropertyServiceRequest> serviceRequests,
             IAsyncPropertyResultCallback asyncPropertyResultCallback,
-            long timeoutInMs, long asyncRequestStartTime, boolean canReadVendorErrorCode) {
+            long timeoutInMs,
+            long asyncRequestStartTime,
+            boolean canReadVendorErrorCode) {
         VehicleStubCallback vehicleStubCallback = createVehicleStubCallback(
                 asyncPropertyResultCallback);
+        List<AsyncPropRequestInfo> pendingRequests = new ArrayList<>();
         List<AsyncGetSetRequest> vehicleStubRequests =
                 prepareVehicleStubRequests(
                         GET,
                         serviceRequests,
                         timeoutInMs,
                         vehicleStubCallback,
-                        /* outRequestInfo= */ null,
+                        pendingRequests,
                         asyncRequestStartTime,
                         canReadVendorErrorCode);
+        ICancellationSignal cancellationToken = new CancellationSignalImpl(this, pendingRequests);
         if (vehicleStubRequests.isEmpty()) {
-            return;
+            return cancellationToken;
         }
         sendVehicleStubRequests(GET, vehicleStubRequests, vehicleStubCallback);
+        return cancellationToken;
     }
 
     private <T> List<T> filterWaitForUpdateRequests(List<T> requests,
@@ -2484,13 +2532,13 @@ public class PropertyHalService extends HalServiceBase {
                 vehicleStubCallback);
     }
 
-    /**
-     * Sets car property values asynchronously.
-     */
-    public void setCarPropertyValuesAsync(
+    /** Sets car property values asynchronously. */
+    public ICancellationSignal setCarPropertyValuesAsync(
             List<AsyncPropertyServiceRequest> serviceRequests,
             IAsyncPropertyResultCallback asyncPropertyResultCallback,
-            long timeoutInMs, long asyncRequestStartTime, boolean canReadVendorErrorCode) {
+            long timeoutInMs,
+            long asyncRequestStartTime,
+            boolean canReadVendorErrorCode) {
         for (int i = 0; i < serviceRequests.size(); i++) {
             Trace.asyncTraceBegin(TRACE_TAG, "setCarPropertyValuesAsync-propertyId: "
                     + serviceRequests.get(i).getPropertyId(),
@@ -2508,6 +2556,11 @@ public class PropertyHalService extends HalServiceBase {
                         /* outRequestInfo= */ pendingSetRequestInfo,
                         asyncRequestStartTime,
                         canReadVendorErrorCode);
+        // CancellationSignalImpl only tracks the primary SET requests. If a SET request
+        // is cancelled, the service's internal cleanup (cleanupPendingAsyncSetRequestLocked)
+        // will automatically cancel any associated GET_INITIAL_VALUE_FOR_SET requests.
+        ICancellationSignal cancellationToken =
+                new CancellationSignalImpl(this, pendingSetRequestInfo);
         List<AsyncPropRequestInfo> waitForUpdateSetRequestInfo = filterWaitForUpdateRequests(
                 pendingSetRequestInfo, (request) -> request.isWaitForPropertyUpdate());
 
@@ -2517,24 +2570,17 @@ public class PropertyHalService extends HalServiceBase {
         }
 
         sendVehicleStubRequests(SET, setValueRequests, vehicleStubCallback);
+        return cancellationToken;
     }
 
-    /**
-     * Maps managerRequestIds to serviceRequestIds and remove them from the pending request map.
-     */
-    public void cancelRequests(int[] managerRequestIds) {
+    private void cancelPendingRequests(List<AsyncPropRequestInfo> requests) {
         List<Integer> serviceRequestIdsToCancel = new ArrayList<>();
-        Set<Integer> managerRequestIdsSet = CarServiceUtils.toIntArraySet(managerRequestIds);
         synchronized (mLock) {
-            for (int i = 0; i < mPendingAsyncRequests.size(); i++) {
-                // For GET_INITIAL_VALUE request, they have the same manager request ID as their
-                // associated async set request. While cancelling the async set request, they will
-                // be cancelled as well, see {@link cleanupPendingAsyncSetRequestLocked}, so no need
-                // to cancel them here.
-                AsyncPropRequestInfo propRequestInfo = mPendingAsyncRequests.valueAt(i);
-                if (managerRequestIdsSet.contains(propRequestInfo.getManagerRequestId())
-                        && propRequestInfo.getRequestType() != GET_INITIAL_VALUE_FOR_SET) {
-                    serviceRequestIdsToCancel.add((int) mPendingAsyncRequests.keyAt(i));
+            for (int i = 0; i < requests.size(); i++) {
+                AsyncPropRequestInfo request = requests.get(i);
+                int serviceRequestId = request.getServiceRequestId();
+                if (getPendingAsyncPropRequestInfoLocked(serviceRequestId) == request) {
+                    serviceRequestIdsToCancel.add(serviceRequestId);
                 }
             }
             cancelRequestsByServiceRequestIdsLocked(serviceRequestIdsToCancel);
