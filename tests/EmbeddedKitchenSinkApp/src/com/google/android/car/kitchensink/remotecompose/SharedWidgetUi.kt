@@ -29,24 +29,19 @@ import androidx.compose.remote.creation.compose.action.Action
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
 import androidx.compose.remote.creation.compose.layout.RemoteAlignment
 import androidx.compose.remote.creation.compose.layout.RemoteBox
-import androidx.compose.remote.creation.compose.layout.RemoteCanvas
 import androidx.compose.remote.creation.compose.layout.RemoteColumn
 import androidx.compose.remote.creation.compose.layout.RemoteRow
-import androidx.compose.remote.creation.compose.layout.RemoteSize
 import androidx.compose.remote.creation.compose.layout.RemoteText
 import androidx.compose.remote.creation.compose.modifier.RemoteModifier
 import androidx.compose.remote.creation.compose.modifier.background
 import androidx.compose.remote.creation.compose.modifier.clickable
 import androidx.compose.remote.creation.compose.modifier.clip
 import androidx.compose.remote.creation.compose.modifier.fillMaxSize
+import androidx.compose.remote.creation.compose.modifier.height
 import androidx.compose.remote.creation.compose.modifier.padding
 import androidx.compose.remote.creation.compose.modifier.size
+import androidx.compose.remote.creation.compose.modifier.width
 import androidx.compose.remote.creation.compose.shapes.RemoteRoundedCornerShape
-import androidx.compose.remote.creation.compose.state.RemoteColor
-import androidx.compose.remote.creation.compose.state.RemoteFloat
-import androidx.compose.remote.creation.compose.state.RemoteInt
-import androidx.compose.remote.creation.compose.state.RemoteMutableFloatArray
-import androidx.compose.remote.creation.compose.state.RemotePaint
 import androidx.compose.remote.creation.compose.state.RemoteState
 import androidx.compose.remote.creation.compose.state.RemoteString
 import androidx.compose.remote.creation.compose.state.rdp
@@ -56,7 +51,6 @@ import androidx.compose.remote.creation.compose.state.rememberNamedRemoteInt
 import androidx.compose.remote.creation.compose.state.rf
 import androidx.compose.remote.creation.compose.state.rsp
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import com.android.car.oem.tokens.Token
 import java.text.DecimalFormat
@@ -100,6 +94,22 @@ object SharedWidgetUi {
     const val KEY_HVAC_AUTO_ON = "car.vhal.hvac_auto_on"
     const val KEY_HVAC_POWER_ON = "car.vhal.hvac_power_on"
     const val KEY_CRUISE_CONTROL_ENABLED = "car.vhal.cruise_control_enabled"
+    const val KEY_HVAC_FAN_SPEED = "car.vhal.hvac_fan_speed"
+    const val KEY_TIRE_PRESSURE = "car.vhal.tire_pressure"
+    const val KEY_PARKING_BRAKE_ON = "car.vhal.parking_brake_on"
+    const val KEY_PERF_ODOMETER = "car.vhal.perf_odometer"
+    const val KEY_SEAT_OCCUPANCY = "car.vhal.seat_occupancy"
+    const val KEY_HEADLIGHTS_STATE = "car.vhal.headlights_state"
+    const val KEY_WINDSHIELD_WIPERS_STATE = "car.vhal.windshield_wipers_state"
+    const val KEY_HIGH_BEAM_LIGHTS_STATE = "car.vhal.high_beam_lights_state"
+    const val KEY_FRONT_FOG_LIGHTS_STATE = "car.vhal.front_fog_lights_state"
+    const val KEY_REAR_FOG_LIGHTS_STATE = "car.vhal.rear_fog_lights_state"
+    const val KEY_FOG_LIGHTS_STATE = "car.vhal.fog_lights_state"
+    const val KEY_WHEEL_TICK_RESET_COUNT = "car.vhal.wheel_tick.reset_count"
+    const val KEY_WHEEL_TICK_FRONT_LEFT = "car.vhal.wheel_tick.front_left"
+    const val KEY_WHEEL_TICK_FRONT_RIGHT = "car.vhal.wheel_tick.front_right"
+    const val KEY_WHEEL_TICK_REAR_RIGHT = "car.vhal.wheel_tick.rear_right"
+    const val KEY_WHEEL_TICK_REAR_LEFT = "car.vhal.wheel_tick.rear_left"
 
     data class PropertyToken(
         val displayName: String,
@@ -237,6 +247,137 @@ object SharedWidgetUi {
             KEY_CRUISE_CONTROL_ENABLED,
             "Cruise Control",
             FALLBACK_TOGGLE,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "HVAC Fan Speed",
+            KEY_HVAC_FAN_SPEED,
+            "Fan Speed",
+            FALLBACK_TOGGLE,
+            false,
+            "",
+            VehicleAreaType.VEHICLE_AREA_TYPE_SEAT
+        ),
+        PropertyToken(
+            "Tire Pressure",
+            KEY_TIRE_PRESSURE,
+            "Tire Pressure",
+            -1f,
+            true,
+            " psi",
+            VehicleAreaType.VEHICLE_AREA_TYPE_WHEEL
+        ),
+        PropertyToken(
+            "Parking Brake On",
+            KEY_PARKING_BRAKE_ON,
+            "Parking Brake",
+            FALLBACK_TOGGLE,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Odometer",
+            KEY_PERF_ODOMETER,
+            "Odometer",
+            -1f,
+            true,
+            " km"
+        ),
+        PropertyToken(
+            "Seat Occupancy",
+            KEY_SEAT_OCCUPANCY,
+            "Occupancy",
+            -1f,
+            false,
+            "",
+            VehicleAreaType.VEHICLE_AREA_TYPE_SEAT
+        ),
+        PropertyToken(
+            "Headlights State",
+            KEY_HEADLIGHTS_STATE,
+            "Headlights",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Wipers State",
+            KEY_WINDSHIELD_WIPERS_STATE,
+            "Wipers",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "High Beam Lights State",
+            KEY_HIGH_BEAM_LIGHTS_STATE,
+            "High Beams",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Front Fog Lights State",
+            KEY_FRONT_FOG_LIGHTS_STATE,
+            "Front Fog",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Rear Fog Lights State",
+            KEY_REAR_FOG_LIGHTS_STATE,
+            "Rear Fog",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Fog Lights State",
+            KEY_FOG_LIGHTS_STATE,
+            "Fog",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Wheel Tick (Reset Count)",
+            KEY_WHEEL_TICK_RESET_COUNT,
+            "Reset Count",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Wheel Tick (Front Left)",
+            KEY_WHEEL_TICK_FRONT_LEFT,
+            "Front Left",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Wheel Tick (Front Right)",
+            KEY_WHEEL_TICK_FRONT_RIGHT,
+            "Front Right",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Wheel Tick (Rear Right)",
+            KEY_WHEEL_TICK_REAR_RIGHT,
+            "Rear Right",
+            -1f,
+            false,
+            ""
+        ),
+        PropertyToken(
+            "Wheel Tick (Rear Left)",
+            KEY_WHEEL_TICK_REAR_LEFT,
+            "Rear Left",
+            -1f,
             false,
             ""
         )
@@ -404,8 +545,30 @@ object SharedWidgetUi {
             KEY_RANGE_REMAINING,
             KEY_EV_CHARGE_TIME_REMAINING ->
                 Car.PERMISSION_ENERGY
-            KEY_SPEED, KEY_SPEED_DISPLAY ->
+            KEY_SPEED, KEY_SPEED_DISPLAY,
+            KEY_WHEEL_TICK_RESET_COUNT,
+            KEY_WHEEL_TICK_FRONT_LEFT,
+            KEY_WHEEL_TICK_FRONT_RIGHT,
+            KEY_WHEEL_TICK_REAR_RIGHT,
+            KEY_WHEEL_TICK_REAR_LEFT ->
                 Car.PERMISSION_SPEED
+            KEY_HVAC_FAN_SPEED ->
+                Car.PERMISSION_CONTROL_CAR_CLIMATE
+            KEY_TIRE_PRESSURE ->
+                Car.PERMISSION_TIRES
+            KEY_PARKING_BRAKE_ON ->
+                Car.PERMISSION_POWERTRAIN
+            KEY_PERF_ODOMETER ->
+                Car.PERMISSION_MILEAGE
+            KEY_SEAT_OCCUPANCY ->
+                Car.PERMISSION_CONTROL_CAR_SEATS
+            KEY_HEADLIGHTS_STATE,
+            KEY_WINDSHIELD_WIPERS_STATE,
+            KEY_HIGH_BEAM_LIGHTS_STATE,
+            KEY_FRONT_FOG_LIGHTS_STATE,
+            KEY_REAR_FOG_LIGHTS_STATE,
+            KEY_FOG_LIGHTS_STATE ->
+                Car.PERMISSION_CONTROL_EXTERIOR_LIGHTS
             else -> null
         }
     }
@@ -446,20 +609,23 @@ object SharedWidgetUi {
         AreaOption("Global Doors", "global")
     )
 
+    val WHEEL_AREA_OPTIONS = listOf(
+        AreaOption("Front Left Wheel", "front_left"),
+        AreaOption("Front Right Wheel", "front_right"),
+        AreaOption("Rear Left Wheel", "rear_left"),
+        AreaOption("Rear Right Wheel", "rear_right")
+    )
+
     fun getAreaOptions(tokenName: String): List<AreaOption> {
         val baseToken = getBasePropertyToken(tokenName)
         val token = PROPERTY_TOKENS.firstOrNull { it.tokenName == baseToken }
         return when (token?.areaType) {
             VehicleAreaType.VEHICLE_AREA_TYPE_DOOR -> DOOR_AREA_OPTIONS
             VehicleAreaType.VEHICLE_AREA_TYPE_SEAT -> SEAT_AREA_OPTIONS
+            VehicleAreaType.VEHICLE_AREA_TYPE_WHEEL -> WHEEL_AREA_OPTIONS
             else -> emptyList()
         }
     }
-
-    // Create an empty Domain bypassing the "system:" prefixing behavior
-    // using pure-Kotlin suppression of internal/invisible SDK constructors.
-    @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
-    private val NoneDomain = RemoteState.Domain(null)
 
     data class ShapeToken(
         val displayName: String,
@@ -477,36 +643,6 @@ object SharedWidgetUi {
     )
 
     @Composable
-    fun rememberColor(name: String, fallback: Color): RemoteColor {
-        val domain = NoneDomain
-        val base = rememberNamedRemoteColor(name, fallback, domain)
-        return remember(base) {
-            Log.d(TAG, "rememberColor called: name=$name")
-            base
-        }
-    }
-
-    @Composable
-    fun rememberFloat(name: String, fallback: Float): RemoteFloat {
-        Log.d(TAG, "rememberFloat called: name=$name")
-        val domain = NoneDomain
-        val base = rememberNamedRemoteFloat(name, domain) { fallback.rf }
-        return remember(base) {
-            base
-        }
-    }
-
-    @Composable
-    fun rememberInt(name: String, fallback: Int): RemoteInt {
-        Log.d(TAG, "rememberInt called: name=$name")
-        val domain = NoneDomain
-        val base = rememberNamedRemoteInt(name, fallback, domain)
-        return remember(base) {
-            base
-        }
-    }
-
-    @Composable
     fun Content(
         backgroundToken: String,
         textToken: String,
@@ -518,19 +654,44 @@ object SharedWidgetUi {
         labelText: String = "Hello World!",
         propertyToken: String = "none"
     ) {
-        val backgroundColor = rememberColor(backgroundToken, backgroundFallback)
-        val textColor = rememberColor(textToken, textFallback)
-        val cornerRadius = rememberFloat(shapeToken, 0f)
+        Log.d(TAG, "Content Composable called with propertyToken: $propertyToken")
+        val cleanPropertyToken = getBasePropertyToken(propertyToken)
+        val backgroundColor =
+            rememberNamedRemoteColor(backgroundToken, backgroundFallback, RemoteState.Domain.None)
+        val textColor = rememberNamedRemoteColor(textToken, textFallback, RemoteState.Domain.None)
+        val cornerRadius = rememberNamedRemoteFloat(shapeToken, RemoteState.Domain.None) { 0f.rf }
 
         // Declare all VHAL variables at root scope to force dynamic root-level index registration
-        val speed = rememberFloat(KEY_SPEED, FALLBACK_SPEED)
-        val speedDisplay = rememberFloat(KEY_SPEED_DISPLAY, FALLBACK_SPEED)
-        val evBattery = rememberFloat(KEY_EV_BATTERY_LEVEL, FALLBACK_BATTERY)
-        val fuelLevel = rememberFloat(KEY_FUEL_LEVEL, FALLBACK_FUEL)
-        val range = rememberFloat(KEY_RANGE_REMAINING, FALLBACK_RANGE)
-        val evChargeTime = rememberFloat(KEY_EV_CHARGE_TIME_REMAINING, FALLBACK_RANGE)
-        val outsideTemp = rememberFloat(KEY_OUTSIDE_TEMPERATURE, FALLBACK_TEMP)
-        val hvacTemp = rememberFloat(
+        val speed =
+            rememberNamedRemoteFloat(KEY_SPEED, RemoteState.Domain.None) { FALLBACK_SPEED.rf }
+        val speedDisplay =
+            rememberNamedRemoteFloat(
+                KEY_SPEED_DISPLAY,
+                RemoteState.Domain.None
+            ) { FALLBACK_SPEED.rf }
+        val evBattery =
+            rememberNamedRemoteFloat(
+                KEY_EV_BATTERY_LEVEL,
+                RemoteState.Domain.None
+            ) { FALLBACK_BATTERY.rf }
+        val fuelLevel =
+            rememberNamedRemoteFloat(KEY_FUEL_LEVEL, RemoteState.Domain.None) { FALLBACK_FUEL.rf }
+        val range =
+            rememberNamedRemoteFloat(
+                KEY_RANGE_REMAINING,
+                RemoteState.Domain.None
+            ) { FALLBACK_RANGE.rf }
+        val evChargeTime =
+            rememberNamedRemoteFloat(
+                KEY_EV_CHARGE_TIME_REMAINING,
+                RemoteState.Domain.None
+            ) { FALLBACK_RANGE.rf }
+        val outsideTemp =
+            rememberNamedRemoteFloat(
+                KEY_OUTSIDE_TEMPERATURE,
+                RemoteState.Domain.None
+            ) { FALLBACK_TEMP.rf }
+        val hvacTemp = rememberNamedRemoteFloat(
             if (propertyToken.startsWith(
                     KEY_HVAC_TEMPERATURE_SET
                 )) {
@@ -538,62 +699,190 @@ object SharedWidgetUi {
                 } else {
                     KEY_HVAC_TEMPERATURE_SET
                 },
-            FALLBACK_TEMP
-        )
-        val currentGear = rememberInt(KEY_CURRENT_GEAR, FALLBACK_GEAR.toInt())
-        val gearSelection = rememberInt(KEY_GEAR_SELECTION, FALLBACK_GEAR.toInt())
-        val doorLock = rememberInt(
+            RemoteState.Domain.None
+        ) { FALLBACK_TEMP.rf }
+        val currentGear =
+            rememberNamedRemoteInt(KEY_CURRENT_GEAR, FALLBACK_GEAR.toInt(), RemoteState.Domain.None)
+        val gearSelection =
+            rememberNamedRemoteInt(
+                KEY_GEAR_SELECTION,
+                FALLBACK_GEAR.toInt(),
+                RemoteState.Domain.None
+            )
+        val doorLock = rememberNamedRemoteInt(
             if (propertyToken.startsWith(KEY_DOOR_LOCK)) propertyToken else KEY_DOOR_LOCK,
-            FALLBACK_TOGGLE.toInt()
+            FALLBACK_TOGGLE.toInt(),
+            RemoteState.Domain.None
         )
-        val hvacAc = rememberInt(
+        val hvacAc = rememberNamedRemoteInt(
             if (propertyToken.startsWith(KEY_HVAC_AC_ON)) propertyToken else KEY_HVAC_AC_ON,
-            FALLBACK_TOGGLE.toInt()
+            FALLBACK_TOGGLE.toInt(),
+            RemoteState.Domain.None
         )
-        val hvacAuto = rememberInt(
+        val hvacAuto = rememberNamedRemoteInt(
             if (propertyToken.startsWith(KEY_HVAC_AUTO_ON)) propertyToken else KEY_HVAC_AUTO_ON,
-            FALLBACK_TOGGLE.toInt()
+            FALLBACK_TOGGLE.toInt(),
+            RemoteState.Domain.None
         )
-        val hvacPower = rememberInt(
+        val hvacPower = rememberNamedRemoteInt(
             if (propertyToken.startsWith(KEY_HVAC_POWER_ON)) propertyToken else KEY_HVAC_POWER_ON,
-            FALLBACK_TOGGLE.toInt()
+            FALLBACK_TOGGLE.toInt(),
+            RemoteState.Domain.None
         )
-        val cruiseControl = rememberInt(KEY_CRUISE_CONTROL_ENABLED, FALLBACK_TOGGLE.toInt())
+        val cruiseControl =
+            rememberNamedRemoteInt(
+                KEY_CRUISE_CONTROL_ENABLED,
+                FALLBACK_TOGGLE.toInt(),
+                RemoteState.Domain.None
+            )
+        val hvacFanSpeed = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(KEY_HVAC_FAN_SPEED)) propertyToken else KEY_HVAC_FAN_SPEED,
+            FALLBACK_TOGGLE.toInt(),
+            RemoteState.Domain.None
+        )
+        val tirePressure = rememberNamedRemoteFloat(
+            if (propertyToken.startsWith(KEY_TIRE_PRESSURE)) propertyToken else KEY_TIRE_PRESSURE,
+            RemoteState.Domain.None
+        ) { -1f.rf }
+        val parkingBrakeOn =
+            rememberNamedRemoteInt(
+                KEY_PARKING_BRAKE_ON,
+                FALLBACK_TOGGLE.toInt(),
+                RemoteState.Domain.None
+            )
+        val odometer = rememberNamedRemoteFloat(
+            if (propertyToken.startsWith(KEY_PERF_ODOMETER)) propertyToken else KEY_PERF_ODOMETER,
+            RemoteState.Domain.None
+        ) { -1f.rf }
+        val seatOccupancy = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(KEY_SEAT_OCCUPANCY)) propertyToken else KEY_SEAT_OCCUPANCY,
+            -1,
+            RemoteState.Domain.None
+        )
+        val headlightsState = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(
+                    KEY_HEADLIGHTS_STATE
+                )) {
+                    propertyToken
+                } else {
+                    KEY_HEADLIGHTS_STATE
+                },
+            -1,
+            RemoteState.Domain.None
+        )
+        val wipersState = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(
+                    KEY_WINDSHIELD_WIPERS_STATE
+                )) {
+                    propertyToken
+                } else {
+                    KEY_WINDSHIELD_WIPERS_STATE
+                },
+            -1,
+            RemoteState.Domain.None
+        )
+        val highBeamState = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(
+                    KEY_HIGH_BEAM_LIGHTS_STATE
+                )) {
+                    propertyToken
+                } else {
+                    KEY_HIGH_BEAM_LIGHTS_STATE
+                },
+            -1,
+            RemoteState.Domain.None
+        )
+        val frontFogState = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(
+                    KEY_FRONT_FOG_LIGHTS_STATE
+                )) {
+                    propertyToken
+                } else {
+                    KEY_FRONT_FOG_LIGHTS_STATE
+                },
+            -1,
+            RemoteState.Domain.None
+        )
+        val rearFogState = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(
+                    KEY_REAR_FOG_LIGHTS_STATE
+                )) {
+                    propertyToken
+                } else {
+                    KEY_REAR_FOG_LIGHTS_STATE
+                },
+            -1,
+            RemoteState.Domain.None
+        )
+        val fogState = rememberNamedRemoteInt(
+            if (propertyToken.startsWith(
+                    KEY_FOG_LIGHTS_STATE
+                )) {
+                    propertyToken
+                } else {
+                    KEY_FOG_LIGHTS_STATE
+                },
+            -1,
+            RemoteState.Domain.None
+        )
+        val wheelTickReset = rememberNamedRemoteFloat(
+            KEY_WHEEL_TICK_RESET_COUNT,
+            RemoteState.Domain.None
+        ) { -1f.rf }
+        val wheelTickFl = rememberNamedRemoteFloat(
+            KEY_WHEEL_TICK_FRONT_LEFT,
+            RemoteState.Domain.None
+        ) { -1f.rf }
+        val wheelTickFr = rememberNamedRemoteFloat(
+            KEY_WHEEL_TICK_FRONT_RIGHT,
+            RemoteState.Domain.None
+        ) { -1f.rf }
+        val wheelTickRr = rememberNamedRemoteFloat(
+            KEY_WHEEL_TICK_REAR_RIGHT,
+            RemoteState.Domain.None
+        ) { -1f.rf }
+        val wheelTickRl = rememberNamedRemoteFloat(
+            KEY_WHEEL_TICK_REAR_LEFT,
+            RemoteState.Domain.None
+        ) { -1f.rf }
 
-        // Dummy container to force serialization of all VHAL variables by drawing
-        // them using RemoteCanvas to preserve their variable bindings.
-        // TODO(b/499049643): Replace this fragile array-indexing workaround with a safe cast
-        // once the library supports direct RemoteInt to RemoteFloat conversion.
-        // We use an optimized array size of 500 with a small offset of 10 to cover all valid VHAL
-        // integer values (gears -1 to 6, toggles 0/1) while keeping the serialized document payload tiny.
-        val dummyPaint = remember { RemotePaint() }
-        val dummyArray = remember { RemoteMutableFloatArray(500) }
-        val offset = 10
-        RemoteCanvas(modifier = RemoteModifier.size(0.rdp)) {
-            // Float variables
-            drawRect(dummyPaint, size = RemoteSize(speed, 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(speedDisplay, 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(evBattery, 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(fuelLevel, 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(range, 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(evChargeTime, 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(outsideTemp, 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(hvacTemp, 0.rf))
-
-            // Int variables
-            drawRect(dummyPaint, size = RemoteSize(dummyArray[currentGear + offset], 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(dummyArray[gearSelection + offset], 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(dummyArray[doorLock + offset], 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(dummyArray[hvacAc + offset], 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(dummyArray[hvacAuto + offset], 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(dummyArray[hvacPower + offset], 0.rf))
-            drawRect(dummyPaint, size = RemoteSize(dummyArray[cruiseControl + offset], 0.rf))
+        // Workaround to force VHAL property serialization. RemoteCompose compiler prunes
+        // variables that are only used in toRemoteString() transitions.
+        val dummyWidth = when (cleanPropertyToken) {
+            KEY_SPEED -> speed
+            KEY_SPEED_DISPLAY -> speedDisplay
+            KEY_EV_BATTERY_LEVEL -> evBattery
+            KEY_FUEL_LEVEL -> fuelLevel
+            KEY_RANGE_REMAINING -> range
+            KEY_EV_CHARGE_TIME_REMAINING -> evChargeTime
+            KEY_OUTSIDE_TEMPERATURE -> outsideTemp
+            KEY_HVAC_TEMPERATURE_SET -> hvacTemp
+            KEY_CURRENT_GEAR -> currentGear.toRemoteFloat()
+            KEY_GEAR_SELECTION -> gearSelection.toRemoteFloat()
+            KEY_DOOR_LOCK -> doorLock.toRemoteFloat()
+            KEY_HVAC_AC_ON -> hvacAc.toRemoteFloat()
+            KEY_HVAC_AUTO_ON -> hvacAuto.toRemoteFloat()
+            KEY_HVAC_POWER_ON -> hvacPower.toRemoteFloat()
+            KEY_CRUISE_CONTROL_ENABLED -> cruiseControl.toRemoteFloat()
+            KEY_HVAC_FAN_SPEED -> hvacFanSpeed.toRemoteFloat()
+            KEY_TIRE_PRESSURE -> tirePressure
+            KEY_PARKING_BRAKE_ON -> parkingBrakeOn.toRemoteFloat()
+            KEY_PERF_ODOMETER -> odometer
+            KEY_SEAT_OCCUPANCY -> seatOccupancy.toRemoteFloat()
+            KEY_HEADLIGHTS_STATE -> headlightsState.toRemoteFloat()
+            KEY_WINDSHIELD_WIPERS_STATE -> wipersState.toRemoteFloat()
+            KEY_HIGH_BEAM_LIGHTS_STATE -> highBeamState.toRemoteFloat()
+            KEY_FRONT_FOG_LIGHTS_STATE -> frontFogState.toRemoteFloat()
+            KEY_REAR_FOG_LIGHTS_STATE -> rearFogState.toRemoteFloat()
+            KEY_FOG_LIGHTS_STATE -> fogState.toRemoteFloat()
+            KEY_WHEEL_TICK_RESET_COUNT -> wheelTickReset
+            KEY_WHEEL_TICK_FRONT_LEFT -> wheelTickFl
+            KEY_WHEEL_TICK_FRONT_RIGHT -> wheelTickFr
+            KEY_WHEEL_TICK_REAR_RIGHT -> wheelTickRr
+            KEY_WHEEL_TICK_REAR_LEFT -> wheelTickRl
+            else -> 0f.rf
         }
-
-        // TODO: b/533137513 - Remove this workaround once the player inflation bug is fixed.
-        // Dummy Box to force textColor resolution at root level (CanvasLayout) to prevent
-        // player pruning.
-        RemoteBox(modifier = RemoteModifier.size(0.rdp).background(textColor))
+        RemoteBox(modifier = RemoteModifier.width(dummyWidth).height(0.rdp).background(textColor))
 
         val baseModifier = RemoteModifier.fillMaxSize()
             .padding(16.rdp)
@@ -613,8 +902,6 @@ object SharedWidgetUi {
             if (propertyToken == "none") {
                 RemoteText(RemoteString(labelText), color = textColor)
             } else {
-                val cleanPropertyToken = getBasePropertyToken(propertyToken)
-
                 RemoteColumn(
                     modifier = RemoteModifier.padding(8.rdp),
                     horizontalAlignment = RemoteAlignment.CenterHorizontally
@@ -683,6 +970,44 @@ object SharedWidgetUi {
                             KEY_CRUISE_CONTROL_ENABLED -> cruiseControl.toRemoteString(
                                 DecimalFormat("0")
                             )
+                            KEY_HVAC_FAN_SPEED -> hvacFanSpeed.toRemoteString(DecimalFormat("0"))
+                            KEY_TIRE_PRESSURE -> tirePressure.toRemoteString(DecimalFormat("0.0"))
+                            KEY_PARKING_BRAKE_ON -> parkingBrakeOn.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_PERF_ODOMETER -> odometer.toRemoteString(DecimalFormat("0"))
+                            KEY_SEAT_OCCUPANCY -> seatOccupancy.toRemoteString(DecimalFormat("0"))
+                            KEY_HEADLIGHTS_STATE -> headlightsState.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_WINDSHIELD_WIPERS_STATE -> wipersState.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_HIGH_BEAM_LIGHTS_STATE -> highBeamState.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_FRONT_FOG_LIGHTS_STATE -> frontFogState.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_REAR_FOG_LIGHTS_STATE -> rearFogState.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_FOG_LIGHTS_STATE -> fogState.toRemoteString(DecimalFormat("0"))
+                            KEY_WHEEL_TICK_RESET_COUNT -> wheelTickReset.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_WHEEL_TICK_FRONT_LEFT -> wheelTickFl.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_WHEEL_TICK_FRONT_RIGHT -> wheelTickFr.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_WHEEL_TICK_REAR_RIGHT -> wheelTickRr.toRemoteString(
+                                DecimalFormat("0")
+                            )
+                            KEY_WHEEL_TICK_REAR_LEFT -> wheelTickRl.toRemoteString(
+                                DecimalFormat("0")
+                            )
                             else -> null
                         }
 
@@ -717,6 +1042,7 @@ object SharedWidgetUi {
         propertyToken: String = "none",
         previewSize: Int
     ): Job {
+        Log.d(TAG, "updatePreview called with propertyToken: $propertyToken")
         return scope.launch {
             try {
                 val doc = withContext(Dispatchers.Default) {
@@ -736,9 +1062,11 @@ object SharedWidgetUi {
                 val instructions = RemoteViews.DrawInstructions.Builder(listOf(doc.bytes)).build()
                 val views = RemoteViews(instructions)
 
-                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views, context.packageName)
-
-                val themedContext = Token.createOemStyledContext(context)
+                val baseThemedContext = Token.createOemStyledContext(context)
+                val themedContext = CarRemoteComposeApplier.createContext(
+                    baseThemedContext,
+                    context.packageName
+                )
 
                 val inflatedView = views.apply(themedContext, container)
 

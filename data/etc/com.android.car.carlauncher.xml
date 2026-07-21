@@ -33,6 +33,13 @@
         <permission name="android.car.permission.CONTROL_CAR_DOORS"/>
         <permission name="android.car.permission.READ_ADAS_SETTINGS"/>
         <permission name="android.car.permission.CAR_MONITOR_CLUSTER_NAVIGATION_STATE"/>
+        <permission name="android.car.permission.CAR_TIRES"/>
+        <permission name="android.car.permission.CAR_MILEAGE"/>
+        <permission name="android.car.permission.CONTROL_CAR_SEATS"/>
+        <permission name="android.car.permission.CAR_EXTERIOR_LIGHTS"/>
+        <permission name="android.car.permission.READ_WINDSHIELD_WIPERS"/>
+        <permission name="android.car.permission.CONTROL_CAR_WINDOWS"/>
+        <permission name="android.car.permission.READ_CAR_STEERING"/>
         <permission name="android.car.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS"/>
         <!-- used for broadcasting dock events -->
         <permission name="com.android.car.docklib.permission.BROADCAST_SENDER"/>

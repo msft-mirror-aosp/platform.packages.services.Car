@@ -73,6 +73,7 @@ import com.android.car.internal.property.CarPropertyConfigList;
 import com.android.car.internal.property.CarPropertyErrorCodes;
 import com.android.car.internal.property.CarSubscription;
 import com.android.car.internal.property.IAsyncPropertyResultCallback;
+import com.android.car.internal.property.ICancellationSignal;
 import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
 import com.android.car.internal.property.PropIdAreaId;
@@ -390,13 +391,18 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         AsyncPropertyServiceRequest getPropertyServiceRequest = new AsyncPropertyServiceRequest(0,
                 SPEED_ID, 0);
         List<AsyncPropertyServiceRequest> requests = List.of(getPropertyServiceRequest);
+        ICancellationSignal mockSignal = mock(ICancellationSignal.class);
+        when(mHalService.getCarPropertyValuesAsync(
+                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean()))
+                .thenReturn(mockSignal);
 
-        mService.getPropertiesAsync(new AsyncPropertyServiceRequestList(requests),
-                mAsyncPropertyResultCallback, ASYNC_TIMEOUT_MS);
+        ICancellationSignal signal =
+                mService.getPropertiesAsync(
+                        new AsyncPropertyServiceRequestList(requests),
+                        mAsyncPropertyResultCallback,
+                        ASYNC_TIMEOUT_MS);
 
-        verify(mHalService)
-                .getCarPropertyValuesAsync(
-                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean());
+        assertThat(signal).isSameInstanceAs(mockSignal);
     }
 
     @Test
@@ -470,13 +476,18 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
         AsyncPropertyServiceRequest request = new AsyncPropertyServiceRequest(
                 0, READ_WRITE_INT_PROPERTY_ID, 0, TEST_PROPERTY_VALUE);
         List<AsyncPropertyServiceRequest> requests = List.of(request);
+        ICancellationSignal mockSignal = mock(ICancellationSignal.class);
+        when(mHalService.setCarPropertyValuesAsync(
+                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean()))
+                .thenReturn(mockSignal);
 
-        mService.setPropertiesAsync(new AsyncPropertyServiceRequestList(requests),
-                mAsyncPropertyResultCallback, ASYNC_TIMEOUT_MS);
+        ICancellationSignal signal =
+                mService.setPropertiesAsync(
+                        new AsyncPropertyServiceRequestList(requests),
+                        mAsyncPropertyResultCallback,
+                        ASYNC_TIMEOUT_MS);
 
-        verify(mHalService)
-                .setCarPropertyValuesAsync(
-                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean());
+        assertThat(signal).isSameInstanceAs(mockSignal);
     }
 
     @Test
@@ -486,13 +497,18 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
                         /* areaId= */ 0, /* value= */ 13));
         request.setWaitForPropertyUpdate(false);
         List<AsyncPropertyServiceRequest> requests = List.of(request);
+        ICancellationSignal mockSignal = mock(ICancellationSignal.class);
+        when(mHalService.setCarPropertyValuesAsync(
+                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean()))
+                .thenReturn(mockSignal);
 
-        mService.setPropertiesAsync(new AsyncPropertyServiceRequestList(requests),
-                mAsyncPropertyResultCallback, ASYNC_TIMEOUT_MS);
+        ICancellationSignal signal =
+                mService.setPropertiesAsync(
+                        new AsyncPropertyServiceRequestList(requests),
+                        mAsyncPropertyResultCallback,
+                        ASYNC_TIMEOUT_MS);
 
-        verify(mHalService)
-                .setCarPropertyValuesAsync(
-                        eq(requests), any(), eq(ASYNC_TIMEOUT_MS), anyLong(), anyBoolean());
+        assertThat(signal).isSameInstanceAs(mockSignal);
     }
 
     @Test
@@ -2060,14 +2076,7 @@ public final class CarPropertyServiceUnitTest extends AbstractExpectableTestCase
                 mICarPropertyEventListener)).isFalse();
     }
 
-    @Test
-    public void testCancelRequests() {
-        int[] requestIds = new int[]{1, 2};
 
-        mService.cancelRequests(requestIds);
-
-        verify(mHalService).cancelRequests(requestIds);
-    }
 
     // Test that limited number of sync operations are allowed at once.
     @Test

@@ -86,8 +86,10 @@ public class CarWmShellProxyController {
             mHandler.removeCallbacks(mDeferredConnectionCallback);
             mHandler.removeCallbacks(mConnectionRunnable);
 
+            ICarWmShellHost host = ICarWmShellHost.Stub.asInterface(service);
             try {
                 service.linkToDeath(mHostServiceDeathRcpt, /* flags= */ 0);
+                host.addProxy(mContext.getUserId(), mProxy);
             } catch (RemoteException e) {
                 Log.e(TAG, "Lost connection to Host service", e);
                 disconnectFromHostService("Lost connection to Host service");
@@ -95,7 +97,6 @@ public class CarWmShellProxyController {
                 return;
             }
 
-            ICarWmShellHost host = ICarWmShellHost.Stub.asInterface(service);
             mProxy.setHost(host);
             mHost = service;
 

@@ -25,20 +25,27 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.app.ActivityManager.RunningTaskInfo;
+import android.content.Context;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.RemoteException;
 import android.os.UserHandle;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.view.SurfaceControl;
+import android.view.SurfaceControlViewHost.SurfacePackage;
 import android.window.DisplayAreaInfo;
 import android.window.TaskAppearedInfo;
 import android.window.TaskCreationParams;
+import android.window.WindowContainerToken;
 import android.window.WindowContainerTransaction;
+import android.window.WindowContainerTransactionCallback;
 
 import androidx.test.runner.AndroidJUnit4;
 
@@ -47,6 +54,7 @@ import com.android.wm.shell.RootTaskDisplayAreaOrganizer;
 import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.automotive.Flags;
 import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils;
+import com.android.wm.shell.automotive.mumd.remote.internal.ICarWmShellProxy;
 import com.android.wm.shell.transition.Transitions;
 
 import org.junit.After;
@@ -54,6 +62,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoSession;
 import org.mockito.quality.Strictness;
@@ -72,6 +81,7 @@ public class CarWmShellHostTest {
     @Rule
     public SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
+    @Mock private Context mContext;
     @Mock private ShellTaskOrganizer mShellTaskOrganizer;
     @Mock private RootTaskDisplayAreaOrganizer mRootTaskDisplayAreaOrganizer;
     @Mock private Transitions mTransitions;
@@ -96,6 +106,7 @@ public class CarWmShellHostTest {
                 AutoWmShellUtils.getMainDisplayIdAssignedToUser(any(), eq(TEST_USER_ID)));
 
         mHost = new CarWmShellHost(
+                mContext,
                 mShellTaskOrganizer,
                 mRootTaskDisplayAreaOrganizer,
                 mTransitions,
@@ -116,10 +127,160 @@ public class CarWmShellHostTest {
         List<Integer> displayIds = List.of(TEST_DISPLAY_ID);
 
         // Act
-        mHost.updateDisplayIdsForUser(TEST_USER_ID, displayIds);
+        mHost.updateDisplayIdsForUser(TEST_USER_ID, new int[]{TEST_DISPLAY_ID});
 
         // Assert
         verify(mTransitionHandlerMediator).updateDisplayIdsForUser(TEST_USER_ID, displayIds);
+    }
+
+    @Test
+    public void addProxy_linksToDeath() throws RemoteException {
+        // Arrange
+        IBinder mockBinder = mock(IBinder.class);
+        ICarWmShellProxy mockProxy = mock(ICarWmShellProxy.class);
+
+        when(ICarWmShellProxy.Stub.asInterface(mockBinder)).thenReturn(mockProxy);
+        when(mockProxy.asBinder()).thenReturn(mockBinder);
+
+        // Act
+        mHost.addProxy(TEST_USER_ID, mockBinder);
+
+        // Assert
+        verify(mockBinder, times(2)).linkToDeath(any(IBinder.DeathRecipient.class), eq(0));
+    }
+
+    @Test
+    public void cleanupHostOnProxyRemoval_registersAndLinksToDeath() throws RemoteException {
+        // Arrange
+        IBinder mockBinder = mock(IBinder.class);
+        ICarWmShellProxy mockProxy = mock(ICarWmShellProxy.class);
+
+        when(ICarWmShellProxy.Stub.asInterface(mockBinder)).thenReturn(mockProxy);
+        when(mockProxy.asBinder()).thenReturn(mockBinder);
+
+        ArgumentCaptor<IBinder.DeathRecipient> deathRecipientCaptor =
+                ArgumentCaptor.forClass(IBinder.DeathRecipient.class);
+        mHost.addProxy(TEST_USER_ID, mockBinder);
+        verify(mockBinder, times(2)).linkToDeath(deathRecipientCaptor.capture(), eq(0));
+
+        List<IBinder.DeathRecipient> allRecipients = deathRecipientCaptor.getAllValues();
+        IBinder.DeathRecipient recipient = allRecipients.get(1);
+
+        // Act
+        recipient.binderDied();
+
+        // Assert
+        verify(mShellTaskOrganizer).applySyncTransaction(
+                any(WindowContainerTransaction.class),
+                any(WindowContainerTransactionCallback.class));
+    }
+
+    @Test
+    public void cleanupHostOnProxyRemoval_removeTaskListenerAndRootTaskStackInfo()
+            throws RemoteException {
+        // Arrange
+        TaskCreationParams params = new TaskCreationParams.Builder()
+                .setDisplayId(TEST_DISPLAY_ID)
+                .build();
+        IBinder mockListenerBinder = mock(IBinder.class);
+
+        TaskAppearedInfo expectedInfo = mock(TaskAppearedInfo.class);
+        WindowContainerToken mockToken = mock(WindowContainerToken.class);
+        when(mockToken.asBinder()).thenReturn(mock(IBinder.class));
+        RunningTaskInfo mockRunningTaskInfo = mock(RunningTaskInfo.class);
+        mockRunningTaskInfo.token = mockToken;
+        when(expectedInfo.getTaskInfo()).thenReturn(mockRunningTaskInfo);
+
+        when(mShellTaskOrganizer.createTask(eq(params), any(RemoteTaskListenerWrapper.class)))
+                .thenReturn(expectedInfo);
+
+        IBinder mockBinder = mock(IBinder.class);
+        ICarWmShellProxy mockProxy = mock(ICarWmShellProxy.class);
+
+        when(ICarWmShellProxy.Stub.asInterface(mockBinder)).thenReturn(mockProxy);
+        when(mockProxy.asBinder()).thenReturn(mockBinder);
+
+        ArgumentCaptor<IBinder.DeathRecipient> deathRecipientCaptor =
+                ArgumentCaptor.forClass(IBinder.DeathRecipient.class);
+        mHost.addProxy(TEST_USER_ID, mockBinder);
+        verify(mockBinder, times(2)).linkToDeath(deathRecipientCaptor.capture(), eq(0));
+
+        List<IBinder.DeathRecipient> allRecipients = deathRecipientCaptor.getAllValues();
+        IBinder.DeathRecipient recipient = allRecipients.get(1);
+
+        mHost.createTask(params, mockListenerBinder);
+
+        // Act
+        recipient.binderDied();
+
+        // Assert
+        verify(mShellTaskOrganizer).removeListener(any(RemoteTaskListenerWrapper.class));
+    }
+
+    @Test
+    public void onAutoDecorAdded_releasesOnProxyRemoval() throws RemoteException {
+        // Arrange
+        IBinder mockBinder = mock(IBinder.class);
+        ICarWmShellProxy mockProxy = mock(ICarWmShellProxy.class);
+
+        when(ICarWmShellProxy.Stub.asInterface(mockBinder)).thenReturn(mockProxy);
+        when(mockProxy.asBinder()).thenReturn(mockBinder);
+
+        ArgumentCaptor<IBinder.DeathRecipient> deathRecipientCaptor =
+                ArgumentCaptor.forClass(IBinder.DeathRecipient.class);
+        mHost.addProxy(TEST_USER_ID, mockBinder);
+        verify(mockBinder, times(2)).linkToDeath(deathRecipientCaptor.capture(), eq(0));
+
+        List<IBinder.DeathRecipient> allRecipients = deathRecipientCaptor.getAllValues();
+        IBinder.DeathRecipient recipient = allRecipients.get(1);
+
+        // Act
+        SurfacePackage mockSurfacePackage = mock(SurfacePackage.class);
+        SurfaceControl surfaceControl = new SurfaceControl.Builder()
+                .setContainerLayer()
+                .setName("CarWmShellHostTest")
+                .setCallsite("CarWmShellHostTest")
+                .build();
+        when(mockSurfacePackage.getSurfaceControl()).thenReturn(surfaceControl);
+        mHost.onAutoDecorAdded(mockSurfacePackage);
+        recipient.binderDied();
+
+        // Assert
+        verify(mockSurfacePackage).release();
+    }
+
+    @Test
+    public void onAutoDecorRemoved_doesNotReleaseOnProxyRemoval() throws RemoteException {
+        // Arrange
+        IBinder mockBinder = mock(IBinder.class);
+        ICarWmShellProxy mockProxy = mock(ICarWmShellProxy.class);
+
+        when(ICarWmShellProxy.Stub.asInterface(mockBinder)).thenReturn(mockProxy);
+        when(mockProxy.asBinder()).thenReturn(mockBinder);
+
+        ArgumentCaptor<IBinder.DeathRecipient> deathRecipientCaptor =
+                ArgumentCaptor.forClass(IBinder.DeathRecipient.class);
+        mHost.addProxy(TEST_USER_ID, mockBinder);
+        verify(mockBinder, times(2)).linkToDeath(deathRecipientCaptor.capture(), eq(0));
+
+        List<IBinder.DeathRecipient> allRecipients = deathRecipientCaptor.getAllValues();
+        IBinder.DeathRecipient recipient = allRecipients.get(1);
+
+        SurfacePackage mockSurfacePackage = mock(SurfacePackage.class);
+        SurfaceControl surfaceControl = new SurfaceControl.Builder()
+                .setContainerLayer()
+                .setName("CarWmShellHostTest")
+                .setCallsite("CarWmShellHostTest")
+                .build();
+        when(mockSurfacePackage.getSurfaceControl()).thenReturn(surfaceControl);
+        mHost.onAutoDecorAdded(mockSurfacePackage);
+
+        // Act
+        mHost.onAutoDecorRemoved(mockSurfacePackage);
+        recipient.binderDied();
+
+        // Assert
+        verify(mockSurfacePackage, never()).release();
     }
 
     @Test
@@ -164,32 +325,69 @@ public class CarWmShellHostTest {
     }
 
     @Test
-    public void createTask_registersListenerAndDelegatesToOrganizer() {
+    public void createTask_addRemoteTaskListenerWrapperAndRootTaskStackInfo() {
         // Arrange
-        TaskCreationParams params = new TaskCreationParams.Builder().build();
+        TaskCreationParams params = new TaskCreationParams.Builder()
+                .setDisplayId(TEST_DISPLAY_ID)
+                .build();
         IBinder mockListenerBinder = mock(IBinder.class);
         TaskAppearedInfo expectedInfo = mock(TaskAppearedInfo.class);
 
         when(mShellTaskOrganizer.createTask(eq(params), any(RemoteTaskListenerWrapper.class)))
                 .thenReturn(expectedInfo);
 
+        IBinder mockBinder = mock(IBinder.class);
+        ICarWmShellProxy mockProxy = mock(ICarWmShellProxy.class);
+
+        when(ICarWmShellProxy.Stub.asInterface(mockBinder)).thenReturn(mockProxy);
+        when(mockProxy.asBinder()).thenReturn(mockBinder);
+
+        mHost.addProxy(TEST_USER_ID, mockBinder);
+
         // Act
         TaskAppearedInfo result = mHost.createTask(params, mockListenerBinder);
 
         // Assert
-        verify(mShellTaskOrganizer).createTask(eq(params), any(RemoteTaskListenerWrapper.class));
         assertThat(result).isEqualTo(expectedInfo);
+    }
+
+    @Test
+    public void createTask_nullTaskAppearedInfo() {
+        // Arrange
+        TaskCreationParams params = new TaskCreationParams.Builder()
+                .setDisplayId(TEST_DISPLAY_ID)
+                .build();
+        IBinder mockListenerBinder = mock(IBinder.class);
+
+        when(mShellTaskOrganizer.createTask(eq(params), any(RemoteTaskListenerWrapper.class)))
+                .thenReturn(null);
+
+        IBinder mockBinder = mock(IBinder.class);
+        ICarWmShellProxy mockProxy = mock(ICarWmShellProxy.class);
+
+        when(ICarWmShellProxy.Stub.asInterface(mockBinder)).thenReturn(mockProxy);
+        when(mockProxy.asBinder()).thenReturn(mockBinder);
+
+        mHost.addProxy(TEST_USER_ID, mockBinder);
+
+        // Act
+        TaskAppearedInfo result = mHost.createTask(params, mockListenerBinder);
+
+        // Assert
+        assertThat(result).isNull();
     }
 
     @Test
     public void getRunningTasks_delegatesToShellTaskOrganizer() {
         // Arrange
         ArrayList<RunningTaskInfo> tasks = new ArrayList<>();
-        tasks.add(new RunningTaskInfo());
+        RunningTaskInfo taskInfo = new RunningTaskInfo();
+        taskInfo.displayId = TEST_DISPLAY_ID;
+        tasks.add(taskInfo);
         when(mShellTaskOrganizer.getRunningTasks()).thenReturn(tasks);
 
         // Act
-        ArrayList<RunningTaskInfo> result = mHost.getRunningTasks();
+        List<RunningTaskInfo> result = mHost.getRunningTasks();
 
         // Assert
         verify(mShellTaskOrganizer).getRunningTasks();
@@ -199,12 +397,12 @@ public class CarWmShellHostTest {
     @Test
     public void getRunningTasksForDisplay_delegatesWithDisplayId() {
         // Arrange
-        int displayId = 2;
+        int displayId = TEST_DISPLAY_ID;
         ArrayList<RunningTaskInfo> tasksForDisplay = new ArrayList<>();
         when(mShellTaskOrganizer.getRunningTasks(displayId)).thenReturn(tasksForDisplay);
 
         // Act
-        ArrayList<RunningTaskInfo> result = mHost.getRunningTasksForDisplay(displayId);
+        List<RunningTaskInfo> result = mHost.getRunningTasksForDisplay(displayId);
 
         // Assert
         verify(mShellTaskOrganizer).getRunningTasks(displayId);

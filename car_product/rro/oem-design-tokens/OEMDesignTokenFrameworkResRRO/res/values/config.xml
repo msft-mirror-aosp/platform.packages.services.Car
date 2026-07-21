@@ -41,6 +41,8 @@
     <bool name="config_customUserSwitchUi">true</bool>
     <!-- Use delay locking mode always for automotive -->
     <bool name="config_multiuserDelayUserDataLocking">true</bool>
+    <!-- Is the lock-screen disabled for new users by default -->
+    <bool name="config_disableLockscreenByDefault">true</bool>
     <!-- If true, all guest users created on the device will be ephemeral. -->
     <bool name="config_guestUserEphemeral">true</bool>
     <!-- Car Mode -->

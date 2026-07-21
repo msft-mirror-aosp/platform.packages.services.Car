@@ -68,6 +68,11 @@ package android.car.builtin.app {
     method public static boolean isKeyguardLocked();
   }
 
+  public final class NotificationHelper {
+    method public static void registerAsSystemService(@NonNull android.content.Context, @NonNull android.service.notification.NotificationListenerService, @NonNull android.content.ComponentName, int) throws android.os.RemoteException;
+    method public static void unregisterAsSystemService(@NonNull android.service.notification.NotificationListenerService) throws android.os.RemoteException;
+  }
+
   public class TaskInfoHelper {
     method public static int geParentTaskId(@NonNull android.app.TaskInfo);
     method @NonNull public static android.graphics.Rect getBounds(@NonNull android.app.TaskInfo);
@@ -421,10 +426,12 @@ package android.car.builtin.remotecompose {
     method @NonNull public String[] getNamedFloats();
     method @NonNull public String[] getNamedInts();
     method @NonNull public String[] getNamedLongs();
+    method @NonNull public String[] getNamedStrings();
     method public void invalidate();
     method public void setLocalColor(@NonNull String, int);
     method public void setLocalFloat(@NonNull String, float);
     method public void setLocalInt(@NonNull String, int);
+    method public void setLocalString(@NonNull String, @NonNull String);
     method public void setLong(@NonNull String, long);
   }
 
@@ -435,10 +442,6 @@ package android.car.builtin.remotecompose {
 
   public final class CarRemoteComposePlayerFactory {
     method @NonNull public static android.view.View createPlayer(@NonNull android.content.Context, @Nullable android.util.AttributeSet, @NonNull java.util.List<android.car.builtin.remotecompose.CarRemoteComposeDocumentLifecycleListener>);
-  }
-
-  public final class RemoteViewsPlatformHelper {
-    method public static void setLayoutInflaterFactory(@NonNull android.widget.RemoteViews, @NonNull android.view.LayoutInflater.Factory2);
   }
 
 }
@@ -648,6 +651,10 @@ package android.car.builtin.view {
 
   public final class KeyEventHelper {
     method @Deprecated public static void setDisplayId(@NonNull android.view.KeyEvent, int);
+  }
+
+  public final class LayoutInflaterAccessor {
+    method public static void setPrivateFactory(@NonNull android.view.LayoutInflater, @NonNull android.view.LayoutInflater.Factory2);
   }
 
   public final class SurfaceControlHelper {

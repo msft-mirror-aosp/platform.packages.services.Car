@@ -18,7 +18,6 @@ package com.google.android.car.kitchensink.remotecompose
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
-import android.car.widget.remotecompose.CarRemoteComposeApplier
 import android.content.ComponentName
 import android.os.Bundle
 import android.util.Log
@@ -300,8 +299,6 @@ class CarRemoteComposePlayerTestFragment : Fragment() {
 
                 val instructions = RemoteViews.DrawInstructions.Builder(listOf(doc.bytes)).build()
                 val views = RemoteViews(instructions)
-
-                CarRemoteComposeApplier.applyCarRemoteComposePlayer(views, context.packageName)
 
                 val success = withContext(Dispatchers.IO) {
                     appWidgetManager.setWidgetPreview(

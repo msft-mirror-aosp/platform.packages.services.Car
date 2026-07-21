@@ -58,6 +58,13 @@ public interface CarRemoteComposeDocumentBridge {
     String[] getNamedLongs();
 
     /**
+     * Returns the names of the named strings defined in the document.
+     */
+    @NonNull
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    String[] getNamedStrings();
+
+    /**
      * Sets a local color variable.
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
@@ -80,6 +87,12 @@ public interface CarRemoteComposeDocumentBridge {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     void setLong(@NonNull String name, long value);
+
+    /**
+     * Sets a local string variable.
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    void setLocalString(@NonNull String name, @NonNull String value);
 
     /**
      * Invalidate the whole view.

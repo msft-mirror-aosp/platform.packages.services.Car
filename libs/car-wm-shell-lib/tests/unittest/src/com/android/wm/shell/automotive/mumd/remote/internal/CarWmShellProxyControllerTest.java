@@ -151,6 +151,7 @@ public class CarWmShellProxyControllerTest {
 
         // Assert
         verify(mockBinder).linkToDeath(any(), anyInt());
+        verify(mockHost).addProxy(anyInt(), eq(mProxy));
         verify(mProxy).setHost(mockHost);
         verify(mMainHandler).post(mOnConnectedCallback);
         verify(mMainHandler, atLeastOnce()).removeCallbacks(any(Runnable.class));

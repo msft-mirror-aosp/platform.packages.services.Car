@@ -100,7 +100,7 @@ object TaskStackStateChangeCalculator {
                 if (TransitionUtil.isOpeningMode(change.mode) ||
                     (com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.isMUMDScalableUIEnabled() &&
                             change.mode == WindowManager.TRANSIT_CHANGE &&
-                            (taskStackStateMap[taskInfo.parentTaskId]
+                            (taskStackStateMap[taskStackId]
                                 ?.isAboveBarrier ?: false) != taskInfo.isVisible)) {
                     acc.transitionVisibility = true
                 }

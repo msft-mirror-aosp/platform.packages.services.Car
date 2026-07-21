@@ -43,7 +43,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -85,6 +85,7 @@ import com.android.car.internal.property.GetPropertyConfigListResult;
 import com.android.car.internal.property.GetSetValueResult;
 import com.android.car.internal.property.GetSetValueResultList;
 import com.android.car.internal.property.IAsyncPropertyResultCallback;
+import com.android.car.internal.property.ICancellationSignal;
 import com.android.car.internal.property.ISupportedValuesChangeCallback;
 import com.android.car.internal.property.MinMaxSupportedPropertyValue;
 import com.android.car.internal.property.PropIdAreaId;
@@ -1328,9 +1329,12 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
                         null, mGetPropertyCallback));
 
         clearInvocations(mICarProperty);
-        doNothing().when(mICarProperty).getPropertiesAsync(any(
-                AsyncPropertyServiceRequestList.class),
-                any(IAsyncPropertyResultCallback.class), anyLong());
+        doReturn(null)
+                .when(mICarProperty)
+                .getPropertiesAsync(
+                        any(AsyncPropertyServiceRequestList.class),
+                        any(IAsyncPropertyResultCallback.class),
+                        anyLong());
         ArgumentCaptor<AsyncPropertyServiceRequestList> argumentCaptor = ArgumentCaptor.forClass(
                 AsyncPropertyServiceRequestList.class);
 
@@ -1345,16 +1349,19 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
     }
 
     @Test
-    @DisabledOnRavenwood(blockedBy = android.os.CancellationSignal.class)
     public void testGetPropertiesAsync_cancellationSignalCancelRequests() throws Exception {
         CarPropertyManager.GetPropertyRequest getPropertyRequest = createGetPropertyRequest();
         CancellationSignal cancellationSignal = new CancellationSignal();
         List<IAsyncPropertyResultCallback> callbackWrapper = new ArrayList<>();
-        doAnswer((invocation) -> {
-            Object[] args = invocation.getArguments();
-            callbackWrapper.add((IAsyncPropertyResultCallback) args[1]);
-            return null;
-        }).when(mICarProperty).getPropertiesAsync(any(), any(), anyLong());
+        ICancellationSignal mockRemoteToken = mock(ICancellationSignal.class);
+        doAnswer(
+                        (invocation) -> {
+                            Object[] args = invocation.getArguments();
+                            callbackWrapper.add((IAsyncPropertyResultCallback) args[1]);
+                            return mockRemoteToken;
+                        })
+                .when(mICarProperty)
+                .getPropertiesAsync(any(), any(), anyLong());
 
         mCarPropertyManager.getPropertiesAsync(List.of(getPropertyRequest), cancellationSignal,
                 /* callbackExecutor= */ null, mGetPropertyCallback);
@@ -1362,7 +1369,7 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
         // Cancel the pending request.
         cancellationSignal.cancel();
 
-        verify(mICarProperty).cancelRequests(new int[]{0});
+        verify(mockRemoteToken).cancel();
 
         // Call the manager callback after the request is already cancelled.
         GetSetValueResult getValueResult = GetSetValueResult.newErrorResult(
@@ -1809,9 +1816,12 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
                         null, mSetPropertyCallback));
 
         clearInvocations(mICarProperty);
-        doNothing().when(mICarProperty).setPropertiesAsync(
-                any(AsyncPropertyServiceRequestList.class),
-                any(IAsyncPropertyResultCallback.class), anyLong());
+        doReturn(null)
+                .when(mICarProperty)
+                .setPropertiesAsync(
+                        any(AsyncPropertyServiceRequestList.class),
+                        any(IAsyncPropertyResultCallback.class),
+                        anyLong());
 
         // After the first request failed, the request ID map should be cleared so we can use the
         // same request ID again.

@@ -38,6 +38,7 @@ import android.util.Log;
 import com.android.internal.annotations.VisibleForTesting;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,6 +55,7 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
             || BuildHelper.isEngBuild();
     private static final long GET_PROPERTIES_ASYNC_TIMEOUT_MS = 2000L;
 
+
     /**
      * Retrieves the corresponding {@link PropertyInfo} metadata for a given variable name.
      *
@@ -65,6 +67,13 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
     public static PropertyInfo getPropertyInfo(String varName) {
         return CarPropertyMapping.getMapping(varName);
     }
+
+    private static final int TYPE_FLOAT = 1;
+    private static final int TYPE_INT = 2;
+    private static final int TYPE_LONG = 3;
+    private static final int TYPE_STRING = 4;
+
+    private final Map<String, Integer> mVarToType = new ArrayMap<>();
 
     private record PropertyKey(int propId, int areaId) {}
 
@@ -103,15 +112,15 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         try {
             mDriverSeatId = mCarPropertyManager.getIntProperty(
                     VehiclePropertyIds.INFO_DRIVER_SEAT, 0);
-            if (mDriverSeatId == VehicleAreaSeat.SEAT_ROW_1_LEFT) {
-                mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_RIGHT;
-            } else if (mDriverSeatId == VehicleAreaSeat.SEAT_ROW_1_RIGHT) {
-                mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_LEFT;
-            } else if (mDriverSeatId == VehicleAreaSeat.SEAT_ROW_1_CENTER) {
-                mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_LEFT;
-            } else {
-                mDriverSeatId = -1; // Reset to undefined on invalid VHAL value
-                mPassengerSeatId = -1;
+            switch (mDriverSeatId) {
+                case VehicleAreaSeat.SEAT_ROW_1_LEFT ->
+                        mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_RIGHT;
+                case VehicleAreaSeat.SEAT_ROW_1_RIGHT, VehicleAreaSeat.SEAT_ROW_1_CENTER ->
+                        mPassengerSeatId = VehicleAreaSeat.SEAT_ROW_1_LEFT;
+                default -> {
+                    mDriverSeatId = -1; // Reset to undefined on invalid VHAL value
+                    mPassengerSeatId = -1;
+                }
             }
         } catch (Exception e) {
             if (DEBUG) {
@@ -151,7 +160,14 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
 
                     boolean anyUpdated = false;
                     for (String varName : varNames) {
-                        anyUpdated |= updateVariableValue(varName, value.getValue());
+                        VarAndZone resolved = resolveBaseVarAndZone(varName);
+                        PropertyInfo info = (resolved != null)
+                                ? CarPropertyMapping.getMapping(resolved.baseVarName()) : null;
+                        Object val = value.getValue();
+                        if (info != null) {
+                            val = extractValue(val, info);
+                        }
+                        anyUpdated |= updateVariableValue(varName, val);
                     }
                     if (anyUpdated) {
                         mBridge.invalidate();
@@ -166,35 +182,55 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                 }
             };
 
-    // Dispatches strongly-typed VHAL data into RemoteCompose state variables, returning true if
-    // a change occurred. This allows caller to batch UI invalidation exactly once per event pass.
+    // Dispatches strongly-typed VHAL data into RemoteCompose state variables,
+    // returning true if a change occurred. This allows caller to batch UI
+    // invalidation exactly once per event pass.
     private boolean updateVariableValue(String varName, Object val) {
         if (mBridge == null || val == null) return false;
-        boolean updated = false;
+        Integer targetType = mVarToType.get(varName);
+        if (targetType == null) return false;
 
-        switch (val) {
-            case Float v -> {
-                mBridge.setLocalFloat(varName, v);
-                updated = true;
+        boolean updated = false;
+        switch (targetType) {
+            case TYPE_FLOAT -> {
+                Float f = convertToFloat(val);
+                if (f != null) {
+                    mBridge.setLocalFloat(varName, f);
+                    updated = true;
+                } else if (DEBUG) {
+                    Log.w(TAG, "Failed to convert VHAL value " + val + " (class: "
+                            + val.getClass().getName() + ") to Float for: " + varName);
+                }
             }
-            case Double v -> {
-                mBridge.setLocalFloat(varName, v.floatValue());
-                updated = true;
+            case TYPE_INT -> {
+                Integer i = convertToInt(val);
+                if (i != null) {
+                    mBridge.setLocalInt(varName, i);
+                    updated = true;
+                } else if (DEBUG) {
+                    Log.w(TAG, "Failed to convert VHAL value " + val + " (class: "
+                            + val.getClass().getName() + ") to Integer for: " + varName);
+                }
             }
-            case Integer i -> {
-                mBridge.setLocalInt(varName, i);
-                updated = true;
+            case TYPE_LONG -> {
+                Long l = convertToLong(val);
+                if (l != null) {
+                    mBridge.setLong(varName, l);
+                    updated = true;
+                } else if (DEBUG) {
+                    Log.w(TAG, "Failed to convert VHAL value " + val + " (class: "
+                            + val.getClass().getName() + ") to Long for: " + varName);
+                }
             }
-            case Long l -> {
-                mBridge.setLong(varName, l);
-                // Since current remotecompose drop doesn't have rememberNamedRemoteLong
-                // support that can be displayed, keep this as fallback.
-                mBridge.setLocalFloat(varName, (float) l);
-                updated = true;
-            }
-            case Boolean b -> {
-                mBridge.setLocalInt(varName, b ? 1 : 0);
-                updated = true;
+            case TYPE_STRING -> {
+                String s = convertToString(val);
+                if (s != null) {
+                    mBridge.setLocalString(varName, s);
+                    updated = true;
+                } else if (DEBUG) {
+                    Log.w(TAG, "Failed to convert VHAL value " + val + " (class: "
+                            + val.getClass().getName() + ") to String for: " + varName);
+                }
             }
             default -> {
             }
@@ -243,20 +279,41 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         Set<Integer> subscribedIds = new ArraySet<>();
         List<CarPropertyManager.GetPropertyRequest> requests = new ArrayList<>();
 
+        mVarToType.clear();
+
         String[] namedFloats = bridge.getNamedFloats();
-        for (String varName : namedFloats) {
-            bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+        if (namedFloats != null) {
+            for (String varName : namedFloats) {
+                mVarToType.put(varName, TYPE_FLOAT);
+                bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+            }
         }
 
         String[] namedInts = bridge.getNamedInts();
-        for (String varName : namedInts) {
-            bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+        if (namedInts != null) {
+            for (String varName : namedInts) {
+                mVarToType.put(varName, TYPE_INT);
+                bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+            }
         }
 
         String[] namedLongs = bridge.getNamedLongs();
-        for (String varName : namedLongs) {
-            bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+        if (namedLongs != null) {
+            for (String varName : namedLongs) {
+                mVarToType.put(varName, TYPE_LONG);
+                bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+            }
         }
+
+        String[] namedStrings = bridge.getNamedStrings();
+        if (namedStrings != null) {
+            for (String varName : namedStrings) {
+                mVarToType.put(varName, TYPE_STRING);
+                bindToVhalProperty(context, varName, subscriptions, subscribedIds, requests);
+            }
+        }
+
+
 
         if (!subscriptions.isEmpty()) {
             mCarPropertyManager.subscribePropertyEvents(
@@ -409,6 +466,48 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         return -1;
     }
 
+    private Object extractValue(Object val, PropertyInfo info) {
+        if (info.matchValue() >= 0) {
+            return isValuePresent(val, info.matchValue()) ? 1 : 0;
+        }
+        if (info.arrayIndex() >= 0) {
+            return extractArrayElement(val, info.arrayIndex());
+        }
+        return val;
+    }
+
+    private boolean isValuePresent(Object val, int matchValue) {
+        switch (val) {
+            case Integer i -> {
+                return i == matchValue;
+            }
+            case Integer[] arr -> {
+                for (Integer x : arr) {
+                    if (x != null && x == matchValue) {
+                        return true;
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+        return false;
+    }
+
+    private Object extractArrayElement(Object val, int index) {
+        switch (val) {
+            case Object[] arr -> {
+                return (index >= 0 && index < arr.length) ? arr[index] : null;
+            }
+            case byte[] arr -> {
+                return (index >= 0 && index < arr.length) ? arr[index] : null;
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
     @Override
     public void onDetachedFromWindow() {
         if (mCarPropertyManager != null) {
@@ -470,5 +569,57 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         } else {
             return checkFunction.test(clean);
         }
+    }
+
+    private static Float convertToFloat(Object val) {
+        if (val instanceof Float f) return f;
+        if (val instanceof Number n) return n.floatValue();
+        if (val instanceof Boolean b) return b ? 1f : 0f;
+        if (val instanceof String s) {
+            try {
+                return Float.parseFloat(s);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static Integer convertToInt(Object val) {
+        if (val instanceof Integer i) return i;
+        if (val instanceof Number n) return n.intValue();
+        if (val instanceof Boolean b) return b ? 1 : 0;
+        if (val instanceof String s) {
+            try {
+                return Integer.parseInt(s);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static Long convertToLong(Object val) {
+        if (val instanceof Long l) return l;
+        if (val instanceof Number n) return n.longValue();
+        if (val instanceof Boolean b) return b ? 1L : 0L;
+        if (val instanceof String s) {
+            try {
+                return Long.parseLong(s);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static String convertToString(Object val) {
+        if (val instanceof Object[] arr) {
+            return Arrays.toString(arr);
+        }
+        if (val instanceof byte[] arr) {
+            return Arrays.toString(arr);
+        }
+        return String.valueOf(val);
     }
 }

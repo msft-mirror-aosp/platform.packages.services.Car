@@ -52,6 +52,8 @@ import com.android.wm.shell.dagger.WMSingleton;
 import com.android.wm.shell.shared.annotations.ShellMainThread;
 import com.android.wm.shell.transition.Transitions;
 
+import com.android.wm.shell.automotive.mumd.remote.internal.CarWmShellProxy;
+
 import dagger.Binds;
 import dagger.Lazy;
 import dagger.Module;
@@ -180,12 +182,12 @@ public abstract class AutoShellModule {
     static AutoDecorManager provideAutoDecorManager(Context context,
             DisplayController displayController, RootTaskDisplayAreaOrganizer rootTdaOrganizer,
             AutoTaskRepository autoTaskRepository,
-            Optional<CarWmShellProxyInjector> proxyInjectorOptional) {
+            Optional<CarWmShellProxyInjector> proxyInjectorOptional, CarWmShellProxy proxy) {
         if (isSecondaryMUMDScalableUIEnabled()
                 && proxyInjectorOptional.isPresent()) {
             return new RemoteAutoDecorManager(context, displayController,
                     proxyInjectorOptional.get().getRootTaskDisplayAreaOrganizerProxy(),
-                    autoTaskRepository);
+                    autoTaskRepository, proxy);
         } else {
             return new AutoDecorManager(context, displayController, rootTdaOrganizer,
                     autoTaskRepository);

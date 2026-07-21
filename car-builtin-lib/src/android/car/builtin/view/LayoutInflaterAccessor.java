@@ -14,26 +14,28 @@
  * limitations under the License.
  */
 
-package android.car.builtin.remotecompose;
+package android.car.builtin.view;
 
 import android.annotation.NonNull;
 import android.annotation.SystemApi;
 import android.view.LayoutInflater;
-import android.widget.RemoteViews;
 
 /**
- * Utility class providing access to hidden RemoteViews methods for RemoteCompose.
+ * Accessor class for {@link LayoutInflater} hidden APIs.
  */
 @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
-public final class RemoteViewsPlatformHelper {
-    private RemoteViewsPlatformHelper() {}
+public final class LayoutInflaterAccessor {
+    private LayoutInflaterAccessor() {}
 
     /**
-     * Sets the layout inflater factory on the given RemoteViews.
+     * Sets the private factory on the given {@link LayoutInflater}.
+     *
+     * <p>Used to intercept framework-internal view inflation. Merges the new factory
+     * with any existing private factory.
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
-    public static void setLayoutInflaterFactory(@NonNull RemoteViews remoteViews,
+    public static void setPrivateFactory(@NonNull LayoutInflater inflater,
             @NonNull LayoutInflater.Factory2 factory) {
-        remoteViews.setLayoutInflaterFactory(factory);
+        inflater.setPrivateFactory(factory);
     }
 }
