@@ -76,6 +76,7 @@ import android.car.builtin.os.StorageManagerHelper;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.widget.LockPatternHelper;
 import android.car.drivingstate.ICarUxRestrictionsChangeListener;
+import android.car.feature.Flags;
 import android.car.settings.CarSettings;
 import android.car.test.mocks.BlockingAnswer;
 import android.car.test.mocks.MockSettings;
@@ -110,6 +111,8 @@ import android.os.Process;
 import android.os.RemoteException;
 import android.os.UserHandle;
 import android.os.UserManager;
+import android.platform.test.annotations.DisableFlags;
+import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.Log;
 import android.view.Display;
@@ -2665,6 +2668,71 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         CreateUserRequest request = requestCaptor.getValue();
         assertThat(request.newUserName).isEqualTo("guest");
         assertThat(request.newUserInfo.userId).isEqualTo(userId);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testCreateSlimProfile_success_whenCarUserDefaultGuestEphemeralDisabled()
+            throws Exception {
+        doReturn(false).when(mMockedResources).getBoolean(
+                com.android.car.R.bool.config_carUserDefaultGuestEphemeral);
+        mockExistingUsersAndCurrentUser(mAdminUser);
+        int userId = mGuestUserId;
+        UserHandle expectedUser = expectGuestUserExists(mMockedUserHandleHelper, userId,
+                /* isEphemeral= */ false);
+        mockUmCreateUser(mMockedUserManager, "slim_guest", UserManager.USER_TYPE_FULL_GUEST,
+                /* flags= */ 0, expectedUser);
+        ArgumentCaptor<CreateUserRequest> requestCaptor =
+                mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
+
+        mCarUserService.createSlimProfile("slim_guest", mUserCreationResultCallback);
+        waitForHandlerThreadToFinish();
+
+        CreateUserRequest request = requestCaptor.getValue();
+        assertThat(request.newUserName).isEqualTo("slim_guest");
+        assertThat(request.newUserInfo.userId).isEqualTo(userId);
+        assertThat(request.newUserInfo.flags).isEqualTo(
+                android.hardware.automotive.vehicle.UserInfo.USER_FLAG_GUEST);
+        assertWithMessage("newUserInfo flags should not have USER_FLAG_EPHEMERAL set")
+                .that(request.newUserInfo.flags
+                        & android.hardware.automotive.vehicle.UserInfo.USER_FLAG_EPHEMERAL)
+                .isEqualTo(0);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testCreateSlimProfile_success_whenCarUserDefaultGuestEphemeralEnabled()
+            throws Exception {
+        doReturn(true).when(mMockedResources).getBoolean(
+                com.android.car.R.bool.config_carUserDefaultGuestEphemeral);
+        mockExistingUsersAndCurrentUser(mAdminUser);
+        int userId = mGuestUserId;
+        UserHandle expectedUser = expectGuestUserExists(mMockedUserHandleHelper, userId,
+                /* isEphemeral= */ false);
+        mockUmCreateUser(mMockedUserManager, "slim_guest", UserManager.USER_TYPE_FULL_GUEST,
+                /* flags= */ 0, expectedUser);
+        ArgumentCaptor<CreateUserRequest> requestCaptor =
+                mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
+
+        mCarUserService.createSlimProfile("slim_guest", mUserCreationResultCallback);
+        waitForHandlerThreadToFinish();
+
+        CreateUserRequest request = requestCaptor.getValue();
+        assertThat(request.newUserName).isEqualTo("slim_guest");
+        assertThat(request.newUserInfo.userId).isEqualTo(userId);
+        assertThat(request.newUserInfo.flags).isEqualTo(
+                android.hardware.automotive.vehicle.UserInfo.USER_FLAG_GUEST);
+        assertWithMessage("newUserInfo flags should not have USER_FLAG_EPHEMERAL set")
+                .that(request.newUserInfo.flags
+                        & android.hardware.automotive.vehicle.UserInfo.USER_FLAG_EPHEMERAL)
+                .isEqualTo(0);
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testCreateSlimProfile_featureDisabled_throwsException() {
+        assertThrows(UnsupportedOperationException.class, () ->
+                mCarUserService.createSlimProfile("slim_guest", mUserCreationResultCallback));
     }
 
     @Test
