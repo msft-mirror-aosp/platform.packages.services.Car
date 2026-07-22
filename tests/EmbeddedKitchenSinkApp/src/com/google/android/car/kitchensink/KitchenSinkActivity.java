@@ -28,8 +28,6 @@ import android.car.hardware.property.CarPropertyManager;
 import android.car.os.CarPerformanceManager;
 import android.car.telemetry.CarTelemetryManager;
 import android.car.watchdog.CarWatchdogManager;
-import android.content.ActivityNotFoundException;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -60,7 +58,6 @@ import com.google.android.car.kitchensink.assistant.CarAssistantFragment;
 import com.google.android.car.kitchensink.audio.AudioConfigurationTestFragment;
 import com.google.android.car.kitchensink.audio.AudioMirrorTestFragment;
 import com.google.android.car.kitchensink.audio.AudioTestFragment;
-import com.google.android.car.kitchensink.controlbar.ControlBarResizerFragment;
 import com.google.android.car.kitchensink.audio.AudioUserAssignmentFragment;
 import com.google.android.car.kitchensink.audio.CarAudioInputTestFragment;
 import com.google.android.car.kitchensink.audio.OemCarServiceTestFragment;
@@ -75,6 +72,7 @@ import com.google.android.car.kitchensink.carboard.KeyboardTestFragment;
 import com.google.android.car.kitchensink.cluster.InstrumentClusterFragment;
 import com.google.android.car.kitchensink.connectivity.ConnectivityFragment;
 import com.google.android.car.kitchensink.connectivity.datasubscription.DataSubscriptionTestFragment;
+import com.google.android.car.kitchensink.controlbar.ControlBarResizerFragment;
 import com.google.android.car.kitchensink.cube.CubesTestFragment;
 import com.google.android.car.kitchensink.diagnostic.DiagnosticTestFragment;
 import com.google.android.car.kitchensink.display.DisplayInfoFragment;
@@ -88,6 +86,7 @@ import com.google.android.car.kitchensink.input.DisplayInputLockTestFragment;
 import com.google.android.car.kitchensink.insets.WindowInsetsFullScreenFragment;
 import com.google.android.car.kitchensink.key.InjectKeyTestFragment;
 import com.google.android.car.kitchensink.mainline.CarMainlineFragment;
+import com.google.android.car.kitchensink.media.BackgroundAudioTestFragment;
 import com.google.android.car.kitchensink.media.MultidisplayMediaFragment;
 import com.google.android.car.kitchensink.notification.NotificationFragment;
 import com.google.android.car.kitchensink.orientation.OrientationTestFragment;
@@ -346,6 +345,7 @@ public class KitchenSinkActivity extends FragmentActivity implements KitchenSink
             new Pair<>("inst cluster", InstrumentClusterFragment.class),
             new Pair<>("mainline", CarMainlineFragment.class),
             new Pair<>("MD media", MultidisplayMediaFragment.class),
+            new Pair<>("background audio", BackgroundAudioTestFragment.class),
             new Pair<>("mutable overlay toggles", MutableOverlayListFragment.class),
             new Pair<>("notification", NotificationFragment.class),
             new Pair<>("orientation test", OrientationTestFragment.class),
