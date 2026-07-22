@@ -477,3 +477,14 @@ flag {
     description: "Manage slim passenger profiles that are dependent on the driver for setups"
     bug: "529130584"
 }
+
+# moveTaskToDisplay API
+flag {
+  name: "move_task_to_display"
+  namespace: "car_framework"
+  description: "Enables the moveTaskToDisplay API in CarActivityManager"
+  bug: "489835370"
+  metadata {
+    purpose: PURPOSE_BUGFIX
+  }
+}

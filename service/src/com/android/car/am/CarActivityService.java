@@ -964,6 +964,31 @@ public final class CarActivityService extends ICarActivityService.Stub
         }
     }
 
+    @Override
+    public void moveTaskToDisplay(int taskId, int displayId) {
+        ensurePermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH);
+        ICarSystemUIProxy proxy;
+        synchronized (mLock) {
+            if (mCarSystemUIProxy == null) {
+                Slogf.e(TAG, "CarSystemUIProxy is not registered");
+                return;
+            }
+            proxy = mCarSystemUIProxy;
+        }
+        // Calls moveTaskToDisplay() with the system uid.
+        long identity = Binder.clearCallingIdentity();
+        try {
+            Trace.beginSection("CarActivityService-moveTaskToDisplay: " + taskId
+                    + " to display: " + displayId);
+            proxy.moveTaskToDisplay(taskId, displayId);
+        } catch (RemoteException e) {
+            throw new RuntimeException(e);
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+            Trace.endSection();
+        }
+    }
+
     /**
      * Data class to hold the info for a root task.
      */

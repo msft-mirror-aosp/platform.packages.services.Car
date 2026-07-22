@@ -21,6 +21,11 @@
 
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
 
+    <!-- Controls whether standard guest creation via createGuest() defaults to ephemeral.
+         Needed because the platform-wide config_guestUserEphemeral is set to false in AAOS
+         to enable non-ephemeral guest profiles (Slim Profiles) on passenger displays. -->
+    <bool name="config_carUserDefaultGuestEphemeral">true</bool>
+
     <!--  Configuration to enable usage of dynamic audio routing. If this is set to false,
           dynamic audio routing is disabled and audio works in legacy mode. It may be useful
           during initial development where audio hal does not support bus based addressing yet. -->
