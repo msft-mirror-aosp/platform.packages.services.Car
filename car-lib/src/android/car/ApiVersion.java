@@ -107,9 +107,8 @@ public abstract class ApiVersion<T extends ApiVersion<?>> {
         return mMinorVersion;
     }
 
-    @Hide
     @Override
-    public boolean equals(Object obj) {
+    public boolean equals(@Nullable Object obj) {
         if (this == obj) return true;
         if (obj == null) return false;
         if (getClass() != obj.getClass()) return false;
@@ -118,7 +117,6 @@ public abstract class ApiVersion<T extends ApiVersion<?>> {
         return (mMajorVersion == other.mMajorVersion) && (mMinorVersion == other.mMinorVersion);
     }
 
-    @Hide
     @Override
     public int hashCode() {
         int prime = 31;
@@ -128,7 +126,6 @@ public abstract class ApiVersion<T extends ApiVersion<?>> {
         return result;
     }
 
-    @Hide
     @Override
     @NonNull
     public final String toString() {
