@@ -844,12 +844,12 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    public void testRapidTransitions_staleThreadAborts() throws Exception {
+    public void testRapidTransitions_staleTaskCancelled() throws Exception {
         grantAdjustShutdownProcessPermission();
         mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
         setPreShutdownPrepareTimeout(10000);
 
-        // This test simulates rapid transitions to ensure stale wait threads abort correctly.
+        // This test simulates rapid transitions to ensure stale wait tasks are cancelled correctly.
         // We register a listener that does NOT call finished() immediately to trigger async
         // waiting.
         CountDownLatch preShutdownPrepareLatch = new CountDownLatch(2);
@@ -860,7 +860,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 if (state == CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE) {
                     preShutdownPrepareLatch.countDown();
                 } else if (state == CarPowerManager.STATE_SHUTDOWN_PREPARE) {
-                    // If a stale wait thread leak occurs (e.g., Thread 1 fails to abort and
+                    // If a stale wait task execution occurs (e.g., Task 1 fails to cancel and
                     // executes its completion task in the background), it will transition the
                     // service to the next core shutdown phase, dispatching
                     // STATE_SHUTDOWN_PREPARE to the listener. Since our blockingListener
@@ -874,29 +874,34 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.registerListenerWithCompletion(mBlockingListener);
 
         // Start in ON state
-        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
-        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        if (mService.getPowerState() != CarPowerManager.STATE_ON) {
+            mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+            mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        }
+        mPowerSignalListener.drainPermits(PowerHalService.SET_ON);
 
-        // 1. Trigger SHUTDOWN_PREPARE (State A) -> Starts async wait thread 1 (Assigns Token 1)
+        // 1. Trigger SHUTDOWN_PREPARE (State A) -> Submits async wait task 1
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         // 2. Immediately trigger CANCEL_SHUTDOWN (State B)
-        // This sets cancellation flag to true and releases the semaphore, waking up Thread 1.
+        // This increments the active wait token and releases the semaphore,
+        // triggering the wait task to exit due to token mismatch.
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.CANCEL_SHUTDOWN, 0));
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
 
         // 2.5. Transition back to ON state to reset the state machine properly
-        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
-        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
-        mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        if (mService.getPowerState() != CarPowerManager.STATE_ON) {
+            mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+            CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+            mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        }
+        mPowerSignalListener.drainPermits(PowerHalService.SET_ON);
 
-        // 3. Immediately trigger SHUTDOWN_PREPARE again (State C)
-        // This starts a NEW wait (Assigns Token 2) and crucially RESETS the cancellation flag.
-        // If Thread 1 is still processing, it will hit the Token mismatch check and abort.
-        // Without the Token check, Thread 1 would see cancellation as false (due to reset)
-        // and proceed incorrectly.
+        // 3. Immediately trigger SHUTDOWN_PREPARE again (State C).
+        // This starts a new wait. The previous wait task should have already been cancelled
+        // in Step 2 and should not execute its completion callback.
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
                 VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
@@ -909,6 +914,70 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         assertWithMessage("PRE_SHUTDOWN_PREPARE should be received twice").that(success).isTrue();
         assertWithMessage("Stale callback should not execute")
                 .that(staleCallbackExecuted.get()).isFalse();
+    }
+
+    @Test
+    public void testConsecutiveTransitions_cancelDoesNotStarveExecutor() throws Exception {
+        grantAdjustShutdownProcessPermission();
+        mPowerSignalListener.addEventListener(PowerHalService.SET_ON);
+        // Use a non-zero timeout so PRE_SHUTDOWN_PREPARE actually waits!
+        setPreShutdownPrepareTimeout((int) WAIT_TIMEOUT_MS);
+
+        CountDownLatch firstShutdownPrepareLatch = new CountDownLatch(1);
+        CountDownLatch secondShutdownPrepareLatch = new CountDownLatch(1);
+
+        mBlockingListener = new ICarPowerStateListener.Stub() {
+            private int mCount = 0;
+            @Override
+            public void onStateChanged(int state, long expirationTimeMs) {
+                if (state == CarPowerManager.STATE_PRE_SHUTDOWN_PREPARE) {
+                    mCount++;
+                    if (mCount == 1) {
+                        // First transition: do not complete immediately. We will cancel it.
+                        firstShutdownPrepareLatch.countDown();
+                    } else if (mCount == 2) {
+                        secondShutdownPrepareLatch.countDown();
+                    }
+                }
+            }
+        };
+        mService.registerListenerWithCompletion(mBlockingListener);
+
+        if (mService.getPowerState() != CarPowerManager.STATE_ON) {
+            mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+            mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        }
+        mPowerSignalListener.drainPermits(PowerHalService.SET_ON);
+
+        // 1. Trigger SHUTDOWN_PREPARE
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+
+        // Wait for CPMS to reach PRE_SHUTDOWN_PREPARE state and block.
+        boolean reachedFirst = firstShutdownPrepareLatch.await(WAIT_TIMEOUT_MS,
+                TimeUnit.MILLISECONDS);
+        assertWithMessage("First PRE_SHUTDOWN_PREPARE should be received")
+                .that(reachedFirst).isTrue();
+
+        // 2. Cancel immediately.
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.CANCEL_SHUTDOWN, 0));
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
+        if (mService.getPowerState() != CarPowerManager.STATE_ON) {
+            mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
+            CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+            mPowerSignalListener.waitFor(PowerHalService.SET_ON, WAIT_TIMEOUT_MS);
+        }
+        mPowerSignalListener.drainPermits(PowerHalService.SET_ON);
+
+        // 3. Trigger SHUTDOWN_PREPARE again.
+        // Because the first task was cancelled properly by CPMS, it should not have starved
+        // the single-threaded wait executor, allowing the second transition to process.
+        mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.SHUTDOWN_PREPARE,
+                VehicleApPowerStateShutdownParam.SHUTDOWN_ONLY));
+
+        boolean success = secondShutdownPrepareLatch.await(WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        assertWithMessage("Second PRE_SHUTDOWN_PREPARE should be received").that(success).isTrue();
     }
 
     @Test
@@ -3733,6 +3802,13 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
 
         private PowerSignalListener() {
             mSemaphores = new SparseArray<>();
+        }
+
+        private void drainPermits(int signal) {
+            Semaphore semaphore = mSemaphores.get(signal);
+            if (semaphore != null) {
+                semaphore.drainPermits();
+            }
         }
 
         public void addEventListener(int eventId) {

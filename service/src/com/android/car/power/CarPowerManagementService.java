@@ -192,6 +192,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private static final int SHUTDOWN_POLLING_INTERVAL_MIN_MS = 1000;
     private static final int SHUTDOWN_POLLING_INTERVAL_MAX_MS = 5000;
 
+
     // maxGarageModeRunningDurationInSecs should be equal or greater than this. 15 min for now.
     private static final int MIN_GARAGE_MODE_DURATION_MS = 15 * 60 * 1000;
 
@@ -226,6 +227,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private final HandlerThread mHandlerThread = CarServiceUtils.acquireHandlerThread(
             mHandlerThreadName);
     private final PowerHandler mHandler = new PowerHandler(mHandlerThread.getLooper(), this);
+    private final ExecutorService mCompletionExecutor = Executors.newSingleThreadExecutor(
+            r -> new Thread(r, "CarPowerManagementService-completion"));
+
     // TODO(b/409037873): replace a handler thread with a short-living thread.
     @VisibleForTesting
     final PowerStateNotificationHandler mStateNotificationHandler =
@@ -331,11 +335,9 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private CarPowerPolicy mCurrentAccumulatedPowerPolicy = getInitialAccumulatedPowerPolicy();
     @GuardedBy("mLock")
     private String mCurrentPowerPolicyGroupId;
-    private final AtomicBoolean mIsListenerWaitingCancelled = new AtomicBoolean(false);
     private final Semaphore mListenerCompletionSem = new Semaphore(/* permits= */ 0);
-    private static final long MAX_TOKEN_VALUE = Long.MAX_VALUE;
     @GuardedBy("mLock")
-    private long mActiveWaitToken = 0;
+    private long mActiveWaitToken = 0L;
     @GuardedBy("mLock")
     private int mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
     @GuardedBy("mLock")
@@ -615,6 +617,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+        clearWaitingForCompletion(/* clearQueue= */ false);
+        mCompletionExecutor.shutdown();
     }
 
     /**
@@ -711,7 +715,6 @@ public class CarPowerManagementService extends ICarPower.Stub implements
             writer.printf("# of power policy change listener: %d\n",
                     mPowerPolicyListeners.getRegisteredCallbackCount());
             writer.printf("mFactoryResetCallback: %s\n", mFactoryResetCallback);
-            writer.printf("mIsListenerWaitingCancelled: %b\n", mIsListenerWaitingCancelled.get());
             writer.printf("kernel support S2R: %b\n",
                     mSystemInterface.isSystemSupportingDeepSleep());
             writer.printf("kernel support S2D: %b\n",
@@ -782,8 +785,6 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     mPowerPolicyListeners.getRegisteredCallbackCount());
             proto.write(CarPowerDumpProto.FACTORY_RESET_CALLBACK,
                     mFactoryResetCallback != null ? mFactoryResetCallback.toString() : "");
-            proto.write(CarPowerDumpProto.IS_LISTENER_WAITING_CANCELLED,
-                    mIsListenerWaitingCancelled.get());
             proto.write(CarPowerDumpProto.KERNEL_SUPPORTS_DEEP_SLEEP,
                     mSystemInterface.isSystemSupportingDeepSleep());
             proto.write(CarPowerDumpProto.KERNEL_SUPPORTS_HIBERNATION,
@@ -1147,9 +1148,10 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                     }
                     if (!isComplete) {
                       if (garageModeShouldExitImmediately()) {
-                            Slogf.e(TAG, "Received 2nd shutdown request. Waiting for listeners is "
-                                + "not allowed. Clearing listeners.");
+                          Slogf.e(TAG, "Received 2nd shutdown request. Waiting for listeners is "
+                              + "not allowed. Clearing listeners.");
                           clearWaitingForCompletion(/* clearQueue= */ true);
+                          finishShutdownPrepare();
                       } else {
                             Slogf.e(TAG, "Received 2nd shutdown request. Waiting for listeners to "
                                 + "complete.");
@@ -1576,15 +1578,13 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         if (isComplete) {
             taskAtCompletion.run();
         } else {
-            // Reset a flag to signal that waiting for completion is cancelled.
-            mIsListenerWaitingCancelled.set(false);
             waitForCompletionAsync(taskAtCompletion, taskAtInterval, timeoutMs, intervalMs);
         }
     }
 
     @GuardedBy("mLock")
     private long getNextWaitTokenLocked() {
-        mActiveWaitToken = (mActiveWaitToken % MAX_TOKEN_VALUE) + 1;
+        mActiveWaitToken = (mActiveWaitToken % Long.MAX_VALUE) + 1;
         return mActiveWaitToken;
     }
 
@@ -1593,91 +1593,106 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     // {@code timeoutMs}.
     private void waitForCompletionAsync(Runnable taskAtCompletion, Runnable taskAtInterval,
             long timeoutMs, long intervalMs) {
-        // The token is used to identify the generation of the power state transition.
-        // It prevents stale async wait threads from incorrectly executing callbacks for a newer
-        // transition.
-        final long waitToken;
         synchronized (mLock) {
-            waitToken = getNextWaitTokenLocked();
+            long waitToken = getNextWaitTokenLocked();
+            Runnable waitRunnable = createCompletionWaitTask(
+                    waitToken, mListenerCompletionSem, taskAtCompletion,
+                    taskAtInterval, timeoutMs, intervalMs);
+            mCompletionExecutor.execute(waitRunnable);
         }
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        var unused = executor.submit(() -> {
+    }
+
+
+
+    private Runnable createCompletionWaitTask(
+            long waitToken, Semaphore taskSem,
+            Runnable taskAtCompletion, Runnable taskAtInterval,
+            long timeoutMs, long intervalMs) {
+        return () -> {
             long startTimeMs = SystemClock.elapsedRealtime();
             while (true) {
-                synchronized (mLock) {
-                    if (waitToken != mActiveWaitToken) {
-                        Slogf.i(TAG, "WaitToken mismatch before wait (stale thread)! "
-                                + "Aborting wait. waitToken: %d, activeWaitToken: %d",
-                                waitToken, mActiveWaitToken);
-                        return;
-                    }
+                long waitTimeMs = timeoutMs
+                        - (SystemClock.elapsedRealtime() - startTimeMs);
+                boolean isLastWait = true;
+                if (intervalMs > 0 && waitTimeMs > intervalMs) {
+                    isLastWait = false;
+                    waitTimeMs = intervalMs;
                 }
+                // isNotified will be true if we woke up because taskSem.release()
+                // was called (e.g., a listener completed or the wait was aborted early).
+                // It will be false if the waitTimeMs timed out without any permits
+                // becoming available.
+                boolean isNotified;
                 try {
-                    long waitTimeMs = timeoutMs - (SystemClock.elapsedRealtime() - startTimeMs);
-                    boolean isLastWait = true;
-                    if (intervalMs > 0 && waitTimeMs > intervalMs) {
-                        isLastWait = false;
-                        waitTimeMs = intervalMs;
-                    }
-                    boolean isNotified = mListenerCompletionSem.tryAcquire(waitTimeMs,
-                            TimeUnit.MILLISECONDS);
-                    synchronized (mLock) {
-                        if (waitToken != mActiveWaitToken) {
-                            Slogf.i(TAG,
-                                    "WaitToken mismatch (stale thread detected)! "
-                                    + "Aborting wait. waitToken: %d, activeWaitToken: %d",
-                                    waitToken, mActiveWaitToken);
-                            return;
-                        }
-                    }
-                    mListenerCompletionSem.drainPermits();
-                    if (!isNotified) {
-                        if (isLastWait) {
-                            Slogf.w(TAG, "Waiting for listener completion has timed out(%d)",
-                                    waitTimeMs);
-                            taskAtCompletion.run();
-                            return;
-                        } else if (taskAtInterval != null) {
-                            taskAtInterval.run();
-                        }
-                    }
-                    boolean isComplete = false;
-                    synchronized (mLock) {
-                        if (mIsListenerWaitingCancelled.get()) {
-                            Slogf.i(TAG, "Waiting for listener completion is cancelled");
-                            mIsListenerWaitingCancelled.set(false);
-                            return;
-                        }
-                        isComplete = arePowerStateChangeListenersCompleteLocked();
-                    }
-                    if (isComplete) {
-                        Slogf.i(TAG, "All listeners completed");
-                        taskAtCompletion.run();
-                        mIsListenerWaitingCancelled.set(false);
-                        return;
-                    }
+                    isNotified = taskSem.tryAcquire(waitTimeMs, TimeUnit.MILLISECONDS);
                 } catch (InterruptedException e) {
                     Slogf.w(TAG, e, "Thread interrupted while waiting for listener completion");
                     Thread.currentThread().interrupt();
                     return;
                 }
+                synchronized (mLock) {
+                    if (waitToken != mActiveWaitToken) {
+                        Slogf.i(TAG, "Wait task cancelled after waking up: "
+                                + "token mismatch (task=%d, active=%d)",
+                                waitToken, mActiveWaitToken);
+                        return;
+                    }
+                    taskSem.drainPermits();
+                }
+
+                if (!isNotified && isLastWait) {
+                    Slogf.w(TAG,
+                            "Waiting for listener completion has timed out(%d)",
+                            waitTimeMs);
+                    try {
+                        taskAtCompletion.run();
+                    } catch (Exception e) {
+                        Slogf.e(TAG, "Exception during completion task", e);
+                    }
+                    return;
+                }
+                if (!isNotified && taskAtInterval != null) {
+                    try {
+                        taskAtInterval.run();
+                    } catch (Exception e) {
+                        Slogf.e(TAG, "Exception during interval task", e);
+                    }
+                }
+                boolean isComplete = false;
+                synchronized (mLock) {
+                    isComplete = arePowerStateChangeListenersCompleteLocked();
+                }
+                if (isComplete) {
+                    synchronized (mLock) {
+                        if (waitToken != mActiveWaitToken) {
+                            Slogf.i(TAG, "Wait task cancelled before completion callback: "
+                                    + "token mismatch (task=%d, active=%d)",
+                                    waitToken, mActiveWaitToken);
+                            return;
+                        }
+                    }
+                    Slogf.i(TAG, "All listeners completed");
+                    try {
+                        taskAtCompletion.run();
+                    } catch (Exception e) {
+                        Slogf.e(TAG, "Exception during completion task", e);
+                    }
+                    return;
+                }
             }
-        });
-        executor.shutdown();
+        };
     }
 
     private void clearWaitingForCompletion(boolean clearQueue) {
-        if (clearQueue) {
-            synchronized (mLock) {
+        synchronized (mLock) {
+            if (clearQueue) {
                 mListenersWeAreWaitingFor.clear();
                 if (NativePowerNotificationsFlag.isFeatureSupported()) {
                     mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
                 }
             }
-        } else {
-            mIsListenerWaitingCancelled.set(true);
+            getNextWaitTokenLocked();
         }
-
         mListenerCompletionSem.release();
     }
 
@@ -1760,8 +1775,6 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                 }
             });
         }
-        // Resets the semaphore's available permits to 0.
-        mListenerCompletionSem.drainPermits();
         // Broadcasts to the listeners that DO signal completion.
         notifyListeners(completingInternalListeners, newState, internalListenerExpirationTimeMs);
         notifyListeners(completingBinderListeners, newState, binderListenerExpirationTimeMs);
@@ -2510,15 +2523,19 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         @Override
         public void onAllPowerStateChangeListenersComplete(int changeId) {
             mPowerPolicyHandler.post(() -> {
+                boolean shouldRelease = false;
                 synchronized (mLock) {
                     if (changeId == mWaitingNativeListenerChangeId) {
                         mWaitingNativeListenerChangeId = INVALID_NATIVE_LISTENER_CHANGE_ID;
-                        mListenerCompletionSem.release();
+                        shouldRelease = true;
                     } else {
                         Slogf.i(TAG, "Native power state change listeners completed for change "
                                 + "ID %d, but currently waiting for change ID %d to finish",
                                 changeId, mWaitingNativeListenerChangeId);
                     }
+                }
+                if (shouldRelease) {
+                    mListenerCompletionSem.release();
                 }
             });
         }
