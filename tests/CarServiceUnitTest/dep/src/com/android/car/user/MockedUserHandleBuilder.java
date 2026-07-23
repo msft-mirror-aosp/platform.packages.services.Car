@@ -32,6 +32,10 @@ public final class MockedUserHandleBuilder {
         // enabled by default
         when(mUserHandleHelper.isEnabledUser(mUser)).thenReturn(true);
         when(mUserHandleHelper.getExistingUserHandle(userId)).thenReturn(mUser);
+        when(mUserHandleHelper.isAdminUser(mUser)).thenReturn(false);
+        when(mUserHandleHelper.isGuestUser(mUser)).thenReturn(false);
+        when(mUserHandleHelper.isEphemeralUser(mUser)).thenReturn(false);
+        when(mUserHandleHelper.isManagedProfile(mUser)).thenReturn(false);
     }
 
     private MockedUserHandleBuilder setAdmin() {

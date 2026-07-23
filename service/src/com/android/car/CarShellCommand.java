@@ -261,6 +261,8 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_REMOVE_USER = "remove-user";
     private static final String COMMAND_CREATE_USER = "create-user";
     private static final String COMMAND_CREATE_SLIM_PROFILE = "create-slim-profile";
+    private static final String COMMAND_IS_SLIM_PROFILE = "is-slim-profile";
+    private static final String COMMAND_LIST_SLIM_PROFILES = "list-slim-profiles";
     private static final String COMMAND_GET_INITIAL_USER = "get-initial-user";
     private static final String COMMAND_SET_USER_ID_TO_OCCUPANT_ZONE =
             "set-occupant-zone-for-user";
@@ -884,6 +886,10 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  while the --timeout defines how long to wait for the response.");
         pw.printf("\t%s <NAME>\n", COMMAND_CREATE_SLIM_PROFILE);
         pw.println("\t  Creates a new non-ephemeral Slim Profile guest user.");
+        pw.printf("\t%s <USER_ID>\n", COMMAND_IS_SLIM_PROFILE);
+        pw.println("\t  Checks if the user with USER_ID is a slim profile.");
+        pw.printf("\t%s\n", COMMAND_LIST_SLIM_PROFILES);
+        pw.println("\t  Lists all slim profiles on the device.");
 
         pw.printf("\t%s\n", COMMAND_GET_INITIAL_USER);
         pw.printf("\t  Gets the id of the initial user (or %s when it's not available)\n",
@@ -1540,6 +1546,12 @@ class CarShellCommand extends BasicShellCommandHandler {
                 break;
             case COMMAND_CREATE_SLIM_PROFILE:
                 createSlimProfile(args, writer);
+                break;
+            case COMMAND_IS_SLIM_PROFILE:
+                isSlimProfile(args, writer);
+                break;
+            case COMMAND_LIST_SLIM_PROFILES:
+                listSlimProfiles(writer);
                 break;
             case COMMAND_GET_INITIAL_USER:
                 getInitialUser(writer);
@@ -2957,6 +2969,58 @@ class CarShellCommand extends BasicShellCommandHandler {
             writer.printf("Create Slim Profile result: %s\n", result);
         } catch (Exception e) {
             writer.printf("Failed to create Slim Profile: %s\n", e);
+        }
+    }
+
+    private void isSlimProfile(String[] args, IndentingPrintWriter writer) {
+        if (args.length != 2) {
+            writer.printf("Error: %s command expects exactly 1 argument: <userId>\n",
+                    COMMAND_IS_SLIM_PROFILE);
+            writer.printf("Usage: %s <userId>\n", COMMAND_IS_SLIM_PROFILE);
+            return;
+        }
+        int userId;
+        try {
+            userId = Integer.parseInt(args[1]);
+        } catch (NumberFormatException e) {
+            writer.printf("Error: invalid user ID %s\n", args[1]);
+            return;
+        }
+        CarUserManager carUserManager = getCarUserManager(mContext);
+        if (carUserManager == null) {
+            writer.println("Failed to get CarUserManager");
+            return;
+        }
+        try {
+            boolean isSlim = carUserManager.isSlimProfile(UserHandle.of(userId));
+            writer.printf("User %d is a slim profile: %b\n", userId, isSlim);
+        } catch (Exception e) {
+            writer.printf("Error calling isSlimProfile: %s\n", e);
+        }
+    }
+
+    private void listSlimProfiles(IndentingPrintWriter writer) {
+        UserManager userManager = mContext.getSystemService(UserManager.class);
+        CarUserManager carUserManager = getCarUserManager(mContext);
+        if (carUserManager == null) {
+            writer.println("Failed to get CarUserManager");
+            return;
+        }
+        List<UserHandle> allUsers = userManager.getUserHandles(/* excludeDying= */ true);
+        List<Integer> slimProfiles = new ArrayList<>();
+        for (UserHandle user : allUsers) {
+            try {
+                if (carUserManager.isSlimProfile(user)) {
+                    slimProfiles.add(user.getIdentifier());
+                }
+            } catch (Exception e) {
+                writer.printf("Error checking user %d: %s\n", user.getIdentifier(), e.getMessage());
+            }
+        }
+        if (slimProfiles.isEmpty()) {
+            writer.println("No slim profiles found");
+        } else {
+            writer.printf("Slim profiles: %s\n", slimProfiles);
         }
     }
 
