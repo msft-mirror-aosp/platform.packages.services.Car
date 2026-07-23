@@ -764,7 +764,6 @@ public class CarSensorEvent implements Parcelable {
         return data;
     }
 
-    @Hide
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder();

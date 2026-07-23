@@ -488,7 +488,6 @@ public final class CarPropertyConfig<T> implements Parcelable {
         }
     };
 
-    @Hide
     @Override
     public String toString() {
         String configString = "CarPropertyConfig{"
