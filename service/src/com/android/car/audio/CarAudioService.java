@@ -4102,6 +4102,19 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         int userId = getCarOccupantZoneService().getUserForOccupant(occupantZoneId);
         int prevUserId = getUserIdForZoneLocked(audioZoneId);
 
+        if (userId == UserManagerHelper.USER_NULL) {
+            if (prevUserId == UserManagerHelper.USER_NULL
+                    && audioZone.getUserId() == driverUserId) {
+                return;
+            }
+            Slogf.d(TAG, "assignAudioZoneForOccupant resetting audioZoneId(%d)"
+                    + " to default driverUserId(%d)", audioZoneId, driverUserId);
+            // Reset zone back to driver user id
+            resetZoneToDefaultUser(audioZone, driverUserId);
+            setUserIdForAudioZoneLocked(userId, audioZoneId);
+            return;
+        }
+
         if (userId == prevUserId) {
             Slogf.d(TAG,
                     "assignAudioZoneForOccupant userId(%d) already assigned to audioZoneId(%d)",
@@ -4111,13 +4124,6 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
 
         Slogf.d(TAG, "assignAudioZoneForOccupant assigning userId(%d) to audioZoneId(%d)",
                 userId, audioZoneId);
-
-        if (userId == UserManagerHelper.USER_NULL) {
-            // Reset zone back to driver user id
-            resetZoneToDefaultUser(audioZone, driverUserId);
-            setUserIdForAudioZoneLocked(userId, audioZoneId);
-            return;
-        }
 
         // Only set user id device affinities for driver when it is the driver's occupant zone
         // By default user settings are assigned to driver when there is no occupant in a zone
