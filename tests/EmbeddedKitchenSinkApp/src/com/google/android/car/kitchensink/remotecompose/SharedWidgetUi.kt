@@ -652,7 +652,8 @@ object SharedWidgetUi {
         onClickActionId: Int? = null,
         onClickAction: Action? = null,
         labelText: String = "Hello World!",
-        propertyToken: String = "none"
+        propertyToken: String = "none",
+        applyPadding: Boolean = true
     ) {
         Log.d(TAG, "Content Composable called with propertyToken: $propertyToken")
         val cleanPropertyToken = getBasePropertyToken(propertyToken)
@@ -885,7 +886,7 @@ object SharedWidgetUi {
         RemoteBox(modifier = RemoteModifier.width(dummyWidth).height(0.rdp).background(textColor))
 
         val baseModifier = RemoteModifier.fillMaxSize()
-            .padding(16.rdp)
+            .let { if (applyPadding) it.padding(16.rdp) else it }
             .clip(RemoteRoundedCornerShape(cornerRadius))
             .background(backgroundColor)
 

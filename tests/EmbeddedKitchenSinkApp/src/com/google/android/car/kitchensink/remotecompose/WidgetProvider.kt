@@ -156,7 +156,8 @@ class WidgetProvider : AppWidgetProvider() {
                             shapeToken = config.shape,
                             labelText = labelText,
                             onClickAction = clickAction,
-                            propertyToken = config.property
+                            propertyToken = config.property,
+                            applyPadding = false
                         )
                     }
                 }

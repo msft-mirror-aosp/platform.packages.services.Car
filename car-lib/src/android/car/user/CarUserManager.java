@@ -598,6 +598,25 @@ public final class CarUserManager extends CarManagerBase {
     }
 
     /**
+     * Creates a new non-ephemeral Slim Profile guest user.
+     */
+    @Hide
+    @RequiresPermission(anyOf = {android.Manifest.permission.MANAGE_USERS,
+            android.Manifest.permission.CREATE_USERS})
+    @FlaggedApi(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void createSlimProfile(@Nullable String name,
+            @NonNull @CallbackExecutor Executor executor,
+            @NonNull ResultCallback<UserCreationResult> callback) {
+        Objects.requireNonNull(executor, "executor cannot be null");
+        Objects.requireNonNull(callback, "callback cannot be null");
+        try {
+            mService.createSlimProfile(name, new ResultCallbackImpl<>(executor, callback));
+        } catch (RemoteException e) {
+            handleRemoteExceptionFromCarService(e);
+        }
+    }
+
+    /**
      * Creates a new Android user.
      * @deprecated Use {@link #createUser(UserCreationRequest, Executor, ResultCallback)} instead.
      */

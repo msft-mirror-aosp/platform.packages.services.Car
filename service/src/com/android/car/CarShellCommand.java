@@ -260,6 +260,7 @@ class CarShellCommand extends BasicShellCommandHandler {
     private static final String COMMAND_LOGOUT_USER = "logout-user";
     private static final String COMMAND_REMOVE_USER = "remove-user";
     private static final String COMMAND_CREATE_USER = "create-user";
+    private static final String COMMAND_CREATE_SLIM_PROFILE = "create-slim-profile";
     private static final String COMMAND_GET_INITIAL_USER = "get-initial-user";
     private static final String COMMAND_SET_USER_ID_TO_OCCUPANT_ZONE =
             "set-occupant-zone-for-user";
@@ -387,6 +388,8 @@ class CarShellCommand extends BasicShellCommandHandler {
         USER_BUILD_COMMAND_TO_PERMISSIONS_MAP.put(COMMAND_REMOVE_USER,
                 CREATE_OR_MANAGE_USERS_PERMISSIONS);
         USER_BUILD_COMMAND_TO_PERMISSIONS_MAP.put(COMMAND_CREATE_USER,
+                CREATE_OR_MANAGE_USERS_PERMISSIONS);
+        USER_BUILD_COMMAND_TO_PERMISSIONS_MAP.put(COMMAND_CREATE_SLIM_PROFILE,
                 CREATE_OR_MANAGE_USERS_PERMISSIONS);
         USER_BUILD_COMMAND_TO_PERMISSIONS_MAP.put(COMMAND_GET_USER_AUTH_ASSOCIATION,
                 CREATE_OR_MANAGE_USERS_PERMISSIONS);
@@ -879,6 +882,8 @@ class CarShellCommand extends BasicShellCommandHandler {
         pw.println("\t  Creates a new user using the HAL integration.");
         pw.println("\t  The --hal-only uses UserManager to create the user,");
         pw.println("\t  while the --timeout defines how long to wait for the response.");
+        pw.printf("\t%s <NAME>\n", COMMAND_CREATE_SLIM_PROFILE);
+        pw.println("\t  Creates a new non-ephemeral Slim Profile guest user.");
 
         pw.printf("\t%s\n", COMMAND_GET_INITIAL_USER);
         pw.printf("\t  Gets the id of the initial user (or %s when it's not available)\n",
@@ -1532,6 +1537,9 @@ class CarShellCommand extends BasicShellCommandHandler {
                 break;
             case COMMAND_CREATE_USER:
                 createUser(args, writer);
+                break;
+            case COMMAND_CREATE_SLIM_PROFILE:
+                createSlimProfile(args, writer);
                 break;
             case COMMAND_GET_INITIAL_USER:
                 getInitialUser(writer);
@@ -2927,6 +2935,29 @@ class CarShellCommand extends BasicShellCommandHandler {
         }
 
         return builder.build();
+    }
+
+    private void createSlimProfile(String[] args, IndentingPrintWriter writer) {
+        if (args.length != 2) {
+            writer.println("Error: create-slim-profile command expects exactly 1 argument: <name>");
+            writer.println("Usage: create-slim-profile <name>");
+            return;
+        }
+        String name = args[1];
+        SyncResultCallback<UserCreationResult> callback = new SyncResultCallback<>();
+        CarUserManager carUserManager = getCarUserManager(mContext);
+        if (carUserManager == null) {
+            writer.println("Failed to get CarUserManager");
+            return;
+        }
+        carUserManager.createSlimProfile(name, Runnable::run, callback);
+        try {
+            UserCreationResult result = callback.get(DEFAULT_CAR_USER_SERVICE_TIMEOUT_MS,
+                    TimeUnit.MILLISECONDS);
+            writer.printf("Create Slim Profile result: %s\n", result);
+        } catch (Exception e) {
+            writer.printf("Failed to create Slim Profile: %s\n", e);
+        }
     }
 
     private void removeUser(String[] args, IndentingPrintWriter writer) {

@@ -671,7 +671,6 @@ public final class CarPropertyValue<T> implements Parcelable {
         return mIsSimulationPropId;
     }
 
-    @Hide
     @Override
     public String toString() {
         String propertyIdToString = VehiclePropertyIds.toString(mPropertyId);

@@ -201,7 +201,6 @@ public class ProjectionOptions {
         }
     }
 
-    @Hide
     @Override
     public String toString() {
         return toBundle().toString();
