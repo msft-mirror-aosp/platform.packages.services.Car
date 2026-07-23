@@ -1396,6 +1396,21 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         createUser(name, userType, flags, timeoutMs, callback, /* hasCallerRestrictions= */ false);
     }
 
+    @Override
+    public void createSlimProfile(@Nullable String name,
+            @NonNull ResultCallbackImpl<UserCreationResult> callback) {
+        if (!Flags.manageSlimProfile()) {
+            throw new UnsupportedOperationException("manage_slim_profile feature is disabled");
+        }
+        checkManageOrCreateUsersPermission(/* flags= */ 0);
+        // Slim Profiles are non-ephemeral guest users assigned to passenger displays.
+        // By passing flags = 0, we ensure the created guest user does not have FLAG_EPHEMERAL.
+        // TODO(b/529130584): Set the UserProperty for accept_shared_token to express capabilities
+        // on the slim profile once this UserProperty is added in b/536918220.
+        createUser(name, UserManager.USER_TYPE_FULL_GUEST, /* flags= */ 0,
+                mHalTimeoutMs, callback, /* hasCallerRestrictions= */ false);
+    }
+
     /**
      * Internal implementation of {@code createUser()}, which is used by both
      * {@code ICarUserService} and {@code ICarDevicePolicyService}.
