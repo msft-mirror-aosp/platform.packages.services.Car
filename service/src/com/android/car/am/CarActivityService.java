@@ -915,9 +915,9 @@ public final class CarActivityService extends ICarActivityService.Stub
         ActivityOptions options = ActivityOptions.makeBasic();
         TaskInfo parentTask = null;
         synchronized (mLock) {
-            if (mRootTaskMap.get(TaskInfoHelper.geParentTaskId(currentTask)) != null) {
+            if (mRootTaskMap.get(TaskInfoHelper.getParentTaskId(currentTask)) != null) {
                 parentTask = mRootTaskMap.get(
-                        TaskInfoHelper.geParentTaskId(currentTask)).getTaskInfo();
+                        TaskInfoHelper.getParentTaskId(currentTask)).getTaskInfo();
             }
         }
         if (parentTask != null && mIsUsingAutoTaskStackWindowing) {

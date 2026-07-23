@@ -1585,11 +1585,11 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 continue;
             }
 
-            if (rootTasksBlocked.contains(TaskInfoHelper.geParentTaskId(topTask))) {
+            if (rootTasksBlocked.contains(TaskInfoHelper.getParentTaskId(topTask))) {
                 // Root task already blocked. No need to launch another ABA
                 if (DBG) {
                     Slogf.d(TAG, "Root task %d has already been blocked.",
-                            TaskInfoHelper.geParentTaskId(topTask));
+                            TaskInfoHelper.getParentTaskId(topTask));
                 }
                 continue;
             }
@@ -1598,12 +1598,12 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             if (blocked) {
                 if (DBG) {
                     Slogf.d(TAG, "Display %d has been blocked. Root task id: %d",
-                            displayIdOfTask, TaskInfoHelper.geParentTaskId(topTask));
+                            displayIdOfTask, TaskInfoHelper.getParentTaskId(topTask));
                 }
                 // When root tasks are not used, the value of parent root task would be -1.
                 // It is okay to add it to this list as it would help to skip all the tasks
                 // which are blocked but not parented to root task.
-                rootTasksBlocked.add(TaskInfoHelper.geParentTaskId(topTask));
+                rootTasksBlocked.add(TaskInfoHelper.getParentTaskId(topTask));
             }
         }
     }
@@ -1628,7 +1628,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         }
 
         if (mIsUsingAutoTaskStackWindowing) {
-            int rootTaskId = TaskInfoHelper.geParentTaskId(topTask);
+            int rootTaskId = TaskInfoHelper.getParentTaskId(topTask);
             TaskInfo taskWithDialog = mTaskWithDialogPerRootTask.get(rootTaskId);
             if (taskWithDialog != null && taskWithDialog.taskId != topTask.taskId) {
                 if (DBG) {
@@ -1766,12 +1766,13 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             if (isShowingADialog) {
                 mTopTaskWithDialogPerDisplay.put(displayId, topTask);
                 if (mIsUsingAutoTaskStackWindowing) {
-                    mTaskWithDialogPerRootTask.put(TaskInfoHelper.geParentTaskId(topTask), topTask);
+                    mTaskWithDialogPerRootTask.put(
+                            TaskInfoHelper.getParentTaskId(topTask), topTask);
                 }
             } else {
                 mTopTaskWithDialogPerDisplay.remove(displayId);
                 if (mIsUsingAutoTaskStackWindowing) {
-                    mTaskWithDialogPerRootTask.remove(TaskInfoHelper.geParentTaskId(topTask));
+                    mTaskWithDialogPerRootTask.remove(TaskInfoHelper.getParentTaskId(topTask));
                 }
             }
         }
