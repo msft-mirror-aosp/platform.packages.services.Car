@@ -2586,6 +2586,49 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
     }
 
     @Test
+    public void onOccupantZoneConfigChanged_withUnassignedPassengerZone_resetsToDriverUser()
+            throws Exception {
+        CarAudioService service = setUpAudioService();
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(UserManagerHelper.USER_NULL);
+        ICarOccupantZoneCallback callback = getOccupantZoneCallback();
+
+        when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_REAR_LEFT_USER_ID);
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        CarAudioZone rearLeftZone = service.getCarAudioZone(TEST_REAR_LEFT_ZONE_ID);
+        CarVolumeGroup rearLeftGroup = rearLeftZone.getCurrentVolumeGroup(0);
+        expectWithMessage("Rear left passenger zone volume group user ID after driver switch")
+                .that(rearLeftGroup.getUserId()).isEqualTo(TEST_REAR_LEFT_USER_ID);
+    }
+
+    @Test
+    public void onOccupantZoneConfigChanged_withUnassignedPassengerZone_sameDriver_bailsOutEarly()
+            throws Exception {
+        CarAudioService service = setUpAudioService();
+        when(mMockOccupantZoneService.getUserForOccupant(TEST_REAR_LEFT_OCCUPANT_ZONE_ID))
+                .thenReturn(UserManagerHelper.USER_NULL);
+        ICarOccupantZoneCallback callback = getOccupantZoneCallback();
+
+        when(mMockOccupantZoneService.getDriverUserId()).thenReturn(TEST_DRIVER_USER_ID);
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        CarAudioZone rearLeftZone = service.getCarAudioZone(TEST_REAR_LEFT_ZONE_ID);
+        CarVolumeGroup rearLeftGroup = rearLeftZone.getCurrentVolumeGroup(0);
+
+        expectWithMessage("Rear left passenger zone volume group user ID after initial config")
+                .that(rearLeftGroup.getUserId()).isEqualTo(TEST_DRIVER_USER_ID);
+
+        callback.onOccupantZoneConfigChanged(CarOccupantZoneManager.ZONE_CONFIG_CHANGE_FLAG_USER);
+
+        expectWithMessage("Rear left passenger zone volume group user ID after duplicate config")
+                .that(rearLeftGroup.getUserId()).isEqualTo(TEST_DRIVER_USER_ID);
+    }
+
+    @Test
     public void onOccupantZoneConfigChanged_noOccupantZoneMapping() throws Exception {
         setUpCarAudioServiceWithoutZoneMapping();
         ICarOccupantZoneCallback callback = getOccupantZoneCallback();

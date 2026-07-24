@@ -8,6 +8,7 @@
         <item name="android:textSize">32sp</item>
     </style>
 
+    <bool name="car_ui_scrollbar_enable">false</bool>
     <dimen name="car_ui_toolbar_logo_size">44dp</dimen>
     <dimen name="car_ui_toolbar_nav_icon_size">44dp</dimen>
 

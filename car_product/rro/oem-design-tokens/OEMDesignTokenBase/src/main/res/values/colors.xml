@@ -27,7 +27,7 @@
     <color name="color_primary_inverse">@color/color_primary_palette_80</color>
     <color name="color_outline">@color/color_neutral_variant_palette_50</color>
     <color name="color_scrim">@color/color_neutral_palette_0</color>
-    <color name="color_shadow">#000000</color>
+    <color name="color_shadow">@color/color_neutral_palette_0</color>
     <color name="color_outline_variant">@color/color_neutral_variant_palette_80</color>
     <color name="color_surface_tint">@color/color_primary_palette_40</color>
     <color name="color_surface_dim">@color/color_neutral_palette_87</color>

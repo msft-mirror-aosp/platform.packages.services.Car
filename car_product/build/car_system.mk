@@ -117,7 +117,8 @@ PRODUCT_PACKAGES += \
     CarManagedProvisioning \
     SystemUpdater \
     pppd \
-    screenrecord
+    screenrecord \
+    vehicle_binding_util
 
 # Set default Bluetooth profiles
 TARGET_SYSTEM_PROP := \
@@ -150,32 +151,8 @@ PRODUCT_SYSTEM_PROPERTIES += \
 # Update with PLATFORM_VERSION_MINOR_INT update
 PRODUCT_SYSTEM_PROPERTIES += ro.android.car.version.platform_minor=0
 
-PRODUCT_PACKAGES += \
-    com.android.wifi \
-    Home \
-    BasicDreams \
-    CaptivePortalLogin \
-    CertInstaller \
-    DownloadProviderUi \
-    FusedLocation \
-    InputDevices \
-    KeyChain \
-    Keyguard \
-    Launcher2 \
-    PacProcessor \
-    ProxyHandler \
-    SharedStorageBackup \
-    VpnDialogs \
-    MmsService \
-    ExternalStorageProvider \
-    atrace \
-    libandroidfw \
-    libaudioutils \
-    libpowermanager \
-    libvariablespeed \
-    PackageInstaller \
-    carbugreportd \
-    vehicle_binding_util \
+PRODUCT_PACKAGES_DEBUG += \
+    carbugreportd
 
 # Device running Android is a car
 

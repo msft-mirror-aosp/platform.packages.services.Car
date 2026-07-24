@@ -380,6 +380,13 @@ import java.util.Set;
         return mZoneId;
     }
 
+    @UserIdInt
+    int getUserId() {
+        synchronized (mLock) {
+            return mUserId;
+        }
+    }
+
     /**
      * Returns the devices address for the given context
      * or {@code null} if the context does not exist in the volume group

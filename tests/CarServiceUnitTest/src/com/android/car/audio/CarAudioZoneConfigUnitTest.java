@@ -38,6 +38,7 @@ import static org.mockito.Mockito.when;
 
 import static java.util.Collections.EMPTY_LIST;
 
+import android.car.builtin.os.UserManagerHelper;
 import android.car.media.CarAudioZoneConfigInfo;
 import android.car.media.CarVolumeGroupEvent;
 import android.car.media.CarVolumeGroupInfo;
@@ -1176,6 +1177,29 @@ public final class CarAudioZoneConfigUnitTest extends AbstractExpectableTestCase
 
         expectWithMessage("Transient car audio fade configurations when feature is disabled")
                 .that(zoneConfig.getAllTransientCarAudioFadeConfigurations()).isEmpty();
+    }
+
+    @Test
+    public void getUserId_withEmptyVolumeGroups_returnsUserNull() {
+        CarAudioZoneConfig config =
+                new CarAudioZoneConfig.Builder("Test", 0, 0, /* isDefault= */ true).build();
+
+        expectWithMessage("User ID for empty volume groups")
+                .that(config.getUserId()).isEqualTo(UserManagerHelper.USER_NULL);
+    }
+
+    @Test
+    public void getUserId_withVolumeGroups_returnsAssignedUserId() {
+        CarVolumeGroup mockGroup = Mockito.mock(CarVolumeGroup.class);
+        Mockito.when(mockGroup.getUserId()).thenReturn(10);
+
+        CarAudioZoneConfig config =
+                new CarAudioZoneConfig.Builder("Test", 0, 0, /* isDefault= */ true)
+                        .addVolumeGroup(mockGroup)
+                        .build();
+
+        expectWithMessage("User ID from volume group")
+                .that(config.getUserId()).isEqualTo(10);
     }
 
     private CarAudioZoneConfig buildZoneConfig(List<CarVolumeGroup> volumeGroups) {

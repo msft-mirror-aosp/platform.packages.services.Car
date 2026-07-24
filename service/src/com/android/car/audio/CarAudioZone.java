@@ -19,6 +19,8 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DU
 
 import android.annotation.IntDef;
 import android.annotation.Nullable;
+import android.annotation.UserIdInt;
+import android.car.builtin.os.UserManagerHelper;
 import android.car.builtin.util.Slogf;
 import android.car.media.CarAudioManager;
 import android.car.media.CarAudioZoneConfigInfo;
@@ -401,6 +403,13 @@ public class CarAudioZone {
             config.updateVolumeGroupsSettingsForUser(userId);
             break;
         }
+    }
+
+    @UserIdInt
+    int getUserId() {
+        CarAudioZoneConfig currentConfig = getCurrentCarAudioZoneConfig();
+        return currentConfig != null ? currentConfig.getUserId()
+                : UserManagerHelper.USER_NULL;
     }
 
     void addInputAudioDevice(AudioDeviceAttributes device) {

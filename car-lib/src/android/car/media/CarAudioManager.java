@@ -467,27 +467,17 @@ public final class CarAudioManager extends CarManagerBase {
     };
 
     /**
-     * @return Whether dynamic routing is enabled or not.
-     *
-     * @deprecated use {@link #isAudioFeatureEnabled(int AUDIO_FEATURE_DYNAMIC_ROUTING)} instead.
-     */
-    @TestApi
-    @Deprecated
-    @ExcludeFromCodeCoverageGeneratedReport(reason = DEPRECATED_CODE)
-    public boolean isDynamicRoutingEnabled() {
-        return isAudioFeatureEnabled(AUDIO_FEATURE_DYNAMIC_ROUTING);
-    }
-
-    /**
      * Determines if an audio feature is enabled.
      *
      * @param audioFeature audio feature to query, can be any of:
      *                     {@link #AUDIO_FEATURE_DYNAMIC_ROUTING},
      *                     {@link #AUDIO_FEATURE_VOLUME_GROUP_MUTING},
+     *                     {@link #AUDIO_FEATURE_OEM_AUDIO_SERVICE},
      *                     {@link #AUDIO_FEATURE_VOLUME_GROUP_EVENTS},
      *                     {@link #AUDIO_FEATURE_AUDIO_MIRRORING},
-     *                     {@link #AUDIO_FEATURE_MIN_MAX_ACTIVATION_VOLUME} or
-     *                     {@link #AUDIO_FEATURE_PERSIST_FADE_BALANCE_VALUES}
+     *                     {@link #AUDIO_FEATURE_MIN_MAX_ACTIVATION_VOLUME},
+     *                     {@link #AUDIO_FEATURE_PERSIST_FADE_BALANCE_VALUES} or
+     *                     {@link #AUDIO_FEATURE_FOCUS_ENFORCEMENT}
      * @return Returns {@code true} if the feature is enabled, {@code false} otherwise.
      */
     public boolean isAudioFeatureEnabled(@CarAudioFeature int audioFeature) {
