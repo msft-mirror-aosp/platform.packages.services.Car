@@ -157,7 +157,6 @@ package android.car.media {
   public final class CarAudioManager {
     method @FlaggedApi("android.car.feature.audio_focus_enforcement") @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public void clearEnforceableAudioFocusCallback();
     method @FlaggedApi("android.car.feature.audio_focus_enforcement") @NonNull @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public int[] getEnforceableAudioAttributeUsages();
-    method @Deprecated public boolean isDynamicRoutingEnabled();
     method @FlaggedApi("android.car.feature.audio_focus_enforcement") @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public void setEnforceableAudioFocusCallback(@NonNull java.util.concurrent.Executor, @NonNull android.car.media.EnforceableAudioFocusCallback);
     method @FlaggedApi("android.car.feature.audio_focus_enforcement") @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_SETTINGS) public void setEnforceableAudioFocusEnabled(boolean);
     method @FlaggedApi("android.car.feature.audio_send_restrictions_to_oem_volume_service") @RequiresPermission(android.car.Car.PERMISSION_CAR_CONTROL_AUDIO_VOLUME) public void setVolumeGroupRestrictions(int, int, @NonNull java.util.List<Integer>, int);
