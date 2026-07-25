@@ -2117,45 +2117,51 @@ public class PropertyHalService extends HalServiceBase {
                 new ArrayMap<>();
 
         ImmutableSparseArray<HalPropConfig> halPropIdToPropConfig = mHalPropIdToPropConfig.get();
+        for (HalPropValue halPropValue : halPropValues) {
+            if (halPropValue == null) {
+                continue;
+            }
+            int halPropId = halPropValue.getPropId();
+            HalPropConfig halPropConfig = halPropIdToPropConfig.get(halPropId);
+            if (halPropConfig == null) {
+                Slogf.w(TAG, "onHalEvents - received HalPropValue for unsupported property: %s",
+                        halPropIdToName(halPropId));
+                continue;
+            }
+            // Check payload if it is an userdebug build.
+            if (BuildHelper.isDebuggableBuild()
+                    && !mPropertyHalServiceConfigs.checkPayload(halPropValue)) {
+                Slogf.wtf(TAG,
+                        "Drop event for property: %s because it is failed "
+                                + "in payload checking.", halPropValue);
+            }
+            int mgrPropId = halToManagerPropId(halPropId);
+            if (DBG && halPropValue.getStatus() != VehiclePropertyStatus.AVAILABLE) {
+                Slogf.d(TAG, "Received event %s with status that is not AVAILABLE",
+                        halPropValue);
+            }
+            try {
+                // Vendor property status might be exposed via property events.
+                CarPropertyValue<?> carPropertyValue = halPropValue.toCarPropertyValue(
+                        mgrPropId, halPropConfig, /* isSimulationPropId= */ false,
+                        /* readVendorStatus= */ true);
+                CarPropertyEvent carPropertyEvent = new CarPropertyEvent(
+                        CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, carPropertyValue);
+                eventsToDispatch.add(carPropertyEvent);
+            } catch (IllegalStateException e) {
+                Slogf.w(TAG, "Drop event %s that does not have valid value", halPropValue);
+                continue;
+            }
+        }
+        if (eventsToDispatch.isEmpty()) {
+            return;
+        }
         synchronized (mLock) {
-            for (HalPropValue halPropValue : halPropValues) {
-                if (halPropValue == null) {
-                    continue;
-                }
-                int halPropId = halPropValue.getPropId();
-                HalPropConfig halPropConfig = halPropIdToPropConfig.get(halPropId);
-                if (halPropConfig == null) {
-                    Slogf.w(TAG, "onHalEvents - received HalPropValue for unsupported property: %s",
-                            halPropIdToName(halPropId));
-                    continue;
-                }
-                // Check payload if it is an userdebug build.
-                if (BuildHelper.isDebuggableBuild()
-                        && !mPropertyHalServiceConfigs.checkPayload(halPropValue)) {
-                    Slogf.wtf(TAG,
-                            "Drop event for property: %s because it is failed "
-                                    + "in payload checking.", halPropValue);
-                }
-                int mgrPropId = halToManagerPropId(halPropId);
-                if (DBG && halPropValue.getStatus() != VehiclePropertyStatus.AVAILABLE) {
-                    Slogf.d(TAG, "Received event %s with status that is not AVAILABLE",
-                            halPropValue);
-                }
-                try {
-                    // Vendor property status might be exposed via property events.
-                    CarPropertyValue<?> carPropertyValue = halPropValue.toCarPropertyValue(
-                            mgrPropId, halPropConfig, /* isSimulationPropId= */ false,
-                            /* readVendorStatus= */ true);
-                    CarPropertyEvent carPropertyEvent = new CarPropertyEvent(
-                            CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, carPropertyValue);
-                    eventsToDispatch.add(carPropertyEvent);
-
-                    checkPendingWaitForUpdateRequestsLocked(halPropId, carPropertyValue,
-                            callbackToSetValueResults);
-                } catch (IllegalStateException e) {
-                    Slogf.w(TAG, "Drop event %s that does not have valid value", halPropValue);
-                    continue;
-                }
+            for (CarPropertyEvent event : eventsToDispatch) {
+                CarPropertyValue<?> carPropertyValue = event.getCarPropertyValue();
+                int halPropId = managerToHalPropId(carPropertyValue.getPropertyId());
+                checkPendingWaitForUpdateRequestsLocked(halPropId, carPropertyValue,
+                        callbackToSetValueResults);
             }
             updateSubscriptionRateForAsyncSetRequestLocked();
         }
