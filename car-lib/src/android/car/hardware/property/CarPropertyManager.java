@@ -3921,7 +3921,7 @@ public class CarPropertyManager extends CarManagerBase {
                 if (cpeCallbackControllerSet == null) {
                     Slog.w(TAG, "handleEvent: could not find any callbacks for propertyId="
                             + VehiclePropertyIds.toString(propertyId));
-                    return;
+                    continue;
                 }
                 for (int j = 0; j < cpeCallbackControllerSet.size(); j++) {
                     var callback = cpeCallbackControllerSet.valueAt(j);

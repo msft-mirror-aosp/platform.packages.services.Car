@@ -20,7 +20,7 @@
 #include "PowerComponentHandler.h"
 
 #include <android-base/file.h>
-#include <android-base/stringprintf.h>
+#include <android-base/strings.h>
 
 namespace android {
 namespace frameworks {
@@ -32,7 +32,7 @@ using ::aidl::android::frameworks::automotive::powerpolicy::PowerComponent;
 
 using ::android::base::Error;
 using ::android::base::Result;
-using ::android::base::StringPrintf;
+using ::android::base::StrCat;
 using ::android::base::WriteStringToFd;
 
 void PowerComponentHandler::init() {
@@ -120,7 +120,7 @@ Result<bool> getComponentState(const T& componentId, const std::vector<T>& enabl
     if (findComponent(disabledComponents)) {
         return false;
     }
-    return Error() << StringPrintf("Invalid power component(%d)", componentId);
+    return Error() << "Invalid power component(" << static_cast<int>(componentId) << ")";
 }
 
 Result<bool> PowerComponentHandler::getCustomPowerComponentState(const int componentId) const {
@@ -163,16 +163,16 @@ Result<void> PowerComponentHandler::dump(int fd) {
         WriteStringToFd("\n", fd);
     };
 
-    WriteStringToFd(StringPrintf("%sCurrent state of power components:\n", indent), fd);
-    WriteStringToFd(StringPrintf("%sEnabled components: ", doubleIndent), fd);
+    WriteStringToFd(StrCat(indent, "Current state of power components:\n"), fd);
+    WriteStringToFd(StrCat(doubleIndent, "Enabled components: "), fd);
     printComponents(mAccumulatedPolicy->enabledComponents,
                     aidl::android::frameworks::automotive::powerpolicy::toString);
-    WriteStringToFd(StringPrintf("%sDisabled components: ", doubleIndent), fd);
+    WriteStringToFd(StrCat(doubleIndent, "Disabled components: "), fd);
     printComponents(mAccumulatedPolicy->disabledComponents,
                     aidl::android::frameworks::automotive::powerpolicy::toString);
-    WriteStringToFd(StringPrintf("%sEnabled custom components: ", doubleIndent), fd);
+    WriteStringToFd(StrCat(doubleIndent, "Enabled custom components: "), fd);
     printComponents(mAccumulatedPolicy->enabledCustomComponents, customComponentToString);
-    WriteStringToFd(StringPrintf("%sDisabled custom components: ", doubleIndent), fd);
+    WriteStringToFd(StrCat(doubleIndent, "Disabled custom components: "), fd);
     printComponents(mAccumulatedPolicy->disabledCustomComponents, customComponentToString);
 
     return {};
