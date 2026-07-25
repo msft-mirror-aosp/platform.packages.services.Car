@@ -3899,14 +3899,18 @@ public class CarPropertyManager extends CarManagerBase {
     }
 
     private void handleCarPropertyEvents(List<CarPropertyEvent> carPropertyEvents) {
-        SparseArray<List<CarPropertyEvent>> carPropertyEventsByPropertyId = new SparseArray<>();
+        SparseArray<List<CarPropertyEvent>> carPropertyEventsByPropertyId =
+                new SparseArray<>(carPropertyEvents.size());
         for (int i = 0; i < carPropertyEvents.size(); i++) {
             CarPropertyEvent carPropertyEvent = carPropertyEvents.get(i);
             int propertyId = carPropertyEvent.getCarPropertyValue().getPropertyId();
-            if (carPropertyEventsByPropertyId.get(propertyId) == null) {
-                carPropertyEventsByPropertyId.put(propertyId, new ArrayList<>());
+            List<CarPropertyEvent> eventsForPropertyId =
+                    carPropertyEventsByPropertyId.get(propertyId);
+            if (eventsForPropertyId == null) {
+                eventsForPropertyId = new ArrayList<>();
+                carPropertyEventsByPropertyId.put(propertyId, eventsForPropertyId);
             }
-            carPropertyEventsByPropertyId.get(propertyId).add(carPropertyEvent);
+            eventsForPropertyId.add(carPropertyEvent);
         }
 
         var eventsDispatchList = new EventDispatchList();
