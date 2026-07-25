@@ -3570,6 +3570,37 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
                 CarPropertyValue.STATUS_NOT_AVAILABLE_GENERAL);
     }
 
+    @Test
+    public void testOnChangeEvent_batchedEvents_unsubscribedPropSkipped()
+            throws RemoteException {
+        assertThat(mCarPropertyManager.registerCallback(mCarPropertyEventCallback,
+                VENDOR_ON_CHANGE_PROPERTY, SENSOR_RATE_ONCHANGE)).isTrue();
+
+        ArgumentCaptor<ICarPropertyEventListener> listenerCaptor =
+                ArgumentCaptor.forClass(ICarPropertyEventListener.class);
+        verify(mICarProperty).registerListener(any(), listenerCaptor.capture());
+        ICarPropertyEventListener listener = listenerCaptor.getValue();
+
+        CarPropertyValue<Integer> unsubscribedValue = new CarPropertyValue<>(
+                VENDOR_CONTINUOUS_PROPERTY, 0, 100);
+        CarPropertyEvent unsubscribedEvent = new CarPropertyEvent(
+                CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, unsubscribedValue);
+
+        CarPropertyValue<Integer> subscribedValue = new CarPropertyValue<>(
+                VENDOR_ON_CHANGE_PROPERTY, 0, 200);
+        CarPropertyEvent subscribedEvent = new CarPropertyEvent(
+                CarPropertyEvent.PROPERTY_EVENT_PROPERTY_CHANGE, subscribedValue);
+
+        List<CarPropertyEvent> batchedEvents = List.of(unsubscribedEvent, subscribedEvent);
+
+        listener.onEvent(batchedEvents);
+
+        ArgumentCaptor<CarPropertyValue> captor = ArgumentCaptor.forClass(CarPropertyValue.class);
+        verify(mCarPropertyEventCallback, timeout(5000)).onChangeEvent(captor.capture());
+        assertThat(captor.getValue().getPropertyId()).isEqualTo(VENDOR_ON_CHANGE_PROPERTY);
+        assertThat(captor.getValue().getValue()).isEqualTo(200);
+    }
+
     private ICarPropertyEventListener getCarPropertyEventListener() throws RemoteException {
         ArgumentCaptor<ICarPropertyEventListener> carPropertyEventListenerArgumentCaptor =
                 ArgumentCaptor.forClass(ICarPropertyEventListener.class);
