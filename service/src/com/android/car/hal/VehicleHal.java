@@ -171,8 +171,7 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
     @GuardedBy("mLock")
     private ScheduledThreadPoolExecutor mInjectVhalExecutor;
 
-    @GuardedBy("mLock")
-    private final SparseArray<VehiclePropertyEventInfo> mEventLog = new SparseArray<>();
+    private final EventLogger mEventLog = new EventLogger();
 
     // Used by injectVHALEvent for testing purposes.  Delimiter for an array of data
     private static final String DATA_DELIMITER = ",";
@@ -483,25 +482,16 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
     private void dispatchPropertyEvents(List<HalPropValue> propValues) {
         var dispatchList = new HalEventsDispatchList();
         var propertyHandlers = mPropertyHandlersRef.get();
-        synchronized (mLock) {
-            for (int i = 0; i < propValues.size(); i++) {
-                HalPropValue v = propValues.get(i);
-                int propId = v.getPropId();
-                HalServiceBase service = propertyHandlers.get(propId);
-                if (service == null) {
-                    Slogf.e(CarLog.TAG_HAL, "dispatchPropertyEvents: HalService not found for %s",
-                            v);
-                    continue;
-                }
-                dispatchList.addEvent(service, v);
-                VehiclePropertyEventInfo info = mEventLog.get(propId);
-                if (info == null) {
-                    info = new VehiclePropertyEventInfo(v);
-                    mEventLog.put(propId, info);
-                } else {
-                    info.addNewEvent(v);
-                }
+        for (int i = 0; i < propValues.size(); i++) {
+            HalPropValue v = propValues.get(i);
+            int propId = v.getPropId();
+            HalServiceBase service = propertyHandlers.get(propId);
+            if (service == null) {
+                Slogf.e(CarLog.TAG_HAL, "dispatchPropertyEvents: HalService not found for %s", v);
+                continue;
             }
+            dispatchList.addEvent(service, v);
+            mEventLog.logEvent(v);
         }
         dispatchList.dispatchToClients();
     }
@@ -1432,13 +1422,7 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
         dumpPropertyConfigs(writer, -1);
         writer.printf("**All Events, now ns:%d**\n",
                 SystemClock.elapsedRealtimeNanos());
-        synchronized (mLock) {
-            for (int i = 0; i < mEventLog.size(); i++) {
-                VehiclePropertyEventInfo info = mEventLog.valueAt(i);
-                writer.printf("event count:%d, lastEvent: ", info.mEventCount);
-                dumpPropValue(writer, info.mLastEvent);
-            }
-        }
+        mEventLog.dump(writer);
         writer.println("**Property handlers**");
         var propertyHandlers = mPropertyHandlersRef.get();
         for (int i = 0; i < propertyHandlers.size(); i++) {
@@ -1970,18 +1954,42 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
         }
     }
 
-    private static class VehiclePropertyEventInfo {
-        private int mEventCount;
-        private HalPropValue mLastEvent;
+    private static final class EventLogger {
+        private static final class VehiclePropertyEventInfo {
+            private int mEventCount;
+            private HalPropValue mLastEvent;
 
-        private VehiclePropertyEventInfo(HalPropValue event) {
-            mEventCount = 1;
-            mLastEvent = event;
+            private VehiclePropertyEventInfo(HalPropValue event) {
+                mEventCount = 1;
+                mLastEvent = event;
+            }
+
+            private void addNewEvent(HalPropValue event) {
+                mEventCount++;
+                mLastEvent = event;
+            }
         }
 
-        private void addNewEvent(HalPropValue event) {
-            mEventCount++;
-            mLastEvent = event;
+        @GuardedBy("this")
+        private final SparseArray<VehiclePropertyEventInfo> mEventLog = new SparseArray<>();
+
+        private synchronized void logEvent(HalPropValue v) {
+            int propId = v.getPropId();
+            VehiclePropertyEventInfo info = mEventLog.get(propId);
+            if (info == null) {
+                info = new VehiclePropertyEventInfo(v);
+                mEventLog.put(propId, info);
+            } else {
+                info.addNewEvent(v);
+            }
+        }
+
+        private synchronized void dump(IndentingPrintWriter writer) {
+            for (int i = 0; i < mEventLog.size(); i++) {
+                VehiclePropertyEventInfo info = mEventLog.valueAt(i);
+                writer.printf("event count:%d, lastEvent: ", info.mEventCount);
+                dumpPropValue(writer, info.mLastEvent);
+            }
         }
     }
 
