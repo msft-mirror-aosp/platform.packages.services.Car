@@ -25,6 +25,8 @@ import static org.junit.Assert.assertThrows;
 import android.appwidget.flags.Flags;
 import android.car.test.AbstractExpectableTestCase;
 import android.content.Context;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.DisabledOnRavenwood;
 import android.platform.test.annotations.EnableFlags;
@@ -55,6 +57,7 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
                 baseContext, "android.car.test.provider");
 
         expectThat(wrappedContext).isNotSameInstanceAs(baseContext);
+        expectThat(wrappedContext.isUiContext()).isFalse();
 
         LayoutInflater inflater = wrappedContext.getSystemService(LayoutInflater.class);
         expectThat(inflater).isNotNull();
@@ -99,6 +102,7 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
                 .thenReturn(mockClonedInflater);
         when(mockContext.getSystemServiceName(LayoutInflater.class))
                 .thenReturn(Context.LAYOUT_INFLATER_SERVICE);
+        when(mockContext.isUiContext()).thenReturn(true);
 
         Context wrappedContext = CarRemoteComposeApplier.createContext(
                 mockContext, "android.car.test.provider");
@@ -121,4 +125,56 @@ public final class CarRemoteComposeApplierTest extends AbstractExpectableTestCas
 
         expectThat(view).isNotNull();
     }
+
+    @Test
+    @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
+    @DisabledOnRavenwood(reason = "RemoteComposePlayer ViewGroup is not supported under Ravenwood")
+    public void createContext_nonUiContext_clonesInflater() {
+        Context mockContext = mock(Context.class);
+        Context mockConfigContext = mock(Context.class);
+        LayoutInflater mockBaseInflater = mock(LayoutInflater.class);
+        LayoutInflater mockClonedInflater = mock(LayoutInflater.class);
+
+        Resources mockResources = mock(Resources.class);
+        Configuration realConfiguration = new Configuration();
+        when(mockContext.isUiContext()).thenReturn(false);
+        when(mockContext.getResources()).thenReturn(mockResources);
+        when(mockResources.getConfiguration()).thenReturn(realConfiguration);
+        when(mockContext.createConfigurationContext(any(Configuration.class)))
+                .thenReturn(mockConfigContext);
+        when(mockConfigContext.getSystemService(LayoutInflater.class))
+                .thenReturn(mockBaseInflater);
+        when(mockBaseInflater.cloneInContext(any(Context.class)))
+                .thenReturn(mockClonedInflater);
+        when(mockConfigContext.getSystemServiceName(LayoutInflater.class))
+                .thenReturn(Context.LAYOUT_INFLATER_SERVICE);
+
+        Context wrappedContext = CarRemoteComposeApplier.createContext(
+                mockContext, "android.car.test.provider");
+
+        expectThat(wrappedContext.isUiContext()).isFalse();
+
+        wrappedContext.getSystemService(LayoutInflater.class);
+
+        verify(mockBaseInflater).cloneInContext(wrappedContext);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_REPLACEABLE_REMOTE_COMPOSE_PLAYER)
+    public void createContext_delegatesGetResourcesAndTheme() {
+        Context mockContext = mock(Context.class);
+        Resources mockResources = mock(Resources.class);
+        Resources.Theme mockTheme = mock(Resources.Theme.class);
+
+        when(mockContext.isUiContext()).thenReturn(true);
+        when(mockContext.getResources()).thenReturn(mockResources);
+        when(mockContext.getTheme()).thenReturn(mockTheme);
+
+        Context wrappedContext = CarRemoteComposeApplier.createContext(
+                mockContext, "android.car.test.provider");
+
+        expectThat(wrappedContext.getResources()).isSameInstanceAs(mockResources);
+        expectThat(wrappedContext.getTheme()).isSameInstanceAs(mockTheme);
+    }
 }
+
