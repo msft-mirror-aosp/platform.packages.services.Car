@@ -37,4 +37,16 @@ public interface CarRemoteComposeDocumentLifecycleListener {
      */
     @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
     void onDetachedFromWindow();
+
+    /**
+     * Called when the player is attached to the window.
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    default void onAttachedToWindow(@NonNull Context context) {}
+
+    /**
+     * Called when the document is cleared from the player.
+     */
+    @SystemApi(client = SystemApi.Client.MODULE_LIBRARIES)
+    default void onDocumentCleared() {}
 }
