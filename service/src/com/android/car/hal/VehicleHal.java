@@ -63,7 +63,6 @@ import android.util.Log;
 import android.util.SparseArray;
 
 import com.android.car.CarLog;
-import com.android.car.CarServiceUtils;
 import com.android.car.CarSystemService;
 import com.android.car.VehicleStub;
 import com.android.car.VehicleStub.MinMaxSupportedRawPropValues;
@@ -75,6 +74,7 @@ import com.android.car.internal.property.PropIdAreaId;
 import com.android.car.internal.util.ImmutablePairSparseArray;
 import com.android.car.internal.util.ImmutableSparseArray;
 import com.android.car.internal.util.IndentingPrintWriter;
+import com.android.car.internal.util.IntArray;
 import com.android.car.internal.util.Lists;
 import com.android.car.internal.util.PairSparseArray;
 import com.android.car.systeminterface.DisplayHelperInterface;
@@ -944,7 +944,7 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
     }
 
     private int[] filterAreaIdsWithSameRateInfo(int property, int[] areaIds, RateInfo rateInfo) {
-        List<Integer> areaIdList = new ArrayList<>();
+        IntArray areaIdList = new IntArray(areaIds.length);
         synchronized (mLock) {
             for (int i = 0; i < areaIds.length; i++) {
                 RateInfo savedRateInfo = mRateInfoByPropIdAreaId.get(property, areaIds[i]);
@@ -978,7 +978,7 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
                 areaIdList.add(areaIds[i]);
             }
         }
-        return CarServiceUtils.toIntArray(areaIdList);
+        return areaIdList.toArray();
     }
 
     private int[] getAllAreaIdsFromPropertyId(HalPropConfig config) {
