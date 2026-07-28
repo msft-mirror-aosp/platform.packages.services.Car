@@ -22,7 +22,10 @@ import android.app.ActivityManager;
 
 /**
  * A callback interface for {@link ControlledRemoteCarTaskView}.
+ *
+ * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
  */
+@Deprecated
 @SystemApi
 public interface ControlledRemoteCarTaskViewCallback
         extends RemoteCarTaskViewCallback<ControlledRemoteCarTaskView> {

@@ -24,7 +24,10 @@ import android.content.Intent;
 /**
  * This class provides the required configuration to create a
  * {@link ControlledRemoteCarTaskView}.
+ *
+ * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
  */
+@Deprecated
 @SystemApi
 public final class ControlledRemoteCarTaskViewConfig {
     private static final String TAG = ControlledRemoteCarTaskViewConfig.class.getSimpleName();

@@ -53,7 +53,10 @@ import java.util.concurrent.Executor;
  *     in the system. i.e. when the host app has no control over their launching.</li>
  *     <li>Suitable for apps like Assistant or Setup-Wizard.</li>
  * </ul>
+ *
+ * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
  */
+@Deprecated
 @Hide
 public final class RemoteCarRootTaskView extends RemoteCarTaskView {
     private static final String TAG = RemoteCarRootTaskView.class.getSimpleName();
