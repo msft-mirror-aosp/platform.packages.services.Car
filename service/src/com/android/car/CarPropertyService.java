@@ -1067,13 +1067,13 @@ public class CarPropertyService extends ICarProperty.Stub
     @GuardedBy("mLock")
     private void updateSetOperationRecorderLocked(int propertyId, int areaId,
             CarPropertyServiceClient client) {
-        if (mSetOpClientByAreaIdByPropId.get(propertyId) != null) {
-            mSetOpClientByAreaIdByPropId.get(propertyId).put(areaId, client);
-        } else {
-            SparseArray<CarPropertyServiceClient> areaIdToClient = new SparseArray<>();
-            areaIdToClient.put(areaId, client);
+        SparseArray<CarPropertyServiceClient> areaIdToClient =
+                mSetOpClientByAreaIdByPropId.get(propertyId);
+        if (areaIdToClient == null) {
+            areaIdToClient = new SparseArray<>();
             mSetOpClientByAreaIdByPropId.put(propertyId, areaIdToClient);
         }
+        areaIdToClient.put(areaId, client);
     }
 
     // Clears map when client unregister for property.
@@ -1110,7 +1110,8 @@ public class CarPropertyService extends ICarProperty.Stub
     // Implement PropertyHalListener interface
     @Override
     public void onPropertyChange(List<CarPropertyEvent> events) {
-        Map<CarPropertyServiceClient, List<CarPropertyEvent>> eventsToDispatch = new ArrayMap<>();
+        ArrayMap<CarPropertyServiceClient, List<CarPropertyEvent>> eventsToDispatch =
+                new ArrayMap<>();
         synchronized (mLock) {
             for (int i = 0; i < events.size(); i++) {
                 CarPropertyEvent event = events.get(i);
@@ -1128,9 +1129,10 @@ public class CarPropertyService extends ICarProperty.Stub
                 for (CarPropertyServiceClient client : clients) {
                     List<CarPropertyEvent> eventsForClient = eventsToDispatch.get(client);
                     if (eventsForClient == null) {
-                        eventsToDispatch.put(client, new ArrayList<CarPropertyEvent>());
+                        eventsForClient = new ArrayList<>();
+                        eventsToDispatch.put(client, eventsForClient);
                     }
-                    eventsToDispatch.get(client).add(event);
+                    eventsForClient.add(event);
                 }
             }
         }
@@ -1142,9 +1144,11 @@ public class CarPropertyService extends ICarProperty.Stub
         // the callback, we would call callback on an unregistered client which should be ok because
         // 'onEvent' is an async oneway callback that might be delivered after unregistration
         // anyway.
-        for (CarPropertyServiceClient client : eventsToDispatch.keySet()) {
+        for (int i = 0; i < eventsToDispatch.size(); i++) {
+            CarPropertyServiceClient client = eventsToDispatch.keyAt(i);
+            List<CarPropertyEvent> eventsForClient = eventsToDispatch.valueAt(i);
             try {
-                client.onEvent(eventsToDispatch.get(client));
+                client.onEvent(eventsForClient);
             } catch (RemoteException ex) {
                 // If we cannot send a record, it's likely the connection snapped. Let binder
                 // death handle the situation.
@@ -1157,15 +1161,16 @@ public class CarPropertyService extends ICarProperty.Stub
     public void onPropertySetError(int property, int areaId, int errorCode) {
         CarPropertyServiceClient lastOperatedClient = null;
         synchronized (mLock) {
-            if (mSetOpClientByAreaIdByPropId.get(property) != null
-                    && mSetOpClientByAreaIdByPropId.get(property).get(areaId) != null) {
-                lastOperatedClient = mSetOpClientByAreaIdByPropId.get(property).get(areaId);
-            } else {
+            SparseArray<CarPropertyServiceClient> areaIdToClient =
+                    mSetOpClientByAreaIdByPropId.get(property);
+            if (areaIdToClient != null) {
+                lastOperatedClient = areaIdToClient.get(areaId);
+            }
+            if (lastOperatedClient == null) {
                 Slogf.e(TAG, "Can not find the client changed property ID: "
                         + VehiclePropertyIds.toString(property) + " in areaId: " + toAreaIdString(
                         property, areaId));
             }
-
         }
         if (lastOperatedClient != null) {
             try {
