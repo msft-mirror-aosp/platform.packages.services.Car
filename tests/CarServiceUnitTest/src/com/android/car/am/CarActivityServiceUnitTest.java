@@ -37,7 +37,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import android.app.ActivityManager;
+import android.app.ActivityManager.RunningTaskInfo;
 import android.car.Car;
 import android.car.app.CarActivityManager;
 import android.car.app.ICarSystemUIProxy;
@@ -54,6 +54,7 @@ import android.os.UserHandle;
 import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
+import android.view.Display;
 
 import com.android.car.CarLocalServices;
 import com.android.car.CarServiceHelperWrapper;
@@ -238,7 +239,7 @@ public class CarActivityServiceUnitTest {
     @Test
     public void getRootTaskInfo() {
         String rootTaskName = "TEST_ROOT_TASK_NAME";
-        ActivityManager.RunningTaskInfo runningTaskInfo = new ActivityManager.RunningTaskInfo();
+        RunningTaskInfo runningTaskInfo = new RunningTaskInfo();
         mCarActivityService.onRootTaskAppeared(
                 rootTaskName, runningTaskInfo, /* rootTaskToken= */ null);
 
@@ -247,11 +248,80 @@ public class CarActivityServiceUnitTest {
 
     @Test
     public void getRootTaskInfo_returnsNullIfNotExist() {
-        ActivityManager.RunningTaskInfo runningTaskInfo = new ActivityManager.RunningTaskInfo();
+        RunningTaskInfo runningTaskInfo = new RunningTaskInfo();
         mCarActivityService.onRootTaskAppeared(
                 "TEST_ROOT_TASK_NAME", runningTaskInfo, /* rootTaskToken= */ null);
 
         assertThat(mCarActivityService.getRootTaskInfo("NOT_EXISTING_ROOT_TASK")).isNull();
+    }
+
+    /**
+     * Verifies that `getRootTaskName` correctly returns the root task name when explicitly queried
+     * with an existing root task's ID.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void getRootTaskName() {
+        String rootTaskName = "TEST_ROOT_TASK_NAME";
+        int taskId = 123; // Arbitrary task ID for testing
+        RunningTaskInfo runningTaskInfo =
+                createRunningTaskInfo(taskId, DEFAULT_DISPLAY, -1);
+        mCarActivityService.onRootTaskAppeared(
+                rootTaskName, runningTaskInfo, /* rootTaskToken= */ null);
+
+        assertThat(mCarActivityService.getRootTaskName(taskId)).isEqualTo(rootTaskName);
+    }
+
+    /**
+     * Verifies that `getRootTaskName` returns {@code null} when queried with an untracked
+     * or non-existent task ID.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void getRootTaskName_returnsNullIfNotExist() {
+        int taskId = 123; // Arbitrary task ID for testing
+        RunningTaskInfo runningTaskInfo =
+                createRunningTaskInfo(taskId, DEFAULT_DISPLAY, -1);
+        mCarActivityService.onRootTaskAppeared(
+                "TEST_ROOT_TASK_NAME", runningTaskInfo, /* rootTaskToken= */ null);
+
+        int nonExistentTaskId = 456; // Arbitrary non-existent task ID for testing
+        assertThat(mCarActivityService.getRootTaskName(nonExistentTaskId)).isNull();
+    }
+
+    /**
+     * Verifies that `getDisplayIdForTask` correctly maps and returns the assigned display ID
+     * when queried with an existing root task's ID.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void getDisplayIdForTask() {
+        String rootTaskName = "TEST_ROOT_TASK_NAME";
+        int taskId = 123; // Arbitrary task ID for testing
+        int displayId = 2; // Arbitrary display ID for testing
+        RunningTaskInfo runningTaskInfo =
+                createRunningTaskInfo(taskId, displayId, -1);
+
+        IBinder mockToken = mock(IBinder.class);
+        mCarActivityService.registerTaskMonitor(mockToken);
+        mCarActivityService.onTaskAppeared(mockToken, runningTaskInfo, /* leash= */ null);
+
+        mCarActivityService.onRootTaskAppeared(
+                rootTaskName, runningTaskInfo, /* rootTaskToken= */ null);
+
+        assertThat(mCarActivityService.getDisplayIdForTask(taskId)).isEqualTo(displayId);
+    }
+
+    /**
+     * Verifies that `getDisplayIdForTask` safely falls back to returning the default mapped
+     * display ID when queried with an untracked or non-existent task ID.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void getDisplayIdForTask_returnsDefaultIfNotExist() {
+        int nonExistentTaskId = 456; // Arbitrary non-existent task ID for testing
+        assertThat(mCarActivityService.getDisplayIdForTask(nonExistentTaskId))
+                .isEqualTo(Display.INVALID_DISPLAY);
     }
 
     @Test
@@ -260,7 +330,7 @@ public class CarActivityServiceUnitTest {
         RootTaskListener mockListener = mock(RootTaskListener.class);
         mCarActivityService.registerRootTaskListener(mockListener);
         String rootTaskName = "TEST_ROOT_TASK_NAME";
-        ActivityManager.RunningTaskInfo runningTaskInfo = new ActivityManager.RunningTaskInfo();
+        RunningTaskInfo runningTaskInfo = new RunningTaskInfo();
 
         mCarActivityService.onRootTaskAppeared(
                 rootTaskName, runningTaskInfo, /* rootTaskToken= */ null);
@@ -276,7 +346,7 @@ public class CarActivityServiceUnitTest {
         RootTaskListener mockListener = mock(RootTaskListener.class);
         mCarActivityService.registerRootTaskListener(mockListener);
         mCarActivityService.unregisterRootTaskListener(mockListener);
-        ActivityManager.RunningTaskInfo runningTaskInfo = new ActivityManager.RunningTaskInfo();
+        RunningTaskInfo runningTaskInfo = new RunningTaskInfo();
 
         mCarActivityService.onRootTaskAppeared(
                 "rootTaskName", runningTaskInfo, /* rootTaskToken= */ null);
@@ -293,7 +363,7 @@ public class CarActivityServiceUnitTest {
 
         assertThrows(SecurityException.class,
                 () -> mCarActivityService.onRootTaskAppeared(
-                        "TEST_ROOT_TASK", new ActivityManager.RunningTaskInfo(), new Binder()));
+                        "TEST_ROOT_TASK", new RunningTaskInfo(), new Binder()));
     }
 
     @Test
@@ -303,7 +373,7 @@ public class CarActivityServiceUnitTest {
 
         assertThrows(SecurityException.class,
                 () -> mCarActivityService.onRootTaskCreated(
-                        "TEST_ROOT_TASK", new ActivityManager.RunningTaskInfo(), new Binder()));
+                        "TEST_ROOT_TASK", new RunningTaskInfo(), new Binder()));
     }
 
     @Test
@@ -371,5 +441,60 @@ public class CarActivityServiceUnitTest {
 
         assertThrows(RuntimeException.class,
                 () -> mCarActivityService.moveTaskToDisplay(TASK_ID, DISPLAY_ID));
+    }
+
+    /**
+     * Verifies that `getParentRootTaskName` traverses the task hierarchy to return the parent's
+     * foundational root task name when queried with a nested child task ID.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void getParentRootTaskName_withChildTaskId_resolvesCorrectly() {
+        IBinder mockToken = mock(IBinder.class);
+        mCarActivityService.registerTaskMonitor(mockToken);
+
+        String rootTaskName = "TEST_ROOT_TASK_NAME";
+        int rootTaskId = 200;
+        RunningTaskInfo rootTaskInfo =
+                createRunningTaskInfo(rootTaskId, DEFAULT_DISPLAY, -1);
+        mCarActivityService.onRootTaskAppeared(
+                rootTaskName, rootTaskInfo, /* rootTaskToken= */ null);
+
+        int childTaskId = 101;
+        RunningTaskInfo childTaskInfo =
+                createRunningTaskInfo(childTaskId, DEFAULT_DISPLAY, rootTaskId);
+
+        mCarActivityService.onTaskAppeared(mockToken, childTaskInfo, /* leash= */ null);
+
+        assertThat(mCarActivityService.getParentRootTaskName(childTaskId)).isEqualTo(rootTaskName);
+    }
+
+    /**
+     * Verifies that `getDisplayIdForTask` directly returns the child task's locally
+     * declared display ID without traversing the parent relationship.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void getDisplayIdForChildTask_returnsDirectDisplayId() {
+        IBinder mockToken = mock(IBinder.class);
+        mCarActivityService.registerTaskMonitor(mockToken);
+
+        int childTaskId = 101;
+        int displayId = 3;
+        RunningTaskInfo childTaskInfo =
+                createRunningTaskInfo(childTaskId, displayId, -1);
+
+        mCarActivityService.onTaskAppeared(mockToken, childTaskInfo, /* leash= */ null);
+
+        assertThat(mCarActivityService.getDisplayIdForTask(childTaskId)).isEqualTo(displayId);
+    }
+
+    private RunningTaskInfo createRunningTaskInfo(int taskId, int displayId,
+            int parentTaskId) {
+        RunningTaskInfo info = new RunningTaskInfo();
+        info.taskId = taskId;
+        info.displayId = displayId;
+        info.parentTaskId = parentTaskId;
+        return info;
     }
 }

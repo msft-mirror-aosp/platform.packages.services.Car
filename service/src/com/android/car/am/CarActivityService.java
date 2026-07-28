@@ -27,6 +27,7 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DU
 import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.app.ActivityManager;
+import android.app.ActivityManager.RunningTaskInfo;
 import android.app.ActivityOptions;
 import android.app.TaskInfo;
 import android.car.Car;
@@ -102,7 +103,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     // The tasks here need be ordered as per their stack order. The stack order is maintained
     // using a combination of onTaskAppeared and onTaskInfoChanged callbacks.
     @GuardedBy("mLock")
-    private final LinkedHashMap<Integer, ActivityManager.RunningTaskInfo> mTasks =
+    private final LinkedHashMap<Integer, RunningTaskInfo> mTasks =
             new LinkedHashMap<>();
     @GuardedBy("mLock")
     private final SparseArray<SurfaceControl> mTaskToSurfaceMap = new SparseArray<>();
@@ -361,7 +362,7 @@ public final class CarActivityService extends ICarActivityService.Stub
 
     @Override
     public void onTaskAppeared(IBinder token,
-            ActivityManager.RunningTaskInfo taskInfo, SurfaceControl leash) {
+            RunningTaskInfo taskInfo, SurfaceControl leash) {
         Trace.beginSection("CarActivityService-onTaskAppeared: " + taskInfo.taskId);
         if (DBG) {
             Slogf.d(TAG, "onTaskAppeared: %s, %s", token, TaskInfoHelper.toString(taskInfo));
@@ -425,7 +426,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     }
 
     @Override
-    public void onTaskVanished(IBinder token, ActivityManager.RunningTaskInfo taskInfo) {
+    public void onTaskVanished(IBinder token, RunningTaskInfo taskInfo) {
         if (DBG) {
             Slogf.d(TAG, "onTaskVanished: %s, %s", token, TaskInfoHelper.toString(taskInfo));
         }
@@ -449,7 +450,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     }
 
     @Override
-    public void onTaskInfoChanged(IBinder token, ActivityManager.RunningTaskInfo taskInfo) {
+    public void onTaskInfoChanged(IBinder token, RunningTaskInfo taskInfo) {
         if (DBG) {
             Slogf.d(TAG, "onTaskInfoChanged: %s, %s", token, TaskInfoHelper.toString(taskInfo));
         }
@@ -491,7 +492,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     }
 
     @Override
-    public void onRootTaskCreated(String name, ActivityManager.RunningTaskInfo taskInfo,
+    public void onRootTaskCreated(String name, RunningTaskInfo taskInfo,
             IBinder rootTaskToken) {
         ensureManageActivityTasksPermission();
         synchronized (mLock) {
@@ -501,7 +502,7 @@ public final class CarActivityService extends ICarActivityService.Stub
     }
 
     @Override
-    public void onRootTaskAppeared(String name, ActivityManager.RunningTaskInfo taskInfo,
+    public void onRootTaskAppeared(String name, RunningTaskInfo taskInfo,
             IBinder rootTaskToken) {
         ensureManageActivityTasksPermission();
         synchronized (mLock) {
@@ -533,6 +534,83 @@ public final class CarActivityService extends ICarActivityService.Stub
         return null;
     }
 
+    /**
+     * Returns the name of the root task with the specified {@code taskId}.
+     *
+     * @param taskId the identifier of the task.
+     * @return the name of the root task, or {@code null} if the task
+     *         is not associated with a known root task.
+     */
+    @Nullable
+    public String getRootTaskName(int taskId) {
+        // TODO(b/542274293): Move this cohesive method to a different class.
+        synchronized (mLock) {
+            return getRootTaskNameLocked(taskId);
+        }
+    }
+
+    /**
+     * Returns the parent's root task name for the given task ID.
+     *
+     * <p>This maps the IDs of nested application child tasks back to their
+     * root task.
+     *
+     * @return the parent root task name, or {@code null} if the task is untracked
+     *         or has no root task associated with it.
+     */
+    @Nullable
+    public String getParentRootTaskName(int taskId) {
+        // TODO(b/542274293): Move this cohesive method to a different class.
+        synchronized (mLock) {
+            int parentTaskId = getParentTaskIdLocked(taskId);
+            return parentTaskId != -1 ? getRootTaskNameLocked(parentTaskId) : null;
+        }
+    }
+
+    /**
+     * Returns the display ID directly associated with the given task ID.
+     *
+     * @return the display ID, or {@link Display#INVALID_DISPLAY} if the task
+     *         is not tracked.
+     */
+    public int getDisplayIdForTask(int taskId) {
+        // TODO(b/542274293): Move this cohesive method to a different class.
+        synchronized (mLock) {
+            RunningTaskInfo taskInfo = mTasks.get(taskId);
+            if (taskInfo != null) {
+                return TaskInfoHelper.getDisplayId(taskInfo);
+            }
+        }
+        return Display.INVALID_DISPLAY;
+    }
+
+    /**
+     * Returns the parent task ID of the given task.
+     *
+     * @return the parent task ID, or {@code -1} if the task is not tracked or
+     *         has no parent.
+     */
+    @GuardedBy("mLock")
+    private int getParentTaskIdLocked(int taskId) {
+        // TODO(b/542274293): Move this cohesive method to a different class.
+        RunningTaskInfo taskInfo = mTasks.get(taskId);
+        return taskInfo != null ? TaskInfoHelper.getParentTaskId(taskInfo) : -1;
+    }
+
+    /**
+     * Internal locked helper to fetch the corresponding root task name for a
+     * given task ID.
+     *
+     * @return the root task name, or {@code null} if the task is not tracked or
+     *         is not a root task.
+     */
+    @GuardedBy("mLock")
+    private String getRootTaskNameLocked(int taskId) {
+        // TODO(b/542274293): Move this cohesive method to a different class.
+        RootTaskInfo rootTask = mRootTaskMap.get(taskId);
+        return rootTask != null ? rootTask.getName() : null;
+    }
+
     @Override
     public void unregisterTaskMonitor(IBinder token) {
         if (DBG) Slogf.d(TAG, "unregisterTaskMonitor: %s", token);
@@ -544,22 +622,22 @@ public final class CarActivityService extends ICarActivityService.Stub
      * Returns all the visible tasks in the given display. The order is not guaranteed.
      */
     @Override
-    public List<ActivityManager.RunningTaskInfo> getVisibleTasks(int displayId) {
+    public List<RunningTaskInfo> getVisibleTasks(int displayId) {
         ensureManageActivityTasksPermission();
         return getVisibleTasksInternal(displayId);
     }
 
-    public List<ActivityManager.RunningTaskInfo> getVisibleTasksInternal() {
+    public List<RunningTaskInfo> getVisibleTasksInternal() {
         return getVisibleTasksInternal(Display.INVALID_DISPLAY);
     }
 
     /**
      * Returns all the tasks in the given display. The order is not guaranteed.
      */
-    public List<ActivityManager.RunningTaskInfo> getAllTasksInternal(int displayId) {
-        ArrayList<ActivityManager.RunningTaskInfo> tasksToReturn = new ArrayList<>();
+    public List<RunningTaskInfo> getAllTasksInternal(int displayId) {
+        ArrayList<RunningTaskInfo> tasksToReturn = new ArrayList<>();
         synchronized (mLock) {
-            for (ActivityManager.RunningTaskInfo taskInfo : mTasks.values()) {
+            for (RunningTaskInfo taskInfo : mTasks.values()) {
                 if (displayId == Display.INVALID_DISPLAY
                         || displayId == TaskInfoHelper.getDisplayId(taskInfo)) {
                     tasksToReturn.add(taskInfo);
@@ -572,10 +650,10 @@ public final class CarActivityService extends ICarActivityService.Stub
     }
 
     /** Car service internal version without the permission enforcement. */
-    public List<ActivityManager.RunningTaskInfo> getVisibleTasksInternal(int displayId) {
-        ArrayList<ActivityManager.RunningTaskInfo> tasksToReturn = new ArrayList<>();
+    public List<RunningTaskInfo> getVisibleTasksInternal(int displayId) {
+        ArrayList<RunningTaskInfo> tasksToReturn = new ArrayList<>();
         synchronized (mLock) {
-            for (ActivityManager.RunningTaskInfo taskInfo : mTasks.values()) {
+            for (RunningTaskInfo taskInfo : mTasks.values()) {
                 // Activities launched in the private display or non-focusable display can't be
                 // focusable. So we just monitor all visible Activities/Tasks.
                 if (TaskInfoHelper.isVisible(taskInfo)
@@ -877,7 +955,7 @@ public final class CarActivityService extends ICarActivityService.Stub
 
     public TaskInfo getTaskInfoForTopActivity(ComponentName activity) {
         synchronized (mLock) {
-            for (ActivityManager.RunningTaskInfo info : mTasks.values()) {
+            for (RunningTaskInfo info : mTasks.values()) {
                 if (activity.equals(info.topActivity)) {
                     return info;
                 }
@@ -995,10 +1073,10 @@ public final class CarActivityService extends ICarActivityService.Stub
     static class RootTaskInfo {
         // TODO(b/402623192): Parcel RootTaskInfo and send it to CarServiceHelperService
         final String mName;
-        final ActivityManager.RunningTaskInfo mTaskInfo;
+        final RunningTaskInfo mTaskInfo;
         final IBinder mRootTaskToken;
 
-        RootTaskInfo(String name, ActivityManager.RunningTaskInfo taskInfo, IBinder rootTaskToken) {
+        RootTaskInfo(String name, RunningTaskInfo taskInfo, IBinder rootTaskToken) {
             mName = name;
             mTaskInfo = taskInfo;
             mRootTaskToken = rootTaskToken;
@@ -1021,7 +1099,7 @@ public final class CarActivityService extends ICarActivityService.Stub
             writer.println(" CarSystemUIProxy registered:");
             writer.println(" " + (mCarSystemUIProxy != null));
             writer.println(" Tasks:");
-            for (ActivityManager.RunningTaskInfo taskInfo : mTasks.values()) {
+            for (RunningTaskInfo taskInfo : mTasks.values()) {
                 writer.println("  " + TaskInfoHelper.toString(taskInfo));
             }
             writer.println(" RootTasks:");
