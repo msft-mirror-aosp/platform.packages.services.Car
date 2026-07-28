@@ -22,6 +22,7 @@ import android.car.drivingstate.CarUxRestrictions;
 import android.car.drivingstate.CarUxRestrictionsConfiguration;
 import android.car.drivingstate.ICarUxRestrictionsChangeListener;
 import android.car.drivingstate.ICarUxRestrictionsManager;
+import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.SystemClock;
 
@@ -117,7 +118,7 @@ public class FakeCarUxRestrictionsService extends ICarUxRestrictionsManager.Stub
 
     @Override
     public void updateRootTaskUxRestrictionsConfigurations(
-            List<CarUxRestrictionsConfiguration> configs) {
+            IBinder token, List<CarUxRestrictionsConfiguration> configs) {
         // TODO(b/544955511): To be implemented.
     }
 

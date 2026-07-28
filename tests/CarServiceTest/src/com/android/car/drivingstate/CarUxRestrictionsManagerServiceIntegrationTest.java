@@ -141,7 +141,8 @@ public class CarUxRestrictionsManagerServiceIntegrationTest extends MockedCarTes
                         Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION,
                         Manifest.permission.MANAGE_ACTIVITY_TASKS
                 });
-        mCarUxRManager.updateRootTaskUxRestrictionsConfigurations(createTestConfigurations());
+        mCarUxRManager.updateRootTaskUxRestrictionsConfigurations(
+                mMockToken, createTestConfigurations());
     }
 
     @Override
