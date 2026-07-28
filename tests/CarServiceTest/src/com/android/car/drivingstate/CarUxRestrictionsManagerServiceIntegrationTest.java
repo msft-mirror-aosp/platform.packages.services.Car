@@ -73,7 +73,7 @@ import java.util.List;
 @RunWith(AndroidJUnit4.class)
 @SmallTest
 @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
-public class CarUxRestrictionsPerRootTaskTest extends MockedCarTestBase {
+public class CarUxRestrictionsManagerServiceIntegrationTest extends MockedCarTestBase {
     @ClassRule
     public static final SetFlagsRule.ClassRule mClassRule = new SetFlagsRule.ClassRule();
     @Rule
@@ -188,7 +188,7 @@ public class CarUxRestrictionsPerRootTaskTest extends MockedCarTestBase {
      * the system gracefully falls back to the safest restriction state based on the vehicle speed.
      */
     @Test
-    public void testDefaultFallbackRestrictions_gracefulFallbackSafestState() throws Exception {
+    public void testDefaultFallbackRestrictions_fallsbackToRestrictedState() throws Exception {
         createChildTask(/* childTaskId= */ 999, /* parentTaskId= */ INVALID_TASK_ID);
         Context uiContext = createUiContextForTask(/* taskId= */ 999);
         registerListenerForTask(uiContext);
@@ -199,6 +199,9 @@ public class CarUxRestrictionsPerRootTaskTest extends MockedCarTestBase {
         assertThat(r).isNotNull();
         assertThat(r.isRequiresDistractionOptimization()).isTrue();
     }
+
+    // TODO(b/546185057): Add tests for user switch scenario, system ui RRO update scenario ->
+    // with different orders of the callbacks
 
     private RunningTaskInfo buildTaskInfo(int taskId, int parentTaskId) {
         RunningTaskInfo info = new RunningTaskInfo();

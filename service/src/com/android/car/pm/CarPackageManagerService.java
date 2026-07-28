@@ -28,8 +28,8 @@ import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPED;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPING;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_SWITCHING;
 
-import static com.android.car.CarServiceUtils.checkCalledByPackage;
 import static com.android.car.CarServiceUtils.acquireHandlerThread;
+import static com.android.car.CarServiceUtils.checkCalledByPackage;
 import static com.android.car.CarServiceUtils.releaseHandlerThread;
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DUMP_INFO;
 
@@ -59,6 +59,7 @@ import android.car.content.pm.ICarBlockingUiCommandListener;
 import android.car.content.pm.ICarPackageManager;
 import android.car.drivingstate.CarUxRestrictions;
 import android.car.drivingstate.ICarUxRestrictionsChangeListener;
+import android.car.feature.Flags;
 import android.car.hardware.power.CarPowerPolicy;
 import android.car.hardware.power.CarPowerPolicyFilter;
 import android.car.hardware.power.ICarPowerPolicyListener;
@@ -173,6 +174,8 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     private final CarServiceHelperWrapper mCarServiceHelperWrapper;
     private final IBinder mWindowManagerBinder;
 
+    private final boolean mEnableCarUxrePerRootTask = Flags.enableCarUxrePerRootTask();
+
     private final HandlerThread mHandlerThread = acquireHandlerThread(HANDLER_THREAD_NAME);
     private final PackageHandler mHandler = new PackageHandler(mHandlerThread.getLooper(), this);
     private final Object mLock = new Object();
@@ -241,11 +244,24 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     private final ActivityListener mActivityListener = new ActivityListener();
 
+    /**
+     * Represents an invalid task identifier when task info is attached directly to the
+     * TaskDisplayArea (TDA) instead of being associated with an intermediate root task.
+     */
+    private static final int INVALID_TASK_ID = -1;
+
     // K: (logical) display id of a physical display, V: UXR change listener of this display.
     // For multi-display, monitor UXR change on each display.
     @GuardedBy("mLock")
     private final SparseArray<UxRestrictionsListener> mUxRestrictionsListeners =
             new SparseArray<>();
+
+    // K: task id, V: UXR change listener for this specific task.
+    // For per-root-task UX restrictions, monitor UXR change dynamically per task.
+    @GuardedBy("mLock")
+    private final SparseArray<TaskUxRestrictionsListener> mTaskUxRestrictionsListeners =
+            new SparseArray<>();
+
     // K: (logical) display id of a display, V: Task info of the blocking ui of this display.
     // For multi-display, monitor blocking ui task information for each display.
     @GuardedBy("mLock")
@@ -263,7 +279,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     @VisibleForTesting
     final Runnable mActivityBlockingControlRunnable =
-            this::blockTopActivitiesOnAllDisplaysIfNecessary;
+            this::blockTopActivitiesIfNecessary;
 
     // Information related to when the installed packages should be parsed for building a allow and
     // block list
@@ -362,6 +378,22 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     @Override
     public void destroy() {
+        if (mEnableCarUxrePerRootTask) {
+            List<TaskUxRestrictionsListener> listenersToUnregister = new ArrayList<>();
+            synchronized (mLock) {
+                for (int i = 0; i < mTaskUxRestrictionsListeners.size(); i++) {
+                    listenersToUnregister.add(mTaskUxRestrictionsListeners.valueAt(i));
+                }
+                mTaskUxRestrictionsListeners.clear();
+            }
+
+            // Unregister all per-task ICarUxRestrictionsChangeListener callbacks from
+            // CarUxRestrictionsManagerService outside of mLock to avoid lock contention.
+            for (int i = 0; i < listenersToUnregister.size(); i++) {
+                mCarUxRestrictionsService.unregisterUxRestrictionsChangeListener(
+                        listenersToUnregister.get(i));
+            }
+        }
         try {
             releaseHandlerThread(HANDLER_THREAD_NAME);
         } catch (InterruptedException e) {
@@ -395,6 +427,53 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         assertAppBlockingOrDrivingStatePermission();
         synchronized (mLock) {
             return mCurrentDrivingSafetyRegion;
+        }
+    }
+
+    /**
+     * Checks whether a task-level UX restrictions listener is currently registered for the given
+     * task.
+     */
+    @VisibleForTesting
+    boolean hasUxRestrictionsListenerForTasks(int taskId) {
+        synchronized (mLock) {
+            return mTaskUxRestrictionsListeners.indexOfKey(taskId) >= 0;
+        }
+    }
+
+    /**
+     * Checks whether a display-level UX restrictions listener is currently registered for the
+     * given display.
+     */
+    @VisibleForTesting
+    boolean hasUxRestrictionsListenerForDisplay(int displayId) {
+        synchronized (mLock) {
+            return mUxRestrictionsListeners.indexOfKey(displayId) >= 0;
+        }
+    }
+
+    /**
+     * Registers a display-scoped UX restrictions listener for the specified display.
+     *
+     * <p>Used during service initialization, occupant zone display configuration updates,
+     * and in testing.
+     *
+     * @param displayId the target display identifier.
+     */
+    @VisibleForTesting
+    void registerUxRestrictionsListenerForDisplay(int displayId) {
+        UxRestrictionsListener listener = null;
+        synchronized (mLock) {
+            if (!hasUxRestrictionsListenerForDisplay(displayId)) {
+                if (DBG) {
+                    Slogf.d(TAG, "adding UxR listener for display %d", displayId);
+                }
+                listener = new UxRestrictionsListener(mCarUxRestrictionsService, displayId);
+                mUxRestrictionsListeners.put(displayId, listener);
+            }
+        }
+        if (listener != null) {
+            mCarUxRestrictionsService.registerUxRestrictionsChangeListener(listener, displayId);
         }
     }
 
@@ -660,7 +739,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         if (info == null) { // not top in focused stack
             return true;
         }
-        if (!isUxRestrictedOnDisplay(TaskInfoHelper.getDisplayId(info))) {
+        if (!isUxRestricted(info)) {
             return true;
         }
         if (info.baseActivity == null
@@ -853,11 +932,13 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 int[] displayIds = mCarOccupantZoneService.getAllDisplaysForOccupantZone(zoneId);
                 for (int j = 0; j < displayIds.length; j++) {
                     int displayId = displayIds[j];
-                    UxRestrictionsListener listener = new UxRestrictionsListener(
-                            mCarUxRestrictionsService, displayId);
-                    mUxRestrictionsListeners.put(displayId, listener);
-                    mCarUxRestrictionsService.registerUxRestrictionsChangeListener(
-                            listener, displayId);
+                    if (!hasUxRestrictionsListenerForDisplay(displayId)) {
+                        UxRestrictionsListener listener = new UxRestrictionsListener(
+                                mCarUxRestrictionsService, displayId);
+                        mUxRestrictionsListeners.put(displayId, listener);
+                        mCarUxRestrictionsService.registerUxRestrictionsChangeListener(
+                                listener, displayId);
+                    }
                 }
             }
         }
@@ -887,8 +968,9 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                     ArraySet<Integer> updatedDisplayIds = new ArraySet<>();
                     List<CarOccupantZoneManager.OccupantZoneInfo> occupantZoneInfos =
                             mCarOccupantZoneService.getAllOccupantZones();
-
+                    List<UxRestrictionsListener> listenersToUnregister = new ArrayList<>();
                     synchronized (mLock) {
+                        // Register UxR listener for newly added displays.
                         for (int i = 0; i < occupantZoneInfos.size(); i++) {
                             CarOccupantZoneManager.OccupantZoneInfo occupantZoneInfo =
                                     occupantZoneInfos.get(i);
@@ -898,9 +980,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                             for (int j = 0; j < displayIds.length; j++) {
                                 int displayId = displayIds[j];
                                 updatedDisplayIds.add(displayId);
-                                // Register UxR listener for newly added displays.
-                                if (mUxRestrictionsListeners.get(displayId) == null) {
-                                    Slogf.d(TAG, "adding UxR listener for display %d", displayId);
+                                if (!hasUxRestrictionsListenerForDisplay(displayId)) {
                                     UxRestrictionsListener listener = new UxRestrictionsListener(
                                             mCarUxRestrictionsService, displayId);
                                     mUxRestrictionsListeners.put(displayId, listener);
@@ -914,13 +994,14 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                         for (int i = 0; i < mUxRestrictionsListeners.size(); i++) {
                             int displayId = mUxRestrictionsListeners.keyAt(i);
                             if (!updatedDisplayIds.contains(displayId)) {
-                                UxRestrictionsListener listener =
-                                        mUxRestrictionsListeners.valueAt(i);
-                                mCarUxRestrictionsService.unregisterUxRestrictionsChangeListener(
-                                        listener);
+                                listenersToUnregister.add(mUxRestrictionsListeners.valueAt(i));
                                 mUxRestrictionsListeners.remove(displayId);
                             }
                         }
+                    }
+                    for (int i = 0; i < listenersToUnregister.size(); i++) {
+                        mCarUxRestrictionsService.unregisterUxRestrictionsChangeListener(
+                                listenersToUnregister.get(i));
                     }
                 }
             };
@@ -1532,78 +1613,88 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     }
 
     /**
-     * Blocks top activities on all displays if necessary.
+     * Evaluates whether the given {@code taskInfo} is currently subject to UX restrictions.
+     *
+     * <p>When {@code enable_car_uxre_per_root_task} is enabled, this checks the task's specific
+     * restrictions listener. If unmapped or if the flag is disabled, it falls back to the display's
+     * restriction state.
+     *
+     * @param taskInfo the {@link TaskInfo} representing the target task.
+     * @return {@code true} if the task requires distraction optimization (DO);
+     *         {@code false} otherwise.
      */
-    private void blockTopActivitiesOnAllDisplaysIfNecessary() {
-        List<TaskInfo> visibleTasks = getVisibleTasksForActiveUsers();
-        ArrayList<Integer> restrictedDisplayIds = new ArrayList<>();
-        synchronized (mLock) {
-            for (int i = 0; i < mUxRestrictionsListeners.size(); i++) {
-                int displayId = mUxRestrictionsListeners.keyAt(i);
-                UxRestrictionsListener listener = mUxRestrictionsListeners.valueAt(i);
-                if (listener.isRestricted()) {
-                    if (DBG) {
-                        Slogf.d(TAG, "Display %d is in a UxRestricted state.",
-                                displayId);
-                    }
-                    restrictedDisplayIds.add(displayId);
-                } else {
-                    if (DBG) {
-                        Slogf.d(TAG, "Display %d is not in a UxRestricted state, not blocking.",
-                                displayId);
-                    }
-                }
+    private boolean isUxRestricted(TaskInfo taskInfo) {
+        if (mEnableCarUxrePerRootTask) {
+            TaskUxRestrictionsListener listener = null;
+            synchronized (mLock) {
+                listener = mTaskUxRestrictionsListeners.get(taskInfo.taskId);
+            }
+            if (listener != null) {
+                return listener.isRestricted();
             }
         }
 
-        // Block activities on a display if it is in a Ux restricted state.
-        for (int i = 0; i < restrictedDisplayIds.size(); i++) {
-            int displayId = restrictedDisplayIds.get(i);
-            if (DBG) {
-                Slogf.d(TAG, "Initiating activity blocking on display %d.", displayId);
-            }
-            blockTopActivitiesOnDisplayIfNecessary(visibleTasks, displayId);
-        }
+        int displayId = TaskInfoHelper.getDisplayId(taskInfo);
+        return isUxRestrictedOnDisplay(displayId);
     }
 
     /**
-     * Blocks top activities on the given display if necessary.
+     * Evaluates all visible top tasks to determine if they must be blocked due to distraction
+     * optimization (DO) UX restrictions.
      */
-    private void blockTopActivitiesOnDisplayIfNecessary(List<TaskInfo> visibleTasks,
-            int displayId) {
+    private void blockTopActivitiesIfNecessary() {
+        List<TaskInfo> visibleTasks = getVisibleTasksForActiveUsers();
         Set<Integer> rootTasksBlocked = new ArraySet<>();
-        for (TaskInfo topTask : visibleTasks) {
+        Set<Integer> displaysBlocked = new ArraySet<>();
+
+        for (int i = 0; i < visibleTasks.size(); i++) {
+            TaskInfo topTask = visibleTasks.get(i);
             if (topTask == null) {
                 Slogf.e(TAG, "Top tasks contains null.");
                 continue;
             }
 
-            int displayIdOfTask = TaskInfoHelper.getDisplayId(topTask);
-            if (displayIdOfTask != displayId) {
-                // Only block activities on the given display. Skip if it's not the given
-                // display.
+            if (!isUxRestricted(topTask)) {
                 continue;
             }
 
-            if (rootTasksBlocked.contains(TaskInfoHelper.getParentTaskId(topTask))) {
-                // Root task already blocked. No need to launch another ABA
-                if (DBG) {
-                    Slogf.d(TAG, "Root task %d has already been blocked.",
-                            TaskInfoHelper.getParentTaskId(topTask));
+            int displayId = TaskInfoHelper.getDisplayId(topTask);
+            int parentTaskId = TaskInfoHelper.getParentTaskId(topTask);
+
+            if (parentTaskId != INVALID_TASK_ID) {
+                if (rootTasksBlocked.contains(parentTaskId)) {
+                    if (DBG) {
+                        Slogf.d(TAG, "Root task %d has already been blocked, skipping.",
+                                parentTaskId);
+                    }
+                    continue;
                 }
-                continue;
+            } else {
+                if (displaysBlocked.contains(displayId)) {
+                    if (DBG) {
+                        Slogf.d(TAG, "Display %d has already been blocked, skipping.",
+                                displayId);
+                    }
+                    continue;
+                }
             }
 
             boolean blocked = blockTopActivity(topTask);
             if (blocked) {
-                if (DBG) {
-                    Slogf.d(TAG, "Display %d has been blocked. Root task id: %d",
-                            displayIdOfTask, TaskInfoHelper.getParentTaskId(topTask));
+                if (parentTaskId != INVALID_TASK_ID) {
+                    rootTasksBlocked.add(parentTaskId);
+                    if (DBG) {
+                        Slogf.d(TAG, "Task %d in root task %d on display %d blocked by root"
+                                + " task UX restrictions.", topTask.taskId, parentTaskId,
+                                displayId);
+                    }
+                } else {
+                    displaysBlocked.add(displayId);
+                    if (DBG) {
+                        Slogf.d(TAG, "Task %d on display %d blocked by display UX restrictions.",
+                                topTask.taskId, displayId);
+                    }
                 }
-                // When root tasks are not used, the value of parent root task would be -1.
-                // It is okay to add it to this list as it would help to skip all the tasks
-                // which are blocked but not parented to root task.
-                rootTasksBlocked.add(TaskInfoHelper.getParentTaskId(topTask));
             }
         }
     }
@@ -2198,6 +2289,8 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             mTasks.remove(taskInfo.taskId);
             mTasks.put(taskInfo.taskId, taskInfo);
         }
+
+        registerTaskUxRestrictionsListenerIfNecessary(taskInfo);
         handleActivityCameOnTop(taskInfo);
     }
 
@@ -2223,7 +2316,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             clearDialogStateIfTopTaskChangedLocked(taskInfo);
         }
 
-        if (isUxRestrictedOnDisplay(displayId)) {
+        if (isUxRestricted(taskInfo)) {
             scheduleActivityBlockingCheck();
         }
     }
@@ -2237,6 +2330,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         int lastKnownDisplayId;
         synchronized (mLock) {
             mTasks.remove(taskInfo.taskId);
+
             // Only update the array if display Id for the task is valid since display Id can
             // often be invalid when the task has vanished.
             if (TaskInfoHelper.getDisplayId(taskInfo) != Display.INVALID_DISPLAY) {
@@ -2245,6 +2339,9 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             }
             lastKnownDisplayId = mLastKnownDisplayIdForTask.get(taskInfo.taskId);
         }
+
+        unregisterTaskUxRestrictionsListenerIfNecessary(taskInfo);
+
         // Only finish the blocking ui if it is visible and the activity that is being
         // blocked has vanished which could have crashed due to which there is a need for
         // blocking ui to finish.
@@ -2254,6 +2351,59 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             cleanUpBlockingUiInformation(lastKnownDisplayId);
         } else if (isBlockingUiByBaseIntent(taskInfo)) {
             cleanUpBlockingUiInformation(lastKnownDisplayId);
+        }
+    }
+
+    /**
+     * Registers a task-level UX restrictions listener for the given task if Per-Root Task UX
+     * Restrictions are enabled and the task is not yet tracked.
+     *
+     * <p>The listener is tracked in {@link #mTaskUxRestrictionsListeners} under {@link #mLock}
+     * and registered with {@link CarUxRestrictionsManagerService} outside of the lock to prevent
+     * inter-service lock contention.
+     *
+     * @param taskInfo the {@link TaskInfo} representing the appearing task.
+     */
+    private void registerTaskUxRestrictionsListenerIfNecessary(TaskInfo taskInfo) {
+        if (!mEnableCarUxrePerRootTask) {
+            return;
+        }
+        TaskUxRestrictionsListener listenerToRegister = null;
+        synchronized (mLock) {
+            if (!hasUxRestrictionsListenerForTasks(taskInfo.taskId)) {
+                listenerToRegister =
+                        new TaskUxRestrictionsListener(mCarUxRestrictionsService, taskInfo.taskId);
+                mTaskUxRestrictionsListeners.put(taskInfo.taskId, listenerToRegister);
+            }
+        }
+        if (listenerToRegister != null) {
+            mCarUxRestrictionsService.registerUxRestrictionsChangeListenerForTask(
+                    listenerToRegister, taskInfo.taskId);
+        }
+    }
+
+    /**
+     * Unregisters and removes the task-level UX restrictions listener for the given task.
+     *
+     * <p>Removes the listener from {@link #mTaskUxRestrictionsListeners} under {@link #mLock}
+     * and unregisters it from {@link CarUxRestrictionsManagerService} outside of the lock to
+     * prevent inter-service lock contention.
+     *
+     * @param taskInfo the {@link TaskInfo} representing the vanishing task.
+     */
+    private void unregisterTaskUxRestrictionsListenerIfNecessary(TaskInfo taskInfo) {
+        if (!mEnableCarUxrePerRootTask) {
+            return;
+        }
+        TaskUxRestrictionsListener listenerToUnregister = null;
+        synchronized (mLock) {
+            listenerToUnregister = mTaskUxRestrictionsListeners.get(taskInfo.taskId);
+            if (listenerToUnregister != null) {
+                mTaskUxRestrictionsListeners.remove(taskInfo.taskId);
+            }
+        }
+        if (listenerToUnregister != null) {
+            mCarUxRestrictionsService.unregisterUxRestrictionsChangeListener(listenerToUnregister);
         }
     }
 
@@ -2422,7 +2572,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
      */
     private int getLastKnownDisplayIdForTask(int taskId) {
         synchronized (mLock) {
-            return mLastKnownDisplayIdForTask.get(taskId);
+            return mLastKnownDisplayIdForTask.get(taskId, Display.DEFAULT_DISPLAY);
         }
     }
 
@@ -2619,6 +2769,93 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                             + intent.getBooleanExtra(Intent.EXTRA_REPLACING, false));
                 }
             }
+        }
+    }
+
+    /**
+     * Listens for Per-Root Task Ux Restrictions changes from
+     * {@link CarUxRestrictionsManagerService} for a specific windowing task and initiates blocking
+     * evaluations when restrictions change.
+     *
+     * <p>An instance of this listener is dynamically registered when a task appears
+     * ({@link #handleTaskAppeared}) and unregistered when the task vanishes
+     * ({@link #handleTaskVanished}).
+     *
+     * <p>It maintains a local thread-safe cache of the active {@link CarUxRestrictions} for its
+     * assigned task. When restriction changes require distraction optimization (DO), it triggers
+     * an asynchronous activity blocking check on {@link #mHandler} to occlude non-DO activities
+     * with an {@link ActivityBlockingActivity} (ABA).
+     */
+    private class TaskUxRestrictionsListener extends ICarUxRestrictionsChangeListener.Stub {
+        @GuardedBy("mLock")
+        @Nullable
+        private CarUxRestrictions mCurrentUxRestrictions;
+
+        @NonNull private final CarUxRestrictionsManagerService mUxRestrictionsService;
+        private final int mTaskId;
+
+        TaskUxRestrictionsListener(@NonNull CarUxRestrictionsManagerService service, int taskId) {
+            mUxRestrictionsService = service;
+            mTaskId = taskId;
+        }
+
+        /**
+         * Invoked by {@link CarUxRestrictionsManagerService} when the UX restrictions for this
+         * task change.
+         *
+         * <p>Updates the local cached restrictions under {@link #mLock} and posts an activity
+         * blocking check to {@link #mHandler} if distraction optimization is required.
+         */
+        @Override
+        public void onUxRestrictionsChanged(@NonNull CarUxRestrictions restrictions) {
+            if (DBG) {
+                Slogf.d(TAG, "Received task UX restrictions: Requires DO? %b : %d for task %d",
+                        restrictions.isRequiresDistractionOptimization(),
+                        restrictions.getActiveRestrictions(), mTaskId);
+            }
+
+            boolean shouldCheck = false;
+            synchronized (mLock) {
+                mCurrentUxRestrictions = new CarUxRestrictions(restrictions);
+                shouldCheck = mCurrentUxRestrictions.isRequiresDistractionOptimization();
+            }
+
+            if (DBG) {
+                Slogf.d(TAG, "Should check task for blocking on task %d?: %b",
+                        mTaskId, shouldCheck);
+            }
+
+            if (shouldCheck) {
+                mHandler.post(CarPackageManagerService.this::scheduleActivityBlockingCheck);
+            }
+        }
+
+        /**
+         * Evaluates whether this task is currently subject to UX restrictions requiring distraction
+         * optimization (DO).
+         *
+         * <p>If the local cache is unpopulated (e.g. before the first change callback arrives),
+         * lazily queries {@link CarUxRestrictionsManagerService#getCurrentUxRestrictionsForTask}
+         * to prime the cache.
+         *
+         * @return {@code true} if distraction optimization is required; {@code false} otherwise.
+         */
+        private boolean isRestricted() {
+            // If current restrictions is null, query the service to populate the cache initially.
+            synchronized (mLock) {
+                if (mCurrentUxRestrictions == null) {
+                    mCurrentUxRestrictions =
+                            mUxRestrictionsService.getCurrentUxRestrictionsForTask(mTaskId);
+                }
+                if (mCurrentUxRestrictions != null) {
+                    return mCurrentUxRestrictions.isRequiresDistractionOptimization();
+                }
+            }
+            if (DBG) {
+                Slogf.d(TAG, "No task-level UX restrictions for task %d, "
+                        + "falling back to display restrictions", mTaskId);
+            }
+            return isUxRestrictedOnDisplay(getLastKnownDisplayIdForTask(mTaskId));
         }
     }
 }
