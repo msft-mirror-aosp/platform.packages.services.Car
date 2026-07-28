@@ -115,7 +115,6 @@ PRODUCT_ENFORCE_RRO_TARGETS := *
 PRODUCT_PACKAGES += \
     CarActivityResolver \
     CarManagedProvisioning \
-    SystemUpdater \
     pppd \
     screenrecord \
     vehicle_binding_util
@@ -191,25 +190,19 @@ PRODUCT_PACKAGES += \
     CarShell \
     CarDialerApp \
     CarRadioApp \
-    OverviewApp \
-    LocalMediaPlayer \
     CarMediaApp \
     CarMessengerApp \
     CarHTMLViewer \
-    CarLatinIME \
     CarUsbHandler \
     android.car.builtin \
     libcarservicehelperjni \
     car-frameworks-service \
     com.android.car.procfsinspector \
     com.android.permission \
-    CarAppHost \
+    CarAppHost
 
 ifeq ($(HAS_SCALABLEUI),true)
     $(call inherit-product, packages/services/Car/car_product/dewd/car_dewd_common.mk)
-else # HAS_SCALABLEUI is not set
-    PRODUCT_PACKAGES += \
-        CarLauncher
 endif # HAS_SCALABLEUI
 
 ifeq ($(GSI_SKIP_PROVISIONED),true)
