@@ -801,7 +801,7 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
     public void subscribeProperty(HalServiceBase service, List<HalSubscribeOptions>
             halSubscribeOptions) throws IllegalArgumentException, ServiceSpecificException {
         synchronized (mLock) {
-            PairSparseArray<RateInfo> previousState = cloneState(mRateInfoByPropIdAreaId);
+            PairSparseArray<RateInfo> previousState = mRateInfoByPropIdAreaId.clone();
             SubscribeOptions[] subscribeOptions = createVhalSubscribeOptionsLocked(
                     service, halSubscribeOptions);
             if (subscribeOptions.length == 0) {
@@ -1031,7 +1031,7 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
         synchronized (mLock) {
             HalAreaConfig[] halAreaConfigs = config.getAreaConfigs();
             boolean isSubscribed = false;
-            PairSparseArray<RateInfo> previousState = cloneState(mRateInfoByPropIdAreaId);
+            PairSparseArray<RateInfo> previousState = mRateInfoByPropIdAreaId.clone();
             if (halAreaConfigs.length == 0) {
                 int index = mRateInfoByPropIdAreaId.indexOfKeyPair(property, 0);
                 if (hasReadAccess(config.getAccess()) && index >= 0) {
@@ -2084,15 +2084,6 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
                     operation, requestValue, result, retrier);
         }
         return result;
-    }
-
-    private PairSparseArray<RateInfo> cloneState(PairSparseArray<RateInfo> state) {
-        PairSparseArray<RateInfo> cloned = new PairSparseArray<>();
-        for (int i = 0; i < state.size(); i++) {
-            int[] keyPair = state.keyPairAt(i);
-            cloned.put(keyPair[0], keyPair[1], state.valueAt(i));
-        }
-        return cloned;
     }
 
     private static boolean isStaticProperty(HalPropConfig config) {
