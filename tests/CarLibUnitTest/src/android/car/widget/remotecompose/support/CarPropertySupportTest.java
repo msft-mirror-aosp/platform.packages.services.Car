@@ -1470,6 +1470,39 @@ public class CarPropertySupportTest {
     }
 
     @Test
+    public void resolveAreaId_seatUnknownAreaZeroSupported_returnsZeroAreaId() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{1, 2, 0});
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.HVAC_TEMPERATURE_SET))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedFloats())
+                .thenReturn(new String[]{"car.vhal.hvac_temperature_set.seat_unknown"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verifyAsyncQuery(VehiclePropertyIds.HVAC_TEMPERATURE_SET, 0);
+    }
+
+    @Test
+    public void resolveAreaId_seatUnknownAreaZeroNotSupported_rejected() {
+        CarPropertyConfig<?> mockConfig = mock(CarPropertyConfig.class);
+        when(mockConfig.getAreaType()).thenReturn(VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
+        when(mockConfig.getAreaIds()).thenReturn(new int[]{1, 2});
+        when(mMockCarPropertyManager.getCarPropertyConfig(
+                VehiclePropertyIds.HVAC_TEMPERATURE_SET))
+                .thenReturn((CarPropertyConfig) mockConfig);
+        when(mMockBridge.getNamedFloats())
+                .thenReturn(new String[]{"car.vhal.hvac_temperature_set.seat_unknown"});
+
+        mSupport.onDocumentSet(mMockContext, mMockBridge);
+
+        verify(mMockCarPropertyManager, never()).getPropertiesAsync(
+                any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
     public void onChangeCallback_mapsIntegerArrayEnumPresenceCorrectly_withNulls() {
         CarPropertyMapping.addTestMapping("car.vhal.test_enum.supports_val10",
                 PropertyInfo.withMatchValue(9997, 10));

@@ -127,6 +127,16 @@ flag {
 
 # CarAudioManager
 flag {
+  name: "audio_focus_spoofing_bugfix"
+  namespace: "car_framework"
+  description: "Controls whether to enforce uid validation on audio focus request and abandon"
+  bug: "513572916"
+  metadata {
+      purpose: PURPOSE_BUGFIX
+  }
+}
+
+flag {
   name: "audio_focus_enforcement"
   namespace: "car_framework"
   description: "Controls whether to enforce audio focus in car audio service"

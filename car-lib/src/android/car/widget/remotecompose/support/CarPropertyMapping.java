@@ -62,6 +62,7 @@ public final class CarPropertyMapping {
     private static final String ZONE_FRONT_WINDSHIELD = "front_windshield";
     private static final String ZONE_REAR_WINDSHIELD = "rear_windshield";
 
+    private static final String CONST_SEAT_UNKNOWN = "seat_unknown";
     private static final String CONST_SEAT_ROW_1_LEFT = "seat_row_1_left";
     private static final String CONST_SEAT_ROW_1_RIGHT = "seat_row_1_right";
     private static final String CONST_SEAT_ROW_1_CENTER = "seat_row_1_center";
@@ -83,6 +84,7 @@ public final class CarPropertyMapping {
 
     // Maps seat zone tokens to physical area IDs
     private static final Map<String, Integer> sSeatAreaMapping = Map.ofEntries(
+            Map.entry(CONST_SEAT_UNKNOWN, VehicleAreaSeat.SEAT_UNKNOWN),
             Map.entry(ZONE_REAR_LEFT, VehicleAreaSeat.SEAT_ROW_2_LEFT),
             Map.entry(ZONE_ROW2_LEFT, VehicleAreaSeat.SEAT_ROW_2_LEFT),
             Map.entry(CONST_SEAT_ROW_2_LEFT, VehicleAreaSeat.SEAT_ROW_2_LEFT),

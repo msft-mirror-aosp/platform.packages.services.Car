@@ -36,6 +36,7 @@ import static android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
 
 import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.BOILERPLATE_CODE;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -205,6 +206,7 @@ abstract class CarZonesAudioFocusTestBase {
 
     protected SparseArray<CarAudioZone> mCarAudioZones;
 
+    @SuppressWarnings("DirectInvocationOnMock")
     public void setUp() {
         mHandlerThread =
                 CarServiceUtils.acquireHandlerThread(CarAudioService.class.getSimpleName());
@@ -214,6 +216,14 @@ abstract class CarZonesAudioFocusTestBase {
         CarLocalServices.addService(CarOemProxyService.class, mMockCarOemProxyService);
         when(mMockCarOemProxyService.isOemServiceReady()).thenReturn(false);
         when(mMockCarOemProxyService.isOemServiceEnabled()).thenReturn(false);
+
+        when(mCarAudioService.getZoneIdForAudioFocusInfo(
+                any()))
+                .thenAnswer(invocation -> {
+                    android.media.AudioFocusInfo afi = invocation.getArgument(0);
+                    return mCarAudioService.getZoneIdForUid(
+                            afi != null ? afi.getClientUid() : 0);
+                });
     }
 
     public void tearDown() {
