@@ -115,6 +115,19 @@ public class FakeCarUxRestrictionsService extends ICarUxRestrictionsManager.Stub
         return true;
     }
 
+    @Override
+    public void registerUxRestrictionsChangeListenerForTask(
+            ICarUxRestrictionsChangeListener listener, int taskId) {
+        // Default to display ID 0 for the fake implementation.
+        registerUxRestrictionsChangeListener(listener, 0);
+    }
+
+    @Override
+    public CarUxRestrictions getCurrentUxRestrictionsForTask(int taskId) {
+        // Default to display ID 0 for the fake implementation.
+        return getCurrentUxRestrictions(0);
+    }
+
     /**************************** CarUxRestrictionsController impl ********************************/
 
     @Override

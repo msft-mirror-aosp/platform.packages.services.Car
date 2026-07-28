@@ -33,6 +33,7 @@ import static com.android.car.CarUxRestrictionsManagerService.CONFIG_FILENAME_ST
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.common.truth.Truth.assertWithMessage;
 
+import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
@@ -40,7 +41,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
-import static org.junit.Assert.assertThrows;
 
 import android.car.Car;
 import android.car.CarOccupantZoneManager;
@@ -136,6 +136,8 @@ public class CarUxRestrictionsManagerServiceTest {
         CarLocalServices.addService(SystemInterface.class, mMockSystemInterface);
 
         mTempSystemCarDir = Files.createTempDirectory("uxr_test").toFile();
+        doReturn(PackageManager.PERMISSION_GRANTED).when(mSpyContext).checkCallingOrSelfPermission(
+                eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
         when(mMockSystemInterface.getSystemCarDir()).thenReturn(mTempSystemCarDir);
 
         setUpMockParkedState();
@@ -166,19 +168,24 @@ public class CarUxRestrictionsManagerServiceTest {
     @Test
     public void testSaveConfig_WriteStagedFile() throws Exception {
         File staged = setupMockFile(CONFIG_FILENAME_STAGED, null);
-        CarUxRestrictionsConfiguration config = createEmptyConfig();
+        CarUxRestrictionsConfiguration config =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setInferredDisplayId(Display.DEFAULT_DISPLAY)
+                        .build();
 
         assertThat(mService.saveUxRestrictionsConfigurationForNextBoot(Arrays.asList(config)))
                 .isTrue();
 
-        String expectedConfig = "{\"schema_version\":2,\"restrictions\":[{\"physical_port\":null,"
-                + "\"occupant_zone_id\":null,\"display_type\":null,"
-                + "\"max_content_depth\":-1,\"max_cumulative_content_items\":-1,"
-                + "\"max_string_length\":-1,\"baseline\":{\"parked_restrictions\":[{\"req_opt"
-                + "\":true,\"restrictions\":511}],\"idling_restrictions\":[{\"req_opt\":true,"
-                + "\"restrictions\":511}],\"moving_restrictions\":[{\"req_opt\":true,"
-                + "\"restrictions\":511}],\"unknown_restrictions\":[{\"req_opt\":true,"
-                + "\"restrictions\":511}]}}]}";
+        String expectedConfig =
+                "{\"schema_version\":2,\"restrictions\":[{\"physical_port\":null,"
+                    + "\"occupant_zone_id\":null,\"display_type\":null,\"display_id\":0,"
+                    + "\"restriction_scope\":0,\"root_task_name\":null,\"max_content_depth\":-1,"
+                    + "\"max_cumulative_content_items\":-1,"
+                    + "\"max_string_length\":-1,\"baseline\":{\"parked_restrictions\":[{\"req_opt"
+                    + "\":true,\"restrictions\":511}],\"idling_restrictions\":[{\"req_opt\":true,"
+                    + "\"restrictions\":511}],\"moving_restrictions\":[{\"req_opt\":true,"
+                    + "\"restrictions\":511}],\"unknown_restrictions\":[{\"req_opt\":true,"
+                    + "\"restrictions\":511}]}}]}";
         assertThat(readFile(staged.toPath())).isEqualTo(expectedConfig);
         // Verify prod config file was not created.
         assertThat(new File(mTempSystemCarDir, CONFIG_FILENAME_PRODUCTION).exists()).isFalse();
@@ -349,7 +356,6 @@ public class CarUxRestrictionsManagerServiceTest {
                 () -> mService.validateConfigs(Arrays.asList(driverConfig)));
         assertThat(e.getMessage()).contains("is not allowed to set configuration for zone");
     }
-
 
     @Test
     public void testLoadConfig_UseDefaultConfigWhenNoSavedConfigFileNoXml() {

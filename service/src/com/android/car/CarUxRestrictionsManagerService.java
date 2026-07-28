@@ -48,6 +48,7 @@ import android.car.drivingstate.CarUxRestrictionsManager;
 import android.car.drivingstate.ICarDrivingStateChangeListener;
 import android.car.drivingstate.ICarUxRestrictionsChangeListener;
 import android.car.drivingstate.ICarUxRestrictionsManager;
+import android.car.feature.Flags;
 import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.CarPropertyEvent;
 import android.car.hardware.property.ICarPropertyEventListener;
@@ -1390,5 +1391,24 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         if (DBG) {
             Slogf.d(TAG, msg);
         }
+    }
+
+    @Override
+    public void registerUxRestrictionsChangeListenerForTask(
+            ICarUxRestrictionsChangeListener listener, int taskId) {
+        if (!Flags.enableCarUxrePerRootTask()) {
+            return;
+        }
+        // TODO(b/462468821): Implement in Part 2 (CL 5).
+        registerUxRestrictionsChangeListener(listener, Display.DEFAULT_DISPLAY);
+    }
+
+    @Override
+    public CarUxRestrictions getCurrentUxRestrictionsForTask(int taskId) {
+        if (!Flags.enableCarUxrePerRootTask()) {
+            return getCurrentUxRestrictions();
+        }
+        // TODO(b/462468821): Implement in Part 2 (CL 5).
+        return createFullyRestrictedRestrictions();
     }
 }
