@@ -232,6 +232,10 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
             .strictness(Strictness.LENIENT)
             .startMocking()
 
+        whenever(transitions.startTransition(anyInt(), any(), anyOrNull())).thenAnswer {
+            mock(IBinder::class.java)
+        }
+
         controller = AutoTaskStackControllerImpl(
             taskOrganizer = taskOrganizer,
             shellMainThread = shellMainThread,

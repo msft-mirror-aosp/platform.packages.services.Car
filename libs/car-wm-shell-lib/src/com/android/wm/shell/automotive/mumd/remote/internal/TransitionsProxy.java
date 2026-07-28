@@ -88,7 +88,8 @@ public class TransitionsProxy extends Transitions {
     }
 
     @Override
-    public IBinder startTransition(int type, WindowContainerTransaction wct,
+    @NonNull
+    public IBinder startTransition(int type, @NonNull WindowContainerTransaction wct,
             TransitionHandler handler) {
         return mProxy.startTransition(type, wct);
     }
