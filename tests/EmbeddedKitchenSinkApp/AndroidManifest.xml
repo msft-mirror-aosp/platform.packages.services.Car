@@ -463,6 +463,13 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".AlwaysFinishingActivity"
+             android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".activityresolver.TestActivity1"
             android:exported="true"

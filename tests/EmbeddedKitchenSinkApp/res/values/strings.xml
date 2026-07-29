@@ -438,6 +438,9 @@
     <string name="always_crashing_activity" translatable="false">Always Crash Activity</string>
     <string name="no_crash_activity" translatable="false">No Crash Activity</string>
     <string name="empty_activity" translatable="false">Empty Activity</string>
+    <string name="always_finishing_activity" translatable="false">Always Finishing Activity</string>
+    <string name="start_always_crashing_activity_new_task" translatable="false">Start AlwaysCrashingActivity in a new task</string>
+    <string name="start_always_finishing_activity_new_task" translatable="false">Start AlwaysFinishingActivity in a new task</string>
     <string name="audio_auto_start_activity" translatable="false">Audio Auto Start Activity</string>
     <string name="occupant_zone_start_activity" translatable="false">Occupant Zone Start Activity</string>
     <string name="window_insets_test_activity" translatable="false">Window Insets Test Activity</string>
