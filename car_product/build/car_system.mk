@@ -124,6 +124,12 @@ PRODUCT_PACKAGES += \
 TARGET_SYSTEM_PROP := \
     packages/services/Car/car_product/properties/bluetooth.prop
 
+# Enable LE Audio profiles if requested
+ifeq ($(AAOS_USE_LE_AUDIO), true)
+TARGET_SYSTEM_PROP += \
+    packages/services/Car/car_product/properties/bluetooth_le_audio.prop
+endif
+
 PRODUCT_SYSTEM_PROPERTIES += \
     config.disable_systemtextclassifier=true
 
