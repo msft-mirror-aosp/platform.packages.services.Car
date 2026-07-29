@@ -436,7 +436,9 @@ package android.car.builtin.remotecompose {
   }
 
   public interface CarRemoteComposeDocumentLifecycleListener {
+    method public default void onAttachedToWindow(@NonNull android.content.Context);
     method public void onDetachedFromWindow();
+    method public default void onDocumentCleared();
     method public void onDocumentSet(@NonNull android.content.Context, @NonNull android.car.builtin.remotecompose.CarRemoteComposeDocumentBridge);
   }
 

@@ -34,6 +34,7 @@ import android.content.pm.PackageManager;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.Log;
+import android.view.View;
 
 import com.android.internal.annotations.VisibleForTesting;
 
@@ -89,6 +90,8 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
     private Car mCar;
     private CarPropertyManager mCarPropertyManager;
     private boolean mInitialized = false;
+    private boolean mDisconnectOnDetach = true;
+    private boolean mIsAttachedToWindow = false;
     private final String mProviderPackage;
 
     @Hide
@@ -110,9 +113,12 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
         mCar = car;
         mCarPropertyManager = carPropertyManager;
         mProviderPackage = providerPackage;
+        mDisconnectOnDetach = false;
         resolveDriverAndPassengerSeats();
         mInitialized = true;
     }
+
+
 
     // Dynamically queries vehicle cabin layout from VHAL (INFO_DRIVER_SEAT) to adaptively resolve
     // semantic relative zone tokens ("driver", "passenger") to correct physical LHD/RHD area IDs.
@@ -269,7 +275,7 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
                             return;
                         }
                         resolveDriverAndPassengerSeats();
-                        if (mBridge != null) {
+                        if (mBridge != null && mIsAttachedToWindow) {
                             Log.d(TAG, "CarService ready/reconnected, subscribing widgets");
                             onDocumentSetInternal(mContext, mBridge);
                         }
@@ -292,6 +298,13 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
     public void onDocumentSet(@NonNull Context context,
             @NonNull CarRemoteComposeDocumentBridge bridge) {
         mBridge = bridge;
+        mContext = context.getApplicationContext();
+        if (bridge instanceof View view) {
+            mIsAttachedToWindow = view.isAttachedToWindow();
+        } else {
+            mIsAttachedToWindow = true;
+        }
+
         boolean wasConnected = mCarPropertyManager != null;
         lazyInit(context);
 
@@ -303,7 +316,9 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
             return;
         }
 
-        onDocumentSetInternal(context, bridge);
+        if (mIsAttachedToWindow) {
+            onDocumentSetInternal(context, bridge);
+        }
     }
 
     private void onDocumentSetInternal(@NonNull Context context,
@@ -559,20 +574,51 @@ public final class CarPropertySupport implements CarRemoteComposeDocumentLifecyc
     }
 
     @Override
-    public void onDetachedFromWindow() {
+    public void onAttachedToWindow(@NonNull Context context) {
         if (DEBUG) {
-            Log.d(TAG, "onDetachedFromWindow");
+            Log.d(TAG, "onAttachedToWindow");
+        }
+        mIsAttachedToWindow = true;
+        mContext = context.getApplicationContext();
+        if (mBridge != null) {
+            boolean wasConnected = mCarPropertyManager != null;
+            lazyInit(mContext);
+            if (mCarPropertyManager != null && wasConnected) {
+                onDocumentSetInternal(mContext, mBridge);
+            }
+        }
+    }
+
+    @Override
+    public void onDocumentCleared() {
+        if (DEBUG) {
+            Log.d(TAG, "onDocumentCleared");
         }
         if (mCarPropertyManager != null) {
             mCarPropertyManager.unsubscribePropertyEvents(mCallback);
         }
-        if (mCar != null) {
-            mCar.disconnect();
-        }
-        mInitialized = false;
-        mCar = null;
-        mCarPropertyManager = null;
         mBridge = null;
+        mKeyToVarName.clear();
+        mVarToType.clear();
+    }
+
+    @Override
+    public void onDetachedFromWindow() {
+        if (DEBUG) {
+            Log.d(TAG, "onDetachedFromWindow");
+        }
+        mIsAttachedToWindow = false;
+        if (mCarPropertyManager != null) {
+            mCarPropertyManager.unsubscribePropertyEvents(mCallback);
+        }
+        if (mDisconnectOnDetach) {
+            if (mCar != null) {
+                mCar.disconnect();
+                mCar = null;
+            }
+            mCarPropertyManager = null;
+            mInitialized = false;
+        }
         mContext = null;
         mKeyToVarName.clear();
     }
