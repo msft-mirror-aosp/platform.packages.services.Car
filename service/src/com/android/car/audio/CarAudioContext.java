@@ -454,6 +454,9 @@ public final class CarAudioContext {
     }
 
     static int getLegacyContextForUsage(int usage) {
+        if (!isValidAudioAttributeUsage(usage)) {
+            return INVALID;
+        }
         AudioAttributesWrapper wrapper = getAudioAttributeWrapperFromUsage(usage);
         return AUDIO_ATTRIBUTE_TO_CONTEXT.getOrDefault(wrapper, INVALID);
     }
@@ -605,8 +608,10 @@ public final class CarAudioContext {
         AudioAttributes.Builder builder = new AudioAttributes.Builder();
         if (AudioAttributes.isSystemUsage(usage)) {
             builder.setSystemUsage(usage);
-        } else {
+        } else if (isValidAudioAttributeUsage(usage)) {
             builder.setUsage(usage);
+        } else {
+            builder.setUsage(AudioAttributes.USAGE_UNKNOWN);
         }
         return builder.build();
     }
