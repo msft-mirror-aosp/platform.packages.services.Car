@@ -5,9 +5,9 @@ per-file src/android/car/app/* = gauravbhola@google.com
 per-file src/android/car/app/IAppFocus* = bkchoi@google.com
 
 # Audio
-per-file src/android/car/media/CarAudio*.java = hubertmis@google.com,pdunaj@google.com
-per-file src/android/car/media/ICarAudio.aidl = hubertmis@google.com,pdunaj@google.com
-per-file src/android/car/media/ICarVolumeCallback.aidl = hubertmis@google.com,pdunaj@google.com
+per-file src/android/car/media/CarAudio*.java = hubertmis@google.com,lbienczyk@google.com,pdunaj@google.com
+per-file src/android/car/media/ICarAudio.aidl = hubertmis@google.com,lbienczyk@google.com,pdunaj@google.com
+per-file src/android/car/media/ICarVolumeCallback.aidl = hubertmis@google.com,lbienczyk@google.com,pdunaj@google.com
 
 # Car framework
 per-file src/android/car/Car.java = hubertmis@google.com,pdunaj@google.com
