@@ -29,6 +29,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import android.car.Car;
 import android.car.VehicleAreaDoor;
@@ -44,6 +45,7 @@ import android.car.hardware.property.CarPropertyManager;
 import android.car.hardware.property.Subscription;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.view.View;
 
 import org.junit.After;
 import org.junit.Before;
@@ -68,6 +70,8 @@ public class CarPropertySupportTest {
     private CarPropertyManager mMockCarPropertyManager;
     @Mock
     private CarRemoteComposeDocumentBridge mMockBridge;
+    @Mock
+    private Car mMockCar;
 
     private CarPropertySupport mSupport;
     private CarPropertyManager.CarPropertyEventCallback mRegisteredCallback;
@@ -77,7 +81,9 @@ public class CarPropertySupportTest {
         MockitoAnnotations.initMocks(this);
 
         when(mMockContext.getPackageManager()).thenReturn(mMockPackageManager);
+        when(mMockContext.getApplicationContext()).thenReturn(mMockContext);
         when(mMockContext.getMainExecutor()).thenReturn(Runnable::run);
+        when(mMockCar.getCarManager(Car.PROPERTY_SERVICE)).thenReturn(mMockCarPropertyManager);
         when(mMockContext.checkSelfPermission(any(String.class)))
                 .thenReturn(PackageManager.PERMISSION_GRANTED);
         when(mMockPackageManager.checkPermission(any(String.class), any(String.class)))
@@ -142,7 +148,7 @@ public class CarPropertySupportTest {
                     return req;
                 });
 
-        mSupport = new CarPropertySupport(mMockCarPropertyManager, "com.mock.provider");
+        mSupport = new CarPropertySupport(mMockCar, mMockCarPropertyManager, "com.mock.provider");
     }
 
     @After
@@ -447,13 +453,13 @@ public class CarPropertySupportTest {
     }
 
     @Test
-    public void onDetachedFromWindow_disconnectsCar() {
+    public void onDetachedFromWindow_doesNotDisconnectExternalCar() {
         Car mockCar = mock(Car.class);
         CarPropertySupport support = new CarPropertySupport(
                 mockCar, mMockCarPropertyManager, "com.mock.provider");
         support.onDetachedFromWindow();
 
-        verify(mockCar).disconnect();
+        verify(mockCar, never()).disconnect();
     }
 
 
@@ -1527,6 +1533,93 @@ public class CarPropertySupportTest {
         verify(mMockBridge).setLocalInt("car.vhal.test_enum.supports_val10", 1);
         verify(mMockBridge).invalidate();
     }
+    private CarRemoteComposeDocumentBridge setupMockViewBridge(boolean attached) {
+        View mockView = mock(View.class, withSettings()
+                .extraInterfaces(CarRemoteComposeDocumentBridge.class));
+        CarRemoteComposeDocumentBridge bridge = (CarRemoteComposeDocumentBridge) mockView;
+        when(mockView.isAttachedToWindow()).thenReturn(attached);
+
+        when(bridge.getNamedFloats()).thenReturn(new String[]{"car.vhal.speed"});
+        when(bridge.getNamedInts()).thenReturn(new String[0]);
+        when(bridge.getNamedLongs()).thenReturn(new String[0]);
+        when(bridge.getNamedStrings()).thenReturn(new String[0]);
+        when(bridge.getNamedColors()).thenReturn(new String[0]);
+
+        return bridge;
+    }
+
+    private void setupSpeedProperty() {
+        CarPropertyConfig<?> config = mockConfig(VehicleAreaType.VEHICLE_AREA_TYPE_GLOBAL);
+        when(mMockCarPropertyManager.getCarPropertyConfig(VehiclePropertyIds.PERF_VEHICLE_SPEED))
+                .thenReturn((CarPropertyConfig) config);
+    }
+
+    @Test
+    public void onDocumentSet_bridgeViewDetached_doesNotSubscribe() {
+        setupSpeedProperty();
+        CarRemoteComposeDocumentBridge bridge = setupMockViewBridge(/* attached= */ false);
+
+        mSupport.onDocumentSet(mMockContext, bridge);
+
+        verify(mMockCarPropertyManager, never()).subscribePropertyEvents(any(), any(), any());
+    }
+
+    @Test
+    public void onAttachedToWindow_afterDetachedDocumentSet_subscribes() {
+        setupSpeedProperty();
+        CarRemoteComposeDocumentBridge bridge = setupMockViewBridge(/* attached= */ false);
+        mSupport.onDocumentSet(mMockContext, bridge);
+
+        // Simulate attach
+        when(((View) bridge).isAttachedToWindow()).thenReturn(true);
+        mSupport.onAttachedToWindow(mMockContext);
+
+        verify(mMockCarPropertyManager, times(1)).subscribePropertyEvents(any(), any(), any());
+    }
+
+    @Test
+    public void onDetachedFromWindow_unsubscribes_butRetainsBridge() {
+        setupSpeedProperty();
+        CarRemoteComposeDocumentBridge bridge = setupMockViewBridge(/* attached= */ true);
+        mSupport.onDocumentSet(mMockContext, bridge);
+
+        verify(mMockCarPropertyManager, times(1)).subscribePropertyEvents(any(), any(), any());
+
+        // Detach
+        mSupport.onDetachedFromWindow();
+        verify(mMockCarPropertyManager, times(1)).unsubscribePropertyEvents(any());
+
+        // Re-attach
+        mSupport.onAttachedToWindow(mMockContext);
+        // Should subscribe again (total 2 times)
+        verify(mMockCarPropertyManager, times(2)).subscribePropertyEvents(any(), any(), any());
+    }
+
+    @Test
+    public void onDocumentCleared_unsubscribes_andClearsBridge() {
+        setupSpeedProperty();
+        CarRemoteComposeDocumentBridge bridge = setupMockViewBridge(/* attached= */ true);
+        mSupport.onDocumentSet(mMockContext, bridge);
+
+        verify(mMockCarPropertyManager, times(1)).subscribePropertyEvents(any(), any(), any());
+
+        // Clear document
+        mSupport.onDocumentCleared();
+        verify(mMockCarPropertyManager, times(1)).unsubscribePropertyEvents(any());
+
+        // Re-attach should NOT subscribe because bridge is cleared
+        mSupport.onAttachedToWindow(mMockContext);
+        verify(mMockCarPropertyManager, times(1))
+                .subscribePropertyEvents(any(), any(), any()); // Still 1
+    }
+
+    @Test
+    public void onAttachedToWindow_beforeDocumentSet_doesNotSubscribe() {
+        setupSpeedProperty();
+        mSupport.onAttachedToWindow(mMockContext);
+        verify(mMockCarPropertyManager, never()).subscribePropertyEvents(any(), any(), any());
+    }
+
     private static CarPropertyConfig<?> mockConfig(int areaType) {
         CarPropertyConfig<?> config = mock(CarPropertyConfig.class);
         when(config.getAreaType()).thenReturn(areaType);

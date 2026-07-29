@@ -46,7 +46,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * A {@link SurfaceView} that can embed a Task inside of it. The task management is done remotely
  * in a process that has registered a TaskOrganizer with the system server.
  * Usually this process is the Car System UI.
+ *
+ * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
  */
+@Deprecated
 @Hide
 public abstract class RemoteCarTaskView extends SurfaceView {
     private static final String TAG = RemoteCarTaskView.class.getSimpleName();

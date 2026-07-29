@@ -6245,25 +6245,27 @@ public final class CarAudioServiceUnitTest extends AbstractExtendedMockitoTestCa
             }
         }, "FakeBinderThread");
         binderThread.start();
-
-        boolean completed = callback.mStatusLatch.await(100, TimeUnit.MILLISECONDS);
-        if (!completed) {
-            binderBlockedLatch.await(1, TimeUnit.SECONDS);
-        }
-
-        // Bypassing mImplLock by using reflection to read state directly
-        CarAudioMirrorRequestHandler handler = getMirrorRequestHandler(service);
-        long requestId = handler.getRequestIdForAudioZone(TEST_REAR_RIGHT_ZONE_ID);
-        int[] zones = handler.getMirrorAudioZonesForRequest(requestId);
-        if (zones == null) {
-            zones = new int[0];
-        }
-
         try {
+            boolean completed = callback.mStatusLatch.await(100, TimeUnit.MILLISECONDS);
+            if (!completed) {
+                binderBlockedLatch.await(1, TimeUnit.SECONDS);
+            }
+
+            // Bypassing mImplLock by using reflection to read state directly
+            CarAudioMirrorRequestHandler handler = getMirrorRequestHandler(service);
+            long requestId = handler.getRequestIdForAudioZone(TEST_REAR_RIGHT_ZONE_ID);
+            int[] zones = handler.getMirrorAudioZonesForRequest(requestId);
+            if (zones == null) {
+                zones = new int[0];
+            }
+
             expectWithMessage("Mirroring zones for mirror zone %s after logout",
                     TEST_REAR_RIGHT_ZONE_ID).that(zones).asList().isEmpty();
         } finally {
             proceedLatch.countDown();
+            binderThread.join(5000);
+            assertWithMessage("FakeBinderThread timed out")
+                    .that(binderThread.isAlive()).isFalse();
         }
     }
 

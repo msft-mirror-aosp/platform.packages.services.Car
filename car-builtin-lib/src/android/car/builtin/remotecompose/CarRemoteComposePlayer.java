@@ -47,6 +47,7 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
         implements CarRemoteComposeDocumentBridge {
     private final List<CarRemoteComposeDocumentLifecycleListener> mDocumentLifecycleListeners =
             new ArrayList<>();
+    private RemoteDocument mCurrentDocument;
 
     public CarRemoteComposePlayer(@NonNull Context context) {
         super(context);
@@ -73,9 +74,19 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
     @Hide
     @Override
     public void setDocument(@Nullable RemoteDocument value) {
+        if (value == mCurrentDocument) {
+            return;
+        }
         super.setDocument(value);
-        for (CarRemoteComposeDocumentLifecycleListener listener : mDocumentLifecycleListeners) {
-            listener.onDocumentSet(getContext(), /* bridge= */ this);
+        mCurrentDocument = value;
+        if (value == null) {
+            for (CarRemoteComposeDocumentLifecycleListener listener : mDocumentLifecycleListeners) {
+                listener.onDocumentCleared();
+            }
+        } else {
+            for (CarRemoteComposeDocumentLifecycleListener listener : mDocumentLifecycleListeners) {
+                listener.onDocumentSet(getContext(), /* bridge= */ this);
+            }
         }
     }
 
@@ -181,6 +192,16 @@ public class CarRemoteComposePlayer extends RemoteComposePlayer
     @Override
     public void invalidate() {
         super.invalidate();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (mCurrentDocument != null) {
+            for (CarRemoteComposeDocumentLifecycleListener listener : mDocumentLifecycleListeners) {
+                listener.onAttachedToWindow(getContext());
+            }
+        }
     }
 
     @Override

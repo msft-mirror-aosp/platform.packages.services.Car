@@ -17,6 +17,7 @@
 package android.car.builtin.remotecompose;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import android.content.Context;
@@ -55,6 +56,31 @@ public final class CarRemoteComposePlayerTest {
         mPlayer.setDocument(createTestDocument());
 
         verify(mListener).onDocumentSet(eq(mContext), eq(mPlayer));
+    }
+
+    @Test
+    public void setDocument_sameDocumentInstance_doesNotTriggerListenerTwice() {
+        mPlayer.addDocumentLifecycleListener(mListener);
+        RemoteDocument doc = createTestDocument();
+
+        mPlayer.setDocument(doc);
+        verify(mListener, times(1)).onDocumentSet(eq(mContext), eq(mPlayer));
+
+        mPlayer.setDocument(doc);
+        verify(mListener, times(1)).onDocumentSet(eq(mContext), eq(mPlayer));
+    }
+
+    @Test
+    public void setDocument_differentDocumentInstance_triggersListenerTwice() {
+        mPlayer.addDocumentLifecycleListener(mListener);
+        RemoteDocument doc1 = createTestDocument();
+        RemoteDocument doc2 = createTestDocument();
+
+        mPlayer.setDocument(doc1);
+        verify(mListener, times(1)).onDocumentSet(eq(mContext), eq(mPlayer));
+
+        mPlayer.setDocument(doc2);
+        verify(mListener, times(2)).onDocumentSet(eq(mContext), eq(mPlayer));
     }
 
     private static RemoteDocument createTestDocument() {

@@ -3897,6 +3897,16 @@ public final class CarAudioService extends ICarAudio.Stub implements CarServiceB
         }
     }
 
+    /**
+     * Checks if the given UID has the specified permission.
+     *
+     * <p>Passing {@code -1} for PID ignores process-level checks, which is standard
+     * for signature or privileged permissions.
+     */
+    boolean hasPermissionForUid(int uid, String permission) {
+        return mContext.checkPermission(permission, -1, uid) == PackageManager.PERMISSION_GRANTED;
+    }
+
     private void enforcePrimaryZoneOrSystemUser(String callerFunc)
             throws SecurityException {
         if (!Flags.audioFadeBalanceGetterApis()) {

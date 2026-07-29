@@ -29,7 +29,10 @@ import android.view.SurfaceControl;
 
 /**
  * This is a blueprint to implement the host part of {@link CarTaskViewClient}.
+ *
+ * @deprecated Use <a href="https://source.android.com/docs/automotive/scalableui">Scalable UI</a> instead.
  */
+@Deprecated
 @SystemApi
 public interface CarTaskViewHost {
     /** Releases the resources held by this task view's host side. */

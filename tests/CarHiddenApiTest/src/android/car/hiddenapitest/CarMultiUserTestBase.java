@@ -71,8 +71,8 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
 
     private static final String TAG = CarMultiUserTestBase.class.getSimpleName();
 
-    private static final long REMOVE_USER_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(30_000);
-    private static final long SWITCH_USER_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(30_000);
+    private static final long REMOVE_USER_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(2);
+    private static final long SWITCH_USER_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(3);
 
     private static final String NEW_USER_NAME_PREFIX = "CarApiTest.";
 
@@ -88,16 +88,7 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
      */
     private UserInfo mInitialUser;
 
-    private CountDownLatch mUserRemoveLatch;
     private final List<Integer> mUsersToRemove = new ArrayList<>();
-
-    private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, Intent intent) {
-            Log.d(TAG, "Received a broadcast: " + AndroidHelper.toString(intent));
-            mUserRemoveLatch.countDown();
-        }
-    };
 
     // Guard to avoid test failure on @After when @Before failed (as it would hide the real issue)
     private boolean mSetupFinished;
@@ -109,12 +100,6 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
         mCarOccupantZoneManager = getCarService(Car.CAR_OCCUPANT_ZONE_SERVICE);
         mCarUserManager = getCarService(Car.CAR_USER_SERVICE);
         mUserManager = getContext().getSystemService(UserManager.class);
-
-        IntentFilter filter = new IntentFilter(Intent.ACTION_USER_REMOVED);
-        getContext().registerReceiver(mReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        mUserRemoveLatch = new CountDownLatch(1);
-        Log.d(TAG, "Registered a broadcast receiver: " + mReceiver
-                + " with filter: " + filter);
 
         List<UserInfo> users = mUserManager.getAliveUsers();
 
@@ -170,9 +155,6 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
                 Log.w(TAG, "skipping cleanupUserState() because mSetupFinished is false");
                 return;
             }
-
-            getContext().unregisterReceiver(mReceiver);
-            Log.d(TAG, "Unregistered a broadcast receiver: " + mReceiver);
 
             int currentUserId = getCurrentUserId();
             int initialUserId = mInitialUser.id;
@@ -299,10 +281,32 @@ abstract class CarMultiUserTestBase extends CarApiTestBase {
     }
 
     protected void waitForUserRemoval(@UserIdInt int userId) throws Exception {
-        boolean result = mUserRemoveLatch.await(REMOVE_USER_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-        assertWithMessage("User %s removed in %sms", userId, REMOVE_USER_TIMEOUT_MS)
-                .that(result)
-                .isTrue();
+        if (!hasUser(userId)) {
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                int id = intent.getIntExtra(Intent.EXTRA_USER_HANDLE, -1);
+                if (id == userId) {
+                    latch.countDown();
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(Intent.ACTION_USER_REMOVED);
+        getContext().registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        try {
+            if (!hasUser(userId)) {
+                return;
+            }
+            boolean result = latch.await(REMOVE_USER_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            assertWithMessage("User %s removed in %sms", userId, REMOVE_USER_TIMEOUT_MS)
+                    .that(result)
+                    .isTrue();
+        } finally {
+            getContext().unregisterReceiver(receiver);
+        }
     }
 
     protected void switchUser(@UserIdInt int userId) throws Exception {
