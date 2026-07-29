@@ -1512,6 +1512,16 @@
         </activity>
 
         <activity
+            android:name="com.android.settings.Settings$PccDashboardActivity"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="com.android.settings.flags.privacy_dashboard_pcc_audit_logs_enabled"
+            tools:node="merge"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
             android:name="com.android.settings.supervision.applimits.view.SupervisionManageAllAppsActivity"
             android:enabled="false"
             android:exported="false"
