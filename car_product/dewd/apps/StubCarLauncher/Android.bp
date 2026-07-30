@@ -39,4 +39,10 @@ android_app {
     optimize: {
         enabled: false,
     },
+
+    overrides: [
+        "Launcher2",
+        "Launcher3",
+        "Launcher3QuickStep",
+    ],
 }
