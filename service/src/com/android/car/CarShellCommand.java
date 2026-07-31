@@ -69,6 +69,7 @@ import android.car.input.CarInputManager;
 import android.car.input.CustomInputEvent;
 import android.car.input.RotaryEvent;
 import android.car.media.IAudioZonesMirrorStatusCallback;
+import android.car.settings.CarSettings;
 import android.car.telemetry.CarTelemetryManager;
 import android.car.telemetry.TelemetryProto.TelemetryError;
 import android.car.user.CarUserManager;
@@ -3022,6 +3023,12 @@ class CarShellCommand extends BasicShellCommandHandler {
         } else {
             writer.printf("Slim profiles: %s\n", slimProfiles);
         }
+
+        // Print active zone mappings
+        String mapping = Settings.Global.getString(mContext.getContentResolver(),
+                CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING);
+        writer.printf("Active Slim Profile Zone Mappings: %s\n",
+                TextUtils.isEmpty(mapping) ? "none" : mapping);
     }
 
     private void removeUser(String[] args, IndentingPrintWriter writer) {
