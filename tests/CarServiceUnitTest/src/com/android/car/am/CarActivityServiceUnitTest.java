@@ -172,18 +172,20 @@ public class CarActivityServiceUnitTest {
 
         assertThrows(SecurityException.class,
                 () -> mCarActivityService.setPersistentActivitiesOnRootTask(
-                        List.of(mTestActivity), new Binder()));
+                        List.of(mTestActivity), new Binder(), 10));
     }
 
     @Test
     public void setPersistentActivitiesOnRootTaskInvokesICarServiceHelper() throws RemoteException {
         IBinder tempToken = new Binder();
-        mCarActivityService.setPersistentActivitiesOnRootTask(List.of(mTestActivity), tempToken);
+        mCarActivityService.setPersistentActivitiesOnRootTask(List.of(mTestActivity), tempToken,
+                10);
 
         ArgumentCaptor<List<ComponentName>> activityCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<Binder> rootTaskTokenCaptor = ArgumentCaptor.forClass(Binder.class);
         verify(mICarServiceHelper).setPersistentActivitiesOnRootTask(
-                activityCaptor.capture(), rootTaskTokenCaptor.capture());
+                activityCaptor.capture(), rootTaskTokenCaptor.capture(),
+                org.mockito.ArgumentMatchers.eq(10));
         assertThat(activityCaptor.getValue()).isEqualTo(List.of(mTestActivity));
         assertThat(rootTaskTokenCaptor.getValue()).isEqualTo(tempToken);
     }

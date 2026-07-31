@@ -263,7 +263,8 @@ public final class RemoteCarRootTaskView extends RemoteCarTaskView {
     private void setPersistentActivitiesOnRootTask(List<ComponentName> activities,
             IBinder launchCookie) {
         try {
-            mCarActivityService.setPersistentActivitiesOnRootTask(activities, launchCookie);
+            mCarActivityService.setPersistentActivitiesOnRootTask(activities, launchCookie,
+                    getContext().getUser().getIdentifier());
         } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
             throw e;
         } catch (ServiceSpecificException e) {
