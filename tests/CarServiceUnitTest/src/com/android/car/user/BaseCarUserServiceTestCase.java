@@ -318,13 +318,17 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
         wrapper.setCarServiceHelper(mICarServiceHelper);
 
         CarLocalServices.addService(CarActivityService.class, mCarActivityService);
+        mockPermissionsForIsSlimProfile(true);
     }
 
     @Before
     public void setUpUsers() {
         mAdminUser = expectAdminUserExists(mMockedUserHandleHelper, 100);
         mAnotherAdminUser = expectAdminUserExists(mMockedUserHandleHelper, 108);
-        mGuestUser = expectGuestUserExists(mMockedUserHandleHelper, 111, /* isEphemeral= */ false);
+        // We mock mGuestUser as ephemeral to ensure regular guest user switches do not get blocked
+        // by the safety check that blocks user switches to slim profiles which are modeled as
+        // non-ephemeral guest users with additional UserProperties.
+        mGuestUser = expectGuestUserExists(mMockedUserHandleHelper, 111, /* isEphemeral= */ true);
         mRegularUser = expectRegularUserExists(mMockedUserHandleHelper, 222);
         mAnotherRegularUser = expectRegularUserExists(mMockedUserHandleHelper, 333);
 
@@ -960,6 +964,20 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
         int result = granted ? android.content.pm.PackageManager.PERMISSION_GRANTED
                 : android.content.pm.PackageManager.PERMISSION_DENIED;
         doReturn(result).when(() -> ActivityManagerHelper.checkComponentPermission(eq(permission),
+                anyInt(), anyInt(), eq(true)));
+    }
+
+    protected void mockPermissionsForIsSlimProfile(boolean granted) {
+        int result = granted ? android.content.pm.PackageManager.PERMISSION_GRANTED
+                : android.content.pm.PackageManager.PERMISSION_DENIED;
+        doReturn(result).when(() -> ActivityManagerHelper.checkComponentPermission(
+                eq(android.Manifest.permission.MANAGE_USERS),
+                anyInt(), anyInt(), eq(true)));
+        doReturn(result).when(() -> ActivityManagerHelper.checkComponentPermission(
+                eq(android.Manifest.permission.QUERY_USERS),
+                anyInt(), anyInt(), eq(true)));
+        doReturn(result).when(() -> ActivityManagerHelper.checkComponentPermission(
+                eq(android.Manifest.permission.INTERACT_ACROSS_USERS),
                 anyInt(), anyInt(), eq(true)));
     }
 

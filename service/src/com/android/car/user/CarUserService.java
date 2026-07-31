@@ -1005,6 +1005,15 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                     UserSwitchResult.STATUS_INVALID_REQUEST);
             return;
         }
+        // Slim profiles are only meant to run on a passenger display because they rely on the
+        // driver for setups. Therefore we block switching a driver to a slim profile.
+        if (Flags.manageSlimProfile() && isSlimProfile(targetUserId)) {
+            Slogf.w(TAG, "switchUser(): target user %d is a slim profile, "
+                    + "cannot switch to a slim profile", targetUserId);
+            sendUserSwitchResult(callback, /* isLogout= */ false,
+                    UserSwitchResult.STATUS_INVALID_REQUEST);
+            return;
+        }
         if (mUserManager.getUserSwitchability() != UserManager.SWITCHABILITY_STATUS_OK) {
             sendUserSwitchResult(callback, /* isLogout= */ false,
                     UserSwitchResult.STATUS_NOT_SWITCHABLE);
@@ -1409,6 +1418,37 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         // on the slim profile once this UserProperty is added in b/536918220.
         createUser(name, UserManager.USER_TYPE_FULL_GUEST, /* flags= */ 0,
                 mHalTimeoutMs, callback, /* hasCallerRestrictions= */ false);
+    }
+
+    @Override
+    public boolean isSlimProfile(@UserIdInt int userId) {
+        if (!Flags.manageSlimProfile()) {
+            throw new UnsupportedOperationException("manage_slim_profile feature is disabled");
+        }
+        final int callingUid = Binder.getCallingUid();
+        final int callingUserId = Binder.getCallingUserHandle().getIdentifier();
+        if (callingUserId != userId) {
+            boolean hasPermission = isSameApp(callingUid, Process.SYSTEM_UID)
+                    || callingUid == Process.ROOT_UID
+                    || hasPermissionGranted(MANAGE_USERS, callingUid)
+                    || hasPermissionGranted(android.Manifest.permission.QUERY_USERS, callingUid)
+                    || hasPermissionGranted(
+                            android.Manifest.permission.INTERACT_ACROSS_USERS, callingUid);
+            if (!hasPermission) {
+                throw new SecurityException("You need MANAGE_USERS, QUERY_USERS, or "
+                        + "INTERACT_ACROSS_USERS permission to check if user is a slim profile");
+            }
+        }
+        UserHandle user = mUserHandleHelper.getExistingUserHandle(userId);
+        if (user == null) {
+            Slogf.w(TAG, "isSlimProfile(): user %d does not exist", userId);
+            return false;
+        }
+        // A slim profile is a non-ephemeral guest user who has UserProperty accept_shared_tokens.
+        // TODO(b/529130584): Add UserProperty accept_shared_tokens in the following condition
+        // to identify slim profiles once this UserProperty is added in b/536918220.
+        // For now, we identify it if it is a non-ephemeral guest user.
+        return mUserHandleHelper.isGuestUser(user) && !mUserHandleHelper.isEphemeralUser(user);
     }
 
     /**

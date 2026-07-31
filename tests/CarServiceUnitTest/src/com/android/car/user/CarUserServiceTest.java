@@ -2464,6 +2464,11 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         mockExistingUsersAndCurrentUser(mAdminUser);
         int userId = mGuestUserId;
         mockUmCreateGuest(mMockedUserManager, "guest", userId);
+        // We override the mock to be non-ephemeral here because this test case calls the internal
+        // createUser API with flags = 0 (requesting a non-ephemeral guest) and expects VHAL flags
+        // to contain only USER_FLAG_GUEST (2). This overrides the global default setup in
+        // BaseCarUserServiceTestCase which mocks guest users as ephemeral.
+        expectGuestUserExists(mMockedUserHandleHelper, userId, /* isEphemeral= */ false);
         ArgumentCaptor<CreateUserRequest> requestCaptor =
                 mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
 
@@ -2603,6 +2608,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
                 com.android.car.R.bool.config_carUserDefaultGuestEphemeral);
         mockExistingUsersAndCurrentUser(mAdminUser);
         int userId = mGuestUserId;
+        // Since config_carUserDefaultGuestEphemeral is mocked to false, the newly created guest
+        // will be non-ephemeral. We explicitly mock it to false to match the creation expectations.
         UserHandle expectedUser = expectGuestUserExists(mMockedUserHandleHelper, userId,
                 /* isEphemeral= */ false);
         mockUmCreateUser(mMockedUserManager, "guest", UserManager.USER_TYPE_FULL_GUEST,
@@ -2733,6 +2740,113 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     public void testCreateSlimProfile_featureDisabled_throwsException() {
         assertThrows(UnsupportedOperationException.class, () ->
                 mCarUserService.createSlimProfile("slim_guest", mUserCreationResultCallback));
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testIsSlimProfile_featureDisabled_throwsException() {
+        assertThrows(UnsupportedOperationException.class, () ->
+                mCarUserService.isSlimProfile(mGuestUserId));
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testIsSlimProfile_returnsTrueForNonEphemeralGuest() {
+        // Mock a non-ephemeral guest user (slim profile)
+        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false);
+
+        // TODO(b/529130584): Add mocking for UserProperty accept_shared_tokens once it's defined
+        // in Core Android, then update this test case to assert true when UserProperty is true.
+
+        boolean isSlim = mCarUserService.isSlimProfile(mGuestUserId);
+
+        assertThat(isSlim).isTrue();
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testIsSlimProfile_returnsFalseForEphemeralGuest() {
+        // Mock an ephemeral guest user (standard guest)
+        int ephemeralGuestUserId = mGuestUserId + 1;
+        expectGuestUserExists(mMockedUserHandleHelper, ephemeralGuestUserId,
+                /* isEphemeral= */ true);
+
+        // TODO(b/529130584): Add mocking for UserProperty accept_shared_tokens once it's defined
+        // in Core Android, then update this test case to verify properties logic.
+
+        boolean isSlim = mCarUserService.isSlimProfile(ephemeralGuestUserId);
+
+        assertThat(isSlim).isFalse();
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testIsSlimProfile_returnsFalseForRegularUser() {
+        // Mock a standard non-guest user
+        int regularUserId = 15;
+        expectRegularUserExists(mMockedUserHandleHelper, regularUserId);
+
+        boolean isSlim = mCarUserService.isSlimProfile(regularUserId);
+
+        assertThat(isSlim).isFalse();
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testIsSlimProfile_throwsSecurityException_whenMissingPermissions() {
+        mockPermissionsForIsSlimProfile(false);
+
+        assertThrows(SecurityException.class, () -> mCarUserService.isSlimProfile(mGuestUserId));
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testIsSlimProfile_succeedsWithoutPermissions_whenQueryingOwnUser() {
+        // Deny permissions to caller
+        mockPermissionsForIsSlimProfile(false);
+
+        // Mock calling user ID to match target user ID
+        mockGetCallingUserHandle(mGuestUserId);
+
+        // Mock target guest user exists
+        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false);
+
+        boolean isSlim = mCarUserService.isSlimProfile(mGuestUserId);
+
+        assertThat(isSlim).isTrue();
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testSwitchUser_failsForSlimProfile() throws Exception {
+        // Mock target user is a slim profile
+        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false);
+
+        switchUser(mGuestUserId, ASYNC_CALL_TIMEOUT_MS, mUserSwitchResultCallbackImpl);
+
+        assertUserSwitchResult(getUserSwitchResult(),
+                UserSwitchResult.STATUS_INVALID_REQUEST);
+        verifyNoLogoutUser();
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testSwitchUser_proceedsForSlimProfile_featureDisabled() throws Exception {
+        // Mock target user is a slim profile
+        UserHandle slimUser = expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId,
+                /* isEphemeral= */ false);
+
+        mockExistingUsersAndCurrentUser(mAdminUser);
+        int requestId = 42;
+        mSwitchUserResponse.status = SwitchUserStatus.SUCCESS;
+        mSwitchUserResponse.requestId = requestId;
+        mockHalSwitch(mAdminUserId, slimUser, mSwitchUserResponse);
+        mockAmSwitchUser(mMockedActivityManager, slimUser, true);
+
+        switchUser(mGuestUserId, ASYNC_CALL_TIMEOUT_MS, mUserSwitchResultCallbackImpl);
+
+        assertUserSwitchResult(getUserSwitchResult(),
+                UserSwitchResult.STATUS_SUCCESSFUL);
     }
 
     @Test

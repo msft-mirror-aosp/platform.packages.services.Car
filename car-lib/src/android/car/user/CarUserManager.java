@@ -1256,6 +1256,31 @@ public final class CarUserManager extends CarManagerBase {
     }
 
     /**
+     * Checks if the given {@code userHandle} represents a slim profile.
+     *
+     * <p>A slim profile is a non-ephemeral guest user with additional capabilities for accepting
+     * shared tokens from the driver.
+     *
+     * @param userHandle user handle of the user to check.
+     * @return {@code true} if the user represents a slim profile, {@code false} otherwise.
+     */
+    @SystemApi
+    @RequiresPermission(anyOf = {
+            android.Manifest.permission.MANAGE_USERS,
+            android.Manifest.permission.QUERY_USERS,
+            android.Manifest.permission.INTERACT_ACROSS_USERS}, conditional = true)
+    @FlaggedApi(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @SuppressWarnings("UserHandle")
+    public boolean isSlimProfile(@NonNull UserHandle userHandle) {
+        Objects.requireNonNull(userHandle, "userHandle must not be null");
+        try {
+            return mService.isSlimProfile(userHandle.getIdentifier());
+        } catch (RemoteException e) {
+            return handleRemoteExceptionFromCarService(e, false);
+        }
+    }
+
+    /**
      * Defines a lifecycle event for an Android user.
      */
     @SystemApi
