@@ -276,3 +276,8 @@ $(call inherit-product, packages/services/Car/car_product/templates/product.mk)
 
 # Enable package manager proxy
 include packages/services/Car/cpp/packagemanagerproxy/service/products/packagemanagerproxy.mk
+
+# Conditionally include the system components of the SDV integration
+ifeq ($(ENABLE_SDV_INTEGRATION),true)
+    $(call inherit-product, device/google/sdv/sdv_ivi/sdv_ivi_system.mk)
+endif

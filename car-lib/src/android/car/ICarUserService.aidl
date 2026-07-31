@@ -51,4 +51,5 @@ interface ICarUserService {
       in AndroidFuture<UserIdentificationAssociationResponse> result);
     boolean isUserHalUserAssociationSupported();
     void createSlimProfile(in String name, in ResultCallbackImpl<UserCreationResult> callback);
+    boolean isSlimProfile(int userId);
 }
