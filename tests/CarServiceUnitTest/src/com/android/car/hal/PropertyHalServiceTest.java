@@ -135,6 +135,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 @RunWith(AndroidJUnit4.class)
 public class PropertyHalServiceTest extends AbstractExpectableTestCase{
@@ -1074,11 +1075,13 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
     public void testSetCarPropertyValuesAsync() throws Exception {
         Object lock = new Object();
         Set<Integer> vhalCancelledRequestIds = new ArraySet<>();
+        CountDownLatch latch = new CountDownLatch(2);
         doAnswer((invocation) -> {
             List<Integer> ids = (List<Integer>) invocation.getArgument(0);
             synchronized (lock) {
                 for (int i = 0; i < ids.size(); i++) {
                     vhalCancelledRequestIds.add(ids.get(i));
+                    latch.countDown();
                 }
             }
             return null;
@@ -1104,9 +1107,11 @@ public class PropertyHalServiceTest extends AbstractExpectableTestCase{
 
         signal.cancel();
 
-        // Because we cancel the onging async set property request, the ongoing get initial value
+        // Because we cancel the ongoing async set property request, the ongoing get initial value
         // request should be cancelled as well.
-        verify(mVehicleHal, timeout(1000).times(2)).cancelRequests(any());
+        assertWithMessage("Timed out waiting for cancelRequests")
+                .that(latch.await(1, TimeUnit.SECONDS)).isTrue();
+        verify(mVehicleHal, times(2)).cancelRequests(any());
         synchronized (lock) {
             assertThat(vhalCancelledRequestIds).containsExactlyElementsIn(new Integer[]{0, 1});
         }
