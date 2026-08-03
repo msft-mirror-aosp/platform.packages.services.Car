@@ -672,6 +672,28 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    public void testOnUserVisible_isUsingAutoTaskStackWindowingFalse_stubHome_disabled()
+            throws Exception {
+        ComponentName stubHomeComponent = new ComponentName("com.android.car.stub.launcher",
+                "com.android.car.stub.launcher.StubHome");
+        mockUmIsVisibleBackgroundUsersSupported(mMockedUserManager, true);
+        mockCarServiceHelperGetMainDisplayAssignedToUser(TEST_USER_ID, TEST_DISPLAY_ID);
+        mockCurrentUser(UserHandle.of(TEST_USER_ID));
+        CarUserService service = new TestCarUserServiceBuilder()
+                .setIsUsingAutoTaskStackWindowing(false)
+                .setStubHomeComponent(stubHomeComponent.flattenToString())
+                .build();
+
+        service.onUserLifecycleEvent(CarUserManager.USER_LIFECYCLE_EVENT_TYPE_VISIBLE,
+                /* fromUserId= */ 0, TEST_USER_ID);
+
+        verify(mPackageManager).setComponentEnabledSetting(eq(stubHomeComponent),
+                eq(COMPONENT_ENABLED_STATE_DISABLED), anyInt());
+
+        service.destroy();
+    }
+
+    @Test
     public void testOnUserVisible_differentHome_driver_componentStateChange() throws Exception {
         ComponentName driverHomeComponent = new ComponentName("com.android.car",
                 "com.android.car.TestHome");

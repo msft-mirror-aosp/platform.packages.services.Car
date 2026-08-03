@@ -637,10 +637,17 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
         private boolean mSwitchGuestUserBeforeGoingSleep = false;
         private String mDriverHomeComponent = FAKE_DRIVER_HOME_COMPONENT;
         private String mPassengerHomeComponent = FAKE_PASSENGER_HOME_COMPONENT;
+        private String mStubHomeComponent = "";
         private String[] mOccupantRROMap = new String[0];
+        private boolean mIsUsingAutoTaskStackWindowing = false;
 
         protected TestCarUserServiceBuilder setSwitchGuestUserBeforeGoingSleep(boolean enabled) {
             mSwitchGuestUserBeforeGoingSleep = enabled;
+            return this;
+        }
+
+        protected TestCarUserServiceBuilder setIsUsingAutoTaskStackWindowing(boolean enabled) {
+            mIsUsingAutoTaskStackWindowing = enabled;
             return this;
         }
 
@@ -654,6 +661,11 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
             return this;
         }
 
+        protected TestCarUserServiceBuilder setStubHomeComponent(@NonNull String component) {
+            mStubHomeComponent = component;
+            return this;
+        }
+
         protected TestCarUserServiceBuilder setOccupantRROMap(@NonNull String[] mapString) {
             mOccupantRROMap = mapString;
             return this;
@@ -663,6 +675,10 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
             when(mMockedResources
                     .getBoolean(com.android.car.R.bool.config_switchGuestUserBeforeGoingSleep))
                     .thenReturn(mSwitchGuestUserBeforeGoingSleep);
+
+            when(mMockedResources
+                    .getBoolean(com.android.car.R.bool.config_isUsingAutoTaskStackWindowing))
+                    .thenReturn(mIsUsingAutoTaskStackWindowing);
 
             when(mMockedResources
                     .getString(com.android.car.R.string.config_userPickerActivity))
@@ -679,6 +695,10 @@ abstract class BaseCarUserServiceTestCase extends AbstractExtendedMockitoTestCas
             when(mMockedResources
                     .getString(com.android.car.R.string.config_passengerHomeComponent))
                     .thenReturn(mPassengerHomeComponent);
+
+            when(mMockedResources
+                    .getString(com.android.car.R.string.config_stubHomeComponent))
+                    .thenReturn(mStubHomeComponent);
 
             when(mMockedResources
                     .getStringArray(com.android.car.R.array.config_occupantZoneIdToRROMap))
