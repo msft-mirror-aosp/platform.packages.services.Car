@@ -116,6 +116,12 @@ public class FakeCarUxRestrictionsService extends ICarUxRestrictionsManager.Stub
     }
 
     @Override
+    public void updateRootTaskUxRestrictionsConfigurations(
+            List<CarUxRestrictionsConfiguration> configs) {
+        // TODO(b/544955511): To be implemented.
+    }
+
+    @Override
     public void registerUxRestrictionsChangeListenerForTask(
             ICarUxRestrictionsChangeListener listener, int taskId) {
         // Default to display ID 0 for the fake implementation.
