@@ -74,6 +74,7 @@ public class TransitionsProxyTest {
     @Mock private ShellExecutor mMainExecutor;
     @Mock private Handler mMainHandler;
     @Mock private ShellExecutor mAnimExecutor;
+    @Mock private Handler mAnimHandler;
     @Mock private TransitionLeashManager mTransitionLeashManager;
     @Mock private RootTaskDisplayAreaOrganizer mRootTDAOrganizer;
     @Mock private HomeTransitionObserver mHomeTransitionObserver;
@@ -89,8 +90,9 @@ public class TransitionsProxyTest {
         mTransitionsProxy = new TransitionsProxy(
                 mContext, mShellInit, mShellCommandHandler, mShellController, mOrganizer,
                 mPool, mDisplayController, mDisplayInsetsController, mMainExecutor,
-                mMainHandler, mAnimExecutor, mTransitionLeashManager, mRootTDAOrganizer,
-                mHomeTransitionObserver, mFocusTransitionObserver, Optional::empty, mProxy
+                mMainHandler, mAnimExecutor, mAnimHandler, mTransitionLeashManager,
+                mRootTDAOrganizer, mHomeTransitionObserver, mFocusTransitionObserver,
+                Optional::empty, mProxy
         );
     }
 
