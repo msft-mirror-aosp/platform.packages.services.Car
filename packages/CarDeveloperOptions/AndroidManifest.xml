@@ -3509,6 +3509,16 @@
         </activity>
 
         <activity
+            android:name="com.android.settings.Settings$ManageContactsActivity"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="android.permission.flags.manage_contacts_permission_enabled"
+            tools:node="merge"
+            tools:replace="android:exported, android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
             android:name="com.android.settings.spa.search.SettingsSpaSearchLandingActivity"
             android:enabled="false"
             android:exported="false"
