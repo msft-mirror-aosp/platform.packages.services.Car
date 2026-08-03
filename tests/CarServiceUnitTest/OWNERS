@@ -7,8 +7,8 @@ per-file src/com/android/car/am/* = gauravbhola@google.com
 per-file src/com/android/car/AppFocusServiceTest.java = bkchoi@google.com
 
 # Audio
-per-file src/com/android/car/audio/* = hubertmis@google.com,pdunaj@google.com
-per-file src/com/android/car/audio/hal/* = hubertmis@google.com,pdunaj@google.com
+per-file src/com/android/car/audio/* = hubertmis@google.com,lbienczyk@google.com,pdunaj@google.com
+per-file src/com/android/car/audio/hal/* = hubertmis@google.com,lbienczyk@google.com,pdunaj@google.com
 
 # Bluetooth
 per-file src/com/android/car/bluetooth/* = salsavage@google.com
