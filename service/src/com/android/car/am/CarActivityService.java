@@ -26,6 +26,7 @@ import static com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport.DU
 
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.UserIdInt;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.TaskInfo;
@@ -237,10 +238,10 @@ public final class CarActivityService extends ICarActivityService.Stub
 
     @Override
     public void setPersistentActivitiesOnRootTask(@NonNull List<ComponentName> activities,
-            IBinder rootTaskToken) {
+            IBinder rootTaskToken, @UserIdInt int userId) {
         ensurePermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH);
         CarServiceHelperWrapper.getInstance().setPersistentActivitiesOnRootTask(activities,
-                rootTaskToken);
+                rootTaskToken, userId);
     }
 
     @Override

@@ -3573,8 +3573,9 @@ public final class CarPropertyManagerUnitTest extends AbstractExpectableTestCase
     @Test
     public void testOnChangeEvent_batchedEvents_unsubscribedPropSkipped()
             throws RemoteException {
-        assertThat(mCarPropertyManager.registerCallback(mCarPropertyEventCallback,
-                VENDOR_ON_CHANGE_PROPERTY, SENSOR_RATE_ONCHANGE)).isTrue();
+        Subscription subscription = new Subscription.Builder(VENDOR_ON_CHANGE_PROPERTY).build();
+        assertThat(mCarPropertyManager.subscribePropertyEvents(
+                List.of(subscription), DIRECT_EXECUTOR, mCarPropertyEventCallback)).isTrue();
 
         ArgumentCaptor<ICarPropertyEventListener> listenerCaptor =
                 ArgumentCaptor.forClass(ICarPropertyEventListener.class);

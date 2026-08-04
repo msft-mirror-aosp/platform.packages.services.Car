@@ -27,6 +27,7 @@ import android.annotation.NonNull;
 import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
 import android.annotation.SystemApi;
+import android.annotation.UserIdInt;
 import android.annotation.UiContext;
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -176,12 +177,10 @@ public final class CarActivityManager extends CarManagerBase {
     }
 
     /**
-     * Designates the given {@code activities} to be launched in the root task associated with the
-     * given {@code rootTaskToken}.
-     * <p>Note: If an activity is already persisted on a root task, it will be overridden by the
-     * {@code rootTaskToken} supplied in the latest call.
-     * <p>Note: If {@code rootTaskToken} is null, the designation will be removed and the given
-     * activities will follow default behavior.
+     * Same as {@link #setPersistentActivitiesOnRootTaskAsUser(List, IBinder, int)} with the current
+     * user specified. This method operates only on the currently active user. For managing
+     * persistent activities for a specific user, use
+     * {@link #setPersistentActivitiesOnRootTaskAsUser(List, IBinder, int)}.
      *
      * @param activities list of {@link ComponentName} of activities to be designated on the
      *                   root task.
@@ -190,8 +189,32 @@ public final class CarActivityManager extends CarManagerBase {
     @RequiresPermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)
     public void setPersistentActivitiesOnRootTask(@NonNull List<ComponentName> activities,
             @Nullable IBinder rootTaskToken) {
+        setPersistentActivitiesOnRootTaskAsUser(activities, rootTaskToken,
+                getContext().getUser().getIdentifier());
+    }
+
+    /**
+     * Designates the given {@code activities} to be launched in the root task associated with the
+     * given {@code rootTaskToken} and given {@code userId}.
+     * <p>Note: If an activity is already persisted on a root task, it will be overridden by the
+     * {@code rootTaskToken} supplied in the latest call.
+     * <p>Note: If {@code rootTaskToken} is null, the designation will be removed and the given
+     * activities will follow default behavior.
+     *
+     * TODO(b/531969534): Remove this API once the launch params interaction API is evolved to be
+     * rule based.
+     *
+     * @param activities list of {@link ComponentName} of activities to be designated on the
+     *                   root task.
+     * @param rootTaskToken the binder token of the root task.
+     * @param userId the user id for the root task.
+     */
+    @Hide
+    @RequiresPermission(Car.PERMISSION_CONTROL_CAR_APP_LAUNCH)
+    public void setPersistentActivitiesOnRootTaskAsUser(@NonNull List<ComponentName> activities,
+            @Nullable IBinder rootTaskToken, @UserIdInt int userId) {
         try {
-            mService.setPersistentActivitiesOnRootTask(activities, rootTaskToken);
+            mService.setPersistentActivitiesOnRootTask(activities, rootTaskToken, userId);
         } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
             throw e;
         }  catch (RemoteException | RuntimeException e) {

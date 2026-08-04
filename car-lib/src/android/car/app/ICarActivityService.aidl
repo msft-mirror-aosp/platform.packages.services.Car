@@ -111,7 +111,7 @@ interface ICarActivityService {
     boolean isUsingAutoTaskStackWindowing();
 
     void setPersistentActivitiesOnRootTask(in List<ComponentName> activities,
-        in IBinder launchCookie);
+        in IBinder launchCookie, int userId);
 
     /**
     * Reports that a Root Task has vanished.
