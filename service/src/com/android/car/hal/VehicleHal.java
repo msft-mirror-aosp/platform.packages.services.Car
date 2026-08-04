@@ -2123,22 +2123,22 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
 
         HalPropValue invokeAction()
                 throws ServiceSpecificException, IllegalArgumentException {
-            mRetryCount++;
+            while (true) {
+                mRetryCount++;
 
-            try {
-                return mAction.run(mRequestValue);
-            } catch (ServiceSpecificException e) {
-                switch (e.errorCode) {
-                    case StatusCode.INVALID_ARG:
-                        throw new IllegalArgumentException(errorMessage(mOperation, mRequestValue,
-                            e.toString()));
-                    case StatusCode.TRY_AGAIN:
-                        return sleepAndTryAgain(e);
-                    default:
-                        throw e;
+                try {
+                    return mAction.run(mRequestValue);
+                } catch (ServiceSpecificException e) {
+                    switch (e.errorCode) {
+                        case StatusCode.INVALID_ARG ->
+                                throw new IllegalArgumentException(
+                                        errorMessage(mOperation, mRequestValue, e.toString()));
+                        case StatusCode.TRY_AGAIN -> handleRetry(e);
+                        default -> throw e;
+                    }
+                } catch (RemoteException e) {
+                    handleRetry(e);
                 }
-            } catch (RemoteException e) {
-                return sleepAndTryAgain(e);
             }
         }
 
@@ -2148,27 +2148,13 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
                     + ", RequestValue=" + mRequestValue
                     + ", MaxDurationForRetryMs=" + mMaxDurationForRetryMs
                     + ", SleepBetweenRetriesMs=" + mSleepBetweenRetryMs
-                    + ", MaxRetries=" + mMaxDurationForRetryMs
+                    + ", MaxRetries=" + mMaxRetries
                     + ", StartTime=" + mStartTime
                     + "}";
         }
 
-        private HalPropValue sleepAndTryAgain(Exception e)
+        private void handleRetry(Exception e)
                 throws ServiceSpecificException, IllegalArgumentException {
-            Slogf.d(CarLog.TAG_HAL, "trying the request: "
-                    + toPropertyIdString(mRequestValue.getPropId()) + ", "
-                    + toAreaIdString(mRequestValue.getPropId(), mRequestValue.getAreaId())
-                    + " again...");
-            try {
-                Thread.sleep(mSleepBetweenRetryMs);
-            } catch (InterruptedException interruptedException) {
-                Thread.currentThread().interrupt();
-                Slogf.w(CarLog.TAG_HAL, "Thread was interrupted while waiting for vehicle HAL.",
-                        interruptedException);
-                throw new ServiceSpecificException(StatusCode.INTERNAL_ERROR,
-                        errorMessage(mOperation, mRequestValue, interruptedException.toString()));
-            }
-
             if (mMaxRetries != 0) {
                 // If mMaxRetries is specified, check the retry count.
                 if (mMaxRetries == mRetryCount) {
@@ -2184,7 +2170,20 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
                                 "cannot get property within " + mMaxDurationForRetryMs
                                 + "ms, last exception: " + e));
             }
-            return invokeAction();
+
+            Slogf.d(CarLog.TAG_HAL, "trying the request: "
+                    + toPropertyIdString(mRequestValue.getPropId()) + ", "
+                    + toAreaIdString(mRequestValue.getPropId(), mRequestValue.getAreaId())
+                    + " again...");
+            try {
+                Thread.sleep(mSleepBetweenRetryMs);
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread().interrupt();
+                Slogf.w(CarLog.TAG_HAL, "Thread was interrupted while waiting for vehicle HAL.",
+                        interruptedException);
+                throw new ServiceSpecificException(StatusCode.INTERNAL_ERROR,
+                        errorMessage(mOperation, mRequestValue, interruptedException.toString()));
+            }
         }
     }
 
