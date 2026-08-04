@@ -94,7 +94,6 @@ import com.android.modules.expresslog.Histogram;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -125,54 +124,31 @@ public class CarPropertyService extends ICarProperty.Stub
     private static final int SYNC_GET_SET_PROPERTY_OP_LIMIT = 16;
     private static final long TRACE_TAG = TraceHelper.TRACE_TAG_CAR_SERVICE;
     // A list of properties that must not set waitForPropertyUpdate to {@code true} for set async.
-    private static final Set<Integer> NOT_ALLOWED_WAIT_FOR_UPDATE_PROPERTIES =
-            new HashSet<>(Arrays.asList(
-                VehiclePropertyIds.HVAC_TEMPERATURE_VALUE_SUGGESTION
-            ));
+    private static final int[] NOT_ALLOWED_WAIT_FOR_UPDATE_PROPERTIES =
+            new int[] {VehiclePropertyIds.HVAC_TEMPERATURE_VALUE_SUGGESTION};
 
-    private static final Set<Integer> ERROR_STATES =
-            new HashSet<Integer>(Arrays.asList(
+    private static final ImmutableSparseArray<int[]> PROPERTY_ID_TO_UNWRITABLE_STATES;
+
+    static {
+        SparseArray<int[]> propertyIdToUnwritableStates = new SparseArray<>(4);
+        propertyIdToUnwritableStates.put(
+                VehiclePropertyIds.CRUISE_CONTROL_TYPE,
+                new int[] {
+                    CruiseControlType.OTHER,
                     ErrorState.OTHER_ERROR_STATE,
                     ErrorState.NOT_AVAILABLE_DISABLED,
                     ErrorState.NOT_AVAILABLE_SPEED_LOW,
                     ErrorState.NOT_AVAILABLE_SPEED_HIGH,
                     ErrorState.NOT_AVAILABLE_SAFETY
-            ));
-    private static final Set<Integer> CAR_HVAC_FAN_DIRECTION_UNWRITABLE_STATES =
-            new HashSet<Integer>(Arrays.asList(
-                    CarHvacFanDirection.UNKNOWN
-            ));
-    private static final Set<Integer> CRUISE_CONTROL_TYPE_UNWRITABLE_STATES =
-            new HashSet<Integer>(Arrays.asList(
-                    CruiseControlType.OTHER
-            ));
-    static {
-        CRUISE_CONTROL_TYPE_UNWRITABLE_STATES.addAll(ERROR_STATES);
-    }
-    private static final Set<Integer> EV_STOPPING_MODE_UNWRITABLE_STATES =
-            new HashSet<Integer>(Arrays.asList(
-                    EvStoppingMode.STATE_OTHER
-            ));
-    private static final Set<Integer> WINDSHIELD_WIPERS_SWITCH_UNWRITABLE_STATES =
-            new HashSet<Integer>(Arrays.asList(
-                    WindshieldWipersSwitch.OTHER
-            ));
-
-    private static final SparseArray<Set<Integer>> PROPERTY_ID_TO_UNWRITABLE_STATES =
-            new SparseArray<>();
-    static {
-        PROPERTY_ID_TO_UNWRITABLE_STATES.put(
-                VehiclePropertyIds.CRUISE_CONTROL_TYPE,
-                CRUISE_CONTROL_TYPE_UNWRITABLE_STATES);
-        PROPERTY_ID_TO_UNWRITABLE_STATES.put(
-                VehiclePropertyIds.EV_STOPPING_MODE,
-                EV_STOPPING_MODE_UNWRITABLE_STATES);
-        PROPERTY_ID_TO_UNWRITABLE_STATES.put(
-                VehiclePropertyIds.HVAC_FAN_DIRECTION,
-                CAR_HVAC_FAN_DIRECTION_UNWRITABLE_STATES);
-        PROPERTY_ID_TO_UNWRITABLE_STATES.put(
+                });
+        propertyIdToUnwritableStates.put(
+                VehiclePropertyIds.EV_STOPPING_MODE, new int[] {EvStoppingMode.STATE_OTHER});
+        propertyIdToUnwritableStates.put(
+                VehiclePropertyIds.HVAC_FAN_DIRECTION, new int[] {CarHvacFanDirection.UNKNOWN});
+        propertyIdToUnwritableStates.put(
                 VehiclePropertyIds.WINDSHIELD_WIPERS_SWITCH,
-                WINDSHIELD_WIPERS_SWITCH_UNWRITABLE_STATES);
+                new int[] {WindshieldWipersSwitch.OTHER});
+        PROPERTY_ID_TO_UNWRITABLE_STATES = new ImmutableSparseArray<>(propertyIdToUnwritableStates);
     }
 
     private final FeatureFlags mFeatureFlags;
@@ -1067,13 +1043,13 @@ public class CarPropertyService extends ICarProperty.Stub
     @GuardedBy("mLock")
     private void updateSetOperationRecorderLocked(int propertyId, int areaId,
             CarPropertyServiceClient client) {
-        if (mSetOpClientByAreaIdByPropId.get(propertyId) != null) {
-            mSetOpClientByAreaIdByPropId.get(propertyId).put(areaId, client);
-        } else {
-            SparseArray<CarPropertyServiceClient> areaIdToClient = new SparseArray<>();
-            areaIdToClient.put(areaId, client);
+        SparseArray<CarPropertyServiceClient> areaIdToClient =
+                mSetOpClientByAreaIdByPropId.get(propertyId);
+        if (areaIdToClient == null) {
+            areaIdToClient = new SparseArray<>();
             mSetOpClientByAreaIdByPropId.put(propertyId, areaIdToClient);
         }
+        areaIdToClient.put(areaId, client);
     }
 
     // Clears map when client unregister for property.
@@ -1087,7 +1063,7 @@ public class CarPropertyService extends ICarProperty.Stub
             if (areaIdToClient == null) {
                 continue;
             }
-            List<Integer> areaIdsToRemove = new ArrayList<>();
+            IntArray areaIdsToRemove = new IntArray();
             for (int j = 0; j < areaIdToClient.size(); j++) {
                 if (client.equals(areaIdToClient.valueAt(j))) {
                     areaIdsToRemove.add(areaIdToClient.keyAt(j));
@@ -1110,7 +1086,8 @@ public class CarPropertyService extends ICarProperty.Stub
     // Implement PropertyHalListener interface
     @Override
     public void onPropertyChange(List<CarPropertyEvent> events) {
-        Map<CarPropertyServiceClient, List<CarPropertyEvent>> eventsToDispatch = new ArrayMap<>();
+        ArrayMap<CarPropertyServiceClient, List<CarPropertyEvent>> eventsToDispatch =
+                new ArrayMap<>();
         synchronized (mLock) {
             for (int i = 0; i < events.size(); i++) {
                 CarPropertyEvent event = events.get(i);
@@ -1128,9 +1105,10 @@ public class CarPropertyService extends ICarProperty.Stub
                 for (CarPropertyServiceClient client : clients) {
                     List<CarPropertyEvent> eventsForClient = eventsToDispatch.get(client);
                     if (eventsForClient == null) {
-                        eventsToDispatch.put(client, new ArrayList<CarPropertyEvent>());
+                        eventsForClient = new ArrayList<>();
+                        eventsToDispatch.put(client, eventsForClient);
                     }
-                    eventsToDispatch.get(client).add(event);
+                    eventsForClient.add(event);
                 }
             }
         }
@@ -1142,9 +1120,11 @@ public class CarPropertyService extends ICarProperty.Stub
         // the callback, we would call callback on an unregistered client which should be ok because
         // 'onEvent' is an async oneway callback that might be delivered after unregistration
         // anyway.
-        for (CarPropertyServiceClient client : eventsToDispatch.keySet()) {
+        for (int i = 0; i < eventsToDispatch.size(); i++) {
+            CarPropertyServiceClient client = eventsToDispatch.keyAt(i);
+            List<CarPropertyEvent> eventsForClient = eventsToDispatch.valueAt(i);
             try {
-                client.onEvent(eventsToDispatch.get(client));
+                client.onEvent(eventsForClient);
             } catch (RemoteException ex) {
                 // If we cannot send a record, it's likely the connection snapped. Let binder
                 // death handle the situation.
@@ -1157,15 +1137,16 @@ public class CarPropertyService extends ICarProperty.Stub
     public void onPropertySetError(int property, int areaId, int errorCode) {
         CarPropertyServiceClient lastOperatedClient = null;
         synchronized (mLock) {
-            if (mSetOpClientByAreaIdByPropId.get(property) != null
-                    && mSetOpClientByAreaIdByPropId.get(property).get(areaId) != null) {
-                lastOperatedClient = mSetOpClientByAreaIdByPropId.get(property).get(areaId);
-            } else {
+            SparseArray<CarPropertyServiceClient> areaIdToClient =
+                    mSetOpClientByAreaIdByPropId.get(property);
+            if (areaIdToClient != null) {
+                lastOperatedClient = areaIdToClient.get(areaId);
+            }
+            if (lastOperatedClient == null) {
                 Slogf.e(TAG, "Can not find the client changed property ID: "
                         + VehiclePropertyIds.toString(property) + " in areaId: " + toAreaIdString(
                         property, areaId));
             }
-
         }
         if (lastOperatedClient != null) {
             try {
@@ -1251,7 +1232,7 @@ public class CarPropertyService extends ICarProperty.Stub
             }
             validateSetParameters(carPropertyValueToSet);
             if (request.isWaitForPropertyUpdate()) {
-                if (NOT_ALLOWED_WAIT_FOR_UPDATE_PROPERTIES.contains(propertyId)) {
+                if (ArrayUtils.contains(NOT_ALLOWED_WAIT_FOR_UPDATE_PROPERTIES, propertyId)) {
                     throw new IllegalArgumentException("Property: "
                             + propertyName + " must set waitForPropertyUpdate to false");
                 }
@@ -1275,7 +1256,7 @@ public class CarPropertyService extends ICarProperty.Stub
 
     @Override
     public int[] getSupportedNoReadPermPropIds(int[] propertyIds) {
-        List<Integer> noReadPermPropertyIds = new ArrayList<>();
+        IntArray noReadPermPropertyIds = new IntArray(propertyIds.length);
         for (int propertyId : propertyIds) {
             if (getCarPropertyConfig(propertyId) == null) {
                 // Not supported
@@ -1285,7 +1266,7 @@ public class CarPropertyService extends ICarProperty.Stub
                 noReadPermPropertyIds.add(propertyId);
             }
         }
-        return ArrayUtils.convertToIntArray(noReadPermPropertyIds);
+        return noReadPermPropertyIds.toArray();
     }
 
     @Override
@@ -1579,15 +1560,20 @@ public class CarPropertyService extends ICarProperty.Stub
 
         validateValueRange(carPropertyValue, carPropertyConfig);
 
-        if (PROPERTY_ID_TO_UNWRITABLE_STATES.contains(carPropertyConfig.getPropertyId())) {
-            Preconditions.checkArgument(!(PROPERTY_ID_TO_UNWRITABLE_STATES
-                            .get(carPropertyConfig.getPropertyId()).contains(valueToSet)),
-                    "setProperty: value to set: %s must not be an unwritable state value. - "
-                            + "property ID: %s area ID: %s unwritable states: %s",
-                    valueToSet,
-                    VehiclePropertyIds.toString(carPropertyConfig.getPropertyId()),
-                    toAreaIdString(carPropertyConfig.getPropertyId(), areaId),
-                    PROPERTY_ID_TO_UNWRITABLE_STATES.get(carPropertyConfig.getPropertyId()));
+        int[] unwritableStates =
+                PROPERTY_ID_TO_UNWRITABLE_STATES.get(carPropertyConfig.getPropertyId());
+        if (unwritableStates != null && valueToSet instanceof Integer) {
+            if (ArrayUtils.contains(unwritableStates, (int) valueToSet)) {
+                throw new IllegalArgumentException(
+                        "setProperty: value to set: "
+                                + valueToSet
+                                + " must not be an unwritable state value. - property ID: "
+                                + VehiclePropertyIds.toString(carPropertyConfig.getPropertyId())
+                                + " area ID: "
+                                + toAreaIdString(carPropertyConfig.getPropertyId(), areaId)
+                                + " unwritable states: "
+                                + Arrays.toString(unwritableStates));
+            }
         }
     }
 
