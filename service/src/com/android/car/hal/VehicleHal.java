@@ -1342,54 +1342,65 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
     @Override
     public void onPropertyEvent(List<HalPropValue> propValues) {
         // Note that this function runs from a binder thread and should not do heavy works.
-        Binder.clearCallingIdentity();
-
-        handleOnPropertyEvent(propValues);
+        long token = Binder.clearCallingIdentity();
+        try {
+            handleOnPropertyEvent(propValues);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
     }
 
     @Override
     public void onInjectionPropertyEvent(List<HalPropValue> propValues) {
         // Note that this function runs from a binder thread and should not do heavy works.
-        Binder.clearCallingIdentity();
-
-        dispatchPropertyEvents(propValues);
+        long token = Binder.clearCallingIdentity();
+        try {
+            dispatchPropertyEvents(propValues);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
     }
 
     @Override
     public void onPropertySetError(List<VehiclePropError> errors) {
         // Note that this function runs from a binder thread and should not do heavy works.
-        Binder.clearCallingIdentity();
-
-        var filteredErrors = maybeFilterItemsForInjectionMode(errors,
-                (VehiclePropError err) -> err.propId);
-        if (filteredErrors.isEmpty()) {
-            Slogf.d(CarLog.TAG_HAL, "All onPropertySetError events filtered: %s",
-                    Arrays.toString(errors.toArray()));
-            return;
-        }
-        var dispatchList = new PropertySetErrorDispatchList();
-        var propertyHandlers = mPropertyHandlersRef.get();
-        for (int i = 0; i < filteredErrors.size(); i++) {
-            VehiclePropError error = filteredErrors.get(i);
-            int errorCode = error.errorCode;
-            int propId = error.propId;
-            int areaId = error.areaId;
-            Slogf.w(CarLog.TAG_HAL, "onPropertySetError, errorCode: %d, prop: 0x%x, area: 0x%x",
-                    errorCode, propId, areaId);
-            if (propId == VehicleProperty.INVALID) {
-                continue;
+        long token = Binder.clearCallingIdentity();
+        try {
+            var filteredErrors = maybeFilterItemsForInjectionMode(errors,
+                    (VehiclePropError err) -> err.propId);
+            if (filteredErrors.isEmpty()) {
+                if (DBG) {
+                    Slogf.d(CarLog.TAG_HAL, "All onPropertySetError events filtered: %s",
+                            Arrays.toString(errors.toArray()));
+                }
+                return;
             }
-            HalServiceBase service = propertyHandlers.get(propId);
-            if (service == null) {
-                Slogf.e(CarLog.TAG_HAL,
-                        "onPropertySetError: HalService not found for prop: 0x%x", propId);
-                continue;
+            var dispatchList = new PropertySetErrorDispatchList();
+            var propertyHandlers = mPropertyHandlersRef.get();
+            for (int i = 0; i < filteredErrors.size(); i++) {
+                VehiclePropError error = filteredErrors.get(i);
+                int errorCode = error.errorCode;
+                int propId = error.propId;
+                int areaId = error.areaId;
+                Slogf.w(CarLog.TAG_HAL, "onPropertySetError, errorCode: %d, prop: 0x%x, area: 0x%x",
+                        errorCode, propId, areaId);
+                if (propId == VehicleProperty.INVALID) {
+                    continue;
+                }
+                HalServiceBase service = propertyHandlers.get(propId);
+                if (service == null) {
+                    Slogf.e(CarLog.TAG_HAL,
+                            "onPropertySetError: HalService not found for prop: 0x%x", propId);
+                    continue;
+                }
+
+                dispatchList.addEvent(service, error);
             }
 
-            dispatchList.addEvent(service, error);
+            dispatchList.dispatchToClients();
+        } finally {
+            Binder.restoreCallingIdentity(token);
         }
-
-        dispatchList.dispatchToClients();
     }
 
     /**

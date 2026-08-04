@@ -993,8 +993,11 @@ public class CarPropertyManager extends CarManagerBase {
     private static void runOnExecutor(Executor executor, Runnable runnable) {
         // Must clear binder identity before running client executor.
         long token = Binder.clearCallingIdentity();
-        executor.execute(runnable);
-        Binder.restoreCallingIdentity(token);
+        try {
+            executor.execute(runnable);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
     }
 
     /**
@@ -3936,8 +3939,12 @@ public class CarPropertyManager extends CarManagerBase {
 
         // This might be invoked from a binder thread (CarPropertyEventListenerToService.onEvent),
         // so we must clear calling identity before calling client executor.
-        Binder.clearCallingIdentity();
-        eventsDispatchList.dispatchToClients();
+        long token = Binder.clearCallingIdentity();
+        try {
+            eventsDispatchList.dispatchToClients();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
     }
 
     private boolean registerSupportedValuesChangeCallbackInternal(int propertyId,
