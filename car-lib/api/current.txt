@@ -697,9 +697,12 @@ package android.car.drivingstate {
   }
 
   public final class CarUxRestrictionsManager {
-    method @Nullable public android.car.drivingstate.CarUxRestrictions getCurrentCarUxRestrictions();
-    method public void registerListener(@NonNull android.car.drivingstate.CarUxRestrictionsManager.OnUxRestrictionsChangedListener);
-    method public void unregisterListener();
+    method @Deprecated @Nullable public android.car.drivingstate.CarUxRestrictions getCurrentCarUxRestrictions();
+    method @FlaggedApi("android.car.feature.enable_car_uxre_per_root_task") @Nullable public android.car.drivingstate.CarUxRestrictions getCurrentCarUxRestrictions(@NonNull @UiContext android.content.Context);
+    method @Deprecated public void registerListener(@NonNull android.car.drivingstate.CarUxRestrictionsManager.OnUxRestrictionsChangedListener);
+    method @FlaggedApi("android.car.feature.enable_car_uxre_per_root_task") public void registerListenerForUiContext(@NonNull @UiContext android.content.Context, @NonNull java.util.concurrent.Executor, @NonNull android.car.drivingstate.CarUxRestrictionsManager.OnUxRestrictionsChangedListener);
+    method @Deprecated public void unregisterListener();
+    method @FlaggedApi("android.car.feature.enable_car_uxre_per_root_task") public void unregisterListenerForUiContext(@NonNull android.car.drivingstate.CarUxRestrictionsManager.OnUxRestrictionsChangedListener);
   }
 
   public static interface CarUxRestrictionsManager.OnUxRestrictionsChangedListener {

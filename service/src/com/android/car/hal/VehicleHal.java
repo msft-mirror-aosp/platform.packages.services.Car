@@ -284,14 +284,12 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
             DispatchList<HalServiceBase, VehiclePropError> {
         @Override
         protected void dispatchToClient(HalServiceBase service, List<VehiclePropError> events) {
-            // Copy to make sure events are not modified.
-            var eventsCopy = List.copyOf(events);
             var executor = getExecutorForService(service);
             if (executor == null) {
                 return;
             }
             executor.execute(() -> {
-                service.onPropertySetError(eventsCopy);
+                service.onPropertySetError(events);
             });
         }
     }
@@ -308,14 +306,12 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
             DispatchList<HalServiceBase, HalPropValue> {
         @Override
         protected void dispatchToClient(HalServiceBase service, List<HalPropValue> events) {
-            // Copy to make sure events are not modified.
-            var eventsCopy = List.copyOf(events);
             var executor = getExecutorForService(service);
             if (executor == null) {
                 return;
             }
             executor.execute(() -> {
-                service.onHalEvents(eventsCopy);
+                service.onHalEvents(events);
             });
         }
     }
@@ -472,8 +468,10 @@ public class VehicleHal implements VehicleHalCallback, CarSystemService {
     private void handleOnPropertyEvent(List<HalPropValue> propValues) {
         var filteredPropValues = maybeHandleRecordingAndInjection(propValues);
         if (filteredPropValues.isEmpty()) {
-            Slogf.d(CarLog.TAG_HAL, "All onPropertyEvent properties filtered: %s",
-                    Arrays.toString(propValues.toArray()));
+            if (DBG) {
+                Slogf.d(CarLog.TAG_HAL, "All onPropertyEvent properties filtered: %s",
+                        Arrays.toString(propValues.toArray()));
+            }
             return;
         }
         dispatchPropertyEvents(filteredPropValues);

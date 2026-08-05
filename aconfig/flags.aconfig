@@ -498,3 +498,11 @@ flag {
     purpose: PURPOSE_BUGFIX
   }
 }
+
+# Per-Root-Task UxRe
+flag {
+    name: "enable_car_uxre_per_root_task"
+    namespace: "car_framework"
+    description: "Enables Per-Root-Task UX restrictions."
+    bug: "462468821"
+}

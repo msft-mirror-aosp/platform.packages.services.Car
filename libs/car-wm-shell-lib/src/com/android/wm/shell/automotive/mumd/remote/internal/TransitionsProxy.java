@@ -74,6 +74,7 @@ public class TransitionsProxy extends Transitions {
             @ShellMainThread ShellExecutor mainExecutor,
             @ShellMainThread Handler mainHandler,
             @ShellAnimationThread ShellExecutor animExecutor,
+            @ShellAnimationThread Handler animHandler,
             @NonNull TransitionLeashManager transitionLeashManager,
             @NonNull RootTaskDisplayAreaOrganizer rootTDAOrganizer,
             @NonNull HomeTransitionObserver homeTransitionObserver,
@@ -82,7 +83,7 @@ public class TransitionsProxy extends Transitions {
             CarWmShellProxy proxy) {
         super(context, shellInit, shellCommandHandler, shellController, organizer, pool,
                 displayController, displayInsetsController, mainExecutor, mainHandler, animExecutor,
-                transitionLeashManager, rootTDAOrganizer, homeTransitionObserver,
+                animHandler, transitionLeashManager, rootTDAOrganizer, homeTransitionObserver,
                 focusTransitionObserver, desktopTasksController);
         mProxy = proxy;
     }

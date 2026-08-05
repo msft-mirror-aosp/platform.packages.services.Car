@@ -1469,7 +1469,6 @@
         <activity android:name="com.android.settings.supervision.credentialmanagement.SupervisionPinManagementActivity"
             android:enabled="false"
             android:exported="false"
-            android:featureFlag="android.app.supervision.flags.enable_supervision_settings_ui_updates"
             tools:node="merge"
             tools:replace="android:exported">
             <intent-filter tools:node="removeAll"/>
@@ -3503,6 +3502,16 @@
             android:enabled="false"
             android:exported="false"
             android:featureFlag="android.provider.new_default_account_api_enabled"
+            tools:node="merge"
+            tools:replace="android:exported, android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
+            android:name="com.android.settings.Settings$ManageContactsActivity"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="android.permission.flags.manage_contacts_permission_enabled"
             tools:node="merge"
             tools:replace="android:exported, android:enabled">
             <intent-filter tools:node="removeAll"/>

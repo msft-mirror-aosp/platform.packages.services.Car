@@ -35,7 +35,9 @@ import android.car.drivingstate.CarUxRestrictionsConfiguration;
 import android.car.drivingstate.CarUxRestrictionsConfiguration.Builder;
 import android.car.drivingstate.CarUxRestrictionsConfiguration.DrivingStateRestrictions;
 import android.car.extendedapitest.testbase.CarLessApiTestBase;
+import android.car.feature.Flags;
 import android.os.Parcel;
+import android.platform.test.annotations.EnableFlags;
 import android.util.JsonReader;
 import android.util.JsonWriter;
 
@@ -92,6 +94,29 @@ public final class CarUxRestrictionsConfigurationTest extends CarLessApiTestBase
                         .setRestrictions(UX_RESTRICTIONS_FULLY_RESTRICTED)
                         .setSpeedRange(new Builder.SpeedRange(1f, MAX_SPEED)))
                 .build();
+    }
+
+    /**
+     * Tests that the builder automatically infers the correct semantic RestrictionScope
+     * based on the presence of a target root task name.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testSemanticRestrictionScopeInference() {
+        CarUxRestrictionsConfiguration displayConfig =
+                new CarUxRestrictionsConfiguration.Builder().build();
+        assertThat(displayConfig.getRestrictionScope())
+                .isEqualTo(CarUxRestrictionsConfiguration.RESTRICTION_SCOPE_DISPLAY);
+        assertThat(displayConfig.isDisplayScoped()).isTrue();
+        assertThat(displayConfig.isRootTaskScoped()).isFalse();
+
+        CarUxRestrictionsConfiguration rootTaskConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setRootTaskName("TEST_ROOT_TASK").build();
+        assertThat(rootTaskConfig.getRestrictionScope())
+                .isEqualTo(CarUxRestrictionsConfiguration.RESTRICTION_SCOPE_ROOT_TASK);
+        assertThat(rootTaskConfig.isRootTaskScoped()).isTrue();
+        assertThat(rootTaskConfig.isDisplayScoped()).isFalse();
     }
 
     @Test
@@ -488,7 +513,6 @@ public final class CarUxRestrictionsConfigurationTest extends CarLessApiTestBase
                 new JsonReader(new StringReader(v1LegacyJsonFormat)), /* schemaVersion= */ 1);
         assertThat(deserialized).isEqualTo(expectedConfig);
     }
-
 
     @Test
     public void testJsonSerialization_ReadUnsupportedVersion_ThrowsException() throws Exception {
@@ -892,19 +916,7 @@ public final class CarUxRestrictionsConfigurationTest extends CarLessApiTestBase
                         .setMode(UX_RESTRICTION_MODE_PASSENGER)
                         .setSpeedRange(new Builder.SpeedRange(0f, 5f)))
                 .build();
-        Parcel parcel = Parcel.obtain();
-        try {
-            config.writeToParcel(parcel, 0);
-
-            // Reset parcel data position for reading.
-            parcel.setDataPosition(0);
-
-            CarUxRestrictionsConfiguration deserialized =
-                    CarUxRestrictionsConfiguration.CREATOR.createFromParcel(parcel);
-            assertThat(config).isEqualTo(deserialized);
-        } finally {
-            parcel.recycle();
-        }
+        verifyConfigThroughParcelSerialization(config);
     }
 
     @Test
@@ -927,21 +939,7 @@ public final class CarUxRestrictionsConfigurationTest extends CarLessApiTestBase
                         .setMode(UX_RESTRICTION_MODE_PASSENGER)
                         .setSpeedRange(new Builder.SpeedRange(0f, 5f)))
                 .build();
-        Parcel parcel = Parcel.obtain();
-        try {
-            config.writeToParcel(parcel, 0);
-
-            // Reset parcel data position for reading.
-            parcel.setDataPosition(0);
-
-            CarUxRestrictionsConfiguration deserialized =
-                    CarUxRestrictionsConfiguration.CREATOR.createFromParcel(parcel);
-            expectWithMessage("UxR config with display config serialize/deserialize")
-                    .that(config)
-                    .isEqualTo(deserialized);
-        } finally {
-            parcel.recycle();
-        }
+        verifyConfigThroughParcelSerialization(config);
     }
 
     @Test
@@ -956,20 +954,10 @@ public final class CarUxRestrictionsConfigurationTest extends CarLessApiTestBase
                         new DrivingStateRestrictions().setRestrictions(
                                 UX_RESTRICTIONS_FULLY_RESTRICTED))
                 .build();
-        Parcel parcel = Parcel.obtain();
-        try {
-            config.writeToParcel(parcel, 0);
+        CarUxRestrictionsConfiguration deserialized =
+                verifyConfigThroughParcelSerialization(config);
 
-            // Reset parcel data position for reading.
-            parcel.setDataPosition(0);
-
-            CarUxRestrictionsConfiguration deserialized =
-                    CarUxRestrictionsConfiguration.CREATOR.createFromParcel(parcel);
-            assertThat(config).isEqualTo(deserialized);
-            assertThat(deserialized.getPhysicalPort()).isNull();
-        } finally {
-            parcel.recycle();
-        }
+        assertThat(deserialized.getPhysicalPort()).isNull();
     }
 
     /**
@@ -988,6 +976,90 @@ public final class CarUxRestrictionsConfigurationTest extends CarLessApiTestBase
             CarUxRestrictionsConfiguration deserialized = CarUxRestrictionsConfiguration.readJson(
                     reader, schemaVersion);
             assertThat(deserialized).isEqualTo(config);
+        }
+    }
+
+    /**
+     * Verifies that the builder successfully assigns the root task name and that it is properly
+     * initialized in the final configuration.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testConstruction_withRootTaskName() {
+        CarUxRestrictionsConfiguration config =
+                new Builder().setRootTaskName("TEST_ROOT_TASK_NAME_1").build();
+        assertThat(config.getRootTaskName()).isEqualTo("TEST_ROOT_TASK_NAME_1");
+    }
+
+    /**
+     * Verifies that the root task name is preserved when the configuration is parceled and
+     * unparceled.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testParcelableConfiguration_withRootTaskName() {
+        CarUxRestrictionsConfiguration config =
+                new Builder()
+                        .setRootTaskName("TEST_ROOT_TASK_NAME_1")
+                        .setMaxStringLength(/* maxStringLength= */ 1)
+                        .setMaxCumulativeContentItems(/* maxCumulativeContentItems= */ 1)
+                        .setMaxContentDepth(/* maxContentDepth= */ 1)
+                        .setUxRestrictions(
+                                DRIVING_STATE_PARKED,
+                                new DrivingStateRestrictions()
+                                        .setRestrictions(UX_RESTRICTIONS_FULLY_RESTRICTED))
+                        .build();
+        CarUxRestrictionsConfiguration deserialized =
+                verifyConfigThroughParcelSerialization(config);
+
+        assertThat(deserialized.getRootTaskName()).isEqualTo("TEST_ROOT_TASK_NAME_1");
+    }
+
+    /**
+     * Verifies that the root task name is correctly serialized and deserialized via JSON.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testJsonSerialization_withRootTaskName() throws Exception {
+        CarUxRestrictionsConfiguration config =
+                new Builder()
+                        .setRootTaskName("TEST_ROOT_TASK_NAME_1")
+                        .setMaxStringLength(/* maxStringLength= */ 1)
+                        .setMaxCumulativeContentItems(/* maxCumulativeContentItems= */ 1)
+                        .setMaxContentDepth(/* maxContentDepth= */ 1)
+                        .setUxRestrictions(DRIVING_STATE_MOVING, new DrivingStateRestrictions())
+                        .build();
+
+        verifyConfigThroughJsonSerialization(config, /* schemaVersion= */ 2);
+    }
+
+    /**
+     * Verifies that configurations with differing root task names evaluate as unequal.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testConfigurationEquals_DifferentRootTaskName() {
+        CarUxRestrictionsConfiguration one =
+                new Builder().setRootTaskName("TEST_ROOT_TASK_NAME_1").build();
+        CarUxRestrictionsConfiguration other =
+                new Builder().setRootTaskName("TEST_ROOT_TASK_NAME_2").build();
+        boolean result = one.equals(other);
+
+        assertThat(result).isFalse();
+    }
+
+    private CarUxRestrictionsConfiguration verifyConfigThroughParcelSerialization(
+            CarUxRestrictionsConfiguration config) {
+        Parcel parcel = Parcel.obtain();
+        try {
+            config.writeToParcel(parcel, 0);
+            parcel.setDataPosition(0);
+            CarUxRestrictionsConfiguration deserialized =
+                    CarUxRestrictionsConfiguration.CREATOR.createFromParcel(parcel);
+            assertThat(deserialized).isEqualTo(config);
+            return deserialized;
+        } finally {
+            parcel.recycle();
         }
     }
 }
