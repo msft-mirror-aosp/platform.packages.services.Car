@@ -41,4 +41,6 @@ interface ICarUxRestrictionsManager {
     // 9 removed. int getMappedPhysicalDisplayOfVirtualDisplay(int displayId) = 9;
     boolean setRestrictionMode(String mode) = 10;
     String getRestrictionMode() = 11;
+    void registerUxRestrictionsChangeListenerForTask(in ICarUxRestrictionsChangeListener listener, int taskId) = 12;
+    CarUxRestrictions getCurrentUxRestrictionsForTask(int taskId) = 13;
 }
