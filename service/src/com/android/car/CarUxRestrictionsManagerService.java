@@ -178,54 +178,16 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
 
     private final Object mLock = new Object();
 
-    // DisplayIdentifier identifies a display by the combination of occupant zone id and display
-    // type.
-    private static final class DisplayIdentifier {
-        public final int occupantZoneId;
-        public final int displayType;
-        private int mHashCode;
-
-        DisplayIdentifier(int occupantZoneId, int displayType) {
-            this.displayType = displayType;
-            this.occupantZoneId = occupantZoneId;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) {
-                return true;
-            }
-            if (o == null || !(o instanceof DisplayIdentifier)) {
-                return false;
-            }
-            DisplayIdentifier that = (DisplayIdentifier) o;
-            return occupantZoneId == that.occupantZoneId
-                && displayType == that.displayType;
-        }
-
-        @Override
-        public int hashCode() {
-            if (mHashCode == 0) {
-                mHashCode = Objects.hash(occupantZoneId, displayType);
-            }
-            return mHashCode;
-        }
-
-        @Override
-        public String toString() {
-            return "{occupantZoneId=" + occupantZoneId + " displayType="
-                    + Integer.toHexString(displayType) + "}";
-        }
-    }
 
     // In memory representation of Ux Restrictions config, key'ed by DisplayIdentifier
     // (occupant zone id, display type).
     @GuardedBy("mLock")
-    private Map<DisplayIdentifier, CarUxRestrictionsConfiguration> mCarUxRestrictionsConfigurations;
+    private Map<DisplayIdentifier, CarUxRestrictionsConfiguration>
+            mCarUxRestrictionsConfigsForDisplay;
 
     // Current Ux Restrictions, key'ed by logical display id.
     @GuardedBy("mLock")
-    private SparseArray<CarUxRestrictions> mCurrentUxRestrictions;
+    private SparseArray<CarUxRestrictions> mCurrentUxRestrictionsForDisplay;
 
     @GuardedBy("mLock")
     private String mRestrictionMode = UX_RESTRICTION_MODE_BASELINE;
@@ -292,18 +254,19 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                                     Slogf.d(TAG, "Populating UxR for display %d", displayId);
                                 }
                                 // UxR will be updated in initializeUxRestrictions below.
-                                mCurrentUxRestrictions.put(displayId, unrestrictedRestrictions);
+                                mCurrentUxRestrictionsForDisplay.put(
+                                        displayId, unrestrictedRestrictions);
                             }
                         }
                         // Remove UxR for removed displays from
-                        // mCurrentUxRestrictions.
+                        // mCurrentUxRestrictionsForDisplay.
                         for (int i = 0; i < mDisplayIds.size(); i++) {
                             int displayId = mDisplayIds.get(i);
                             if (updatedDisplayIds.indexOf(displayId) == -1) {
                                 if (DBG) {
                                     Slogf.d(TAG, "Removing UxR for display %d", displayId);
                                 }
-                                mCurrentUxRestrictions.remove(displayId);
+                                mCurrentUxRestrictionsForDisplay.remove(displayId);
                             }
                         }
 
@@ -344,7 +307,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             initDisplayIdsLocked();
 
             // If getCurrentUxRestrictions() is called before init(), null will be returned.
-            mCurrentUxRestrictions = new SparseArray<>(8);
+            mCurrentUxRestrictionsForDisplay = new SparseArray<>(8);
 
             // Unrestricted until driving state information is received. During boot up, we don't
             // want everything to be blocked until data is available from CarPropertyManager.
@@ -353,12 +316,12 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             CarUxRestrictions unrestrictedRestrictions = createUnrestrictedRestrictions();
             for (int i = 0; i < mDisplayIds.size(); i++) {
                 int displayId = mDisplayIds.get(i);
-                mCurrentUxRestrictions.put(displayId, unrestrictedRestrictions);
+                mCurrentUxRestrictionsForDisplay.put(displayId, unrestrictedRestrictions);
             }
 
             // Load the prod config, or if there is a staged one, promote that first only if the
             // current driving state, as provided by the driving state service, is parked.
-            mCarUxRestrictionsConfigurations = convertToMapLocked(loadConfig());
+            mCarUxRestrictionsConfigsForDisplay = convertToMapLocked(loadConfig());
         }
 
         // Subscribe to driving state changes.
@@ -383,7 +346,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         CarServiceUtils.assertPermission(mContext,
                 Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION);
         synchronized (mLock) {
-            return new ArrayList<>(mCarUxRestrictionsConfigurations.values());
+            return new ArrayList<>(mCarUxRestrictionsConfigsForDisplay.values());
         }
     }
 
@@ -572,7 +535,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             Slogf.d(TAG, "getCurrentUxRestrictions: display id %d", displayId);
         }
         synchronized (mLock) {
-            if (mCurrentUxRestrictions == null) {
+            if (mCurrentUxRestrictionsForDisplay == null) {
                 Slogf.wtf(TAG, "getCurrentUxRestrictions() called before init()");
                 return null;
             }
@@ -581,7 +544,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 Slogf.d(TAG, "Returning unrestricted UX Restriction due to setting");
                 return createUnrestrictedRestrictions();
             }
-            restrictions = mCurrentUxRestrictions.get(displayId);
+            restrictions = mCurrentUxRestrictionsForDisplay.get(displayId);
         }
 
         if (restrictions == null) {
@@ -678,7 +641,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         Set<String> modes = new HashSet<>();
         Collection<CarUxRestrictionsConfiguration> configs;
         synchronized (mLock) {
-            configs = mCarUxRestrictionsConfigurations.values();
+            configs = mCarUxRestrictionsConfigsForDisplay.values();
         }
 
         for (CarUxRestrictionsConfiguration config : configs) {
@@ -890,16 +853,16 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             writer.increaseIndent();
             BinderHelper.dumpRemoteCallbackList(mUxRClients, writer);
             writer.decreaseIndent();
-            for (int i = 0; i < mCurrentUxRestrictions.size(); i++) {
-                writer.printf("Display id: %d UXR: %s\n", mCurrentUxRestrictions.keyAt(i),
-                        mCurrentUxRestrictions.valueAt(i));
+            for (int i = 0; i < mCurrentUxRestrictionsForDisplay.size(); i++) {
+                writer.printf("Display id: %d UXR: %s\n", mCurrentUxRestrictionsForDisplay.keyAt(i),
+                        mCurrentUxRestrictionsForDisplay.valueAt(i));
             }
             if (isDebugBuild()) {
                 writer.println("mUxRChangeBroadcastEnabled? " + mUxRChangeBroadcastEnabled);
             }
             writer.println("UX Restriction configurations:");
             for (CarUxRestrictionsConfiguration config :
-                    mCarUxRestrictionsConfigurations.values()) {
+                    mCarUxRestrictionsConfigsForDisplay.values()) {
                 config.dump(writer);
             }
             writer.println("UX Restriction change log:");
@@ -1027,10 +990,10 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     @GuardedBy("mLock")
     private void handleDispatchUxRestrictionsLocked(@CarDrivingState int currentDrivingState,
             @FloatRange(from = 0f) float speed, IntArray displayIds) {
-        Objects.requireNonNull(mCarUxRestrictionsConfigurations,
-                "mCarUxRestrictionsConfigurations must be initialized");
-        Objects.requireNonNull(mCurrentUxRestrictions,
-                "mCurrentUxRestrictions must be initialized");
+        Objects.requireNonNull(mCarUxRestrictionsConfigsForDisplay,
+                "mCarUxRestrictionsConfigsForDisplay must be initialized");
+        Objects.requireNonNull(mCurrentUxRestrictionsForDisplay,
+                "mCurrentUxRestrictionsForDisplay must be initialized");
 
         if (isDebugBuild() && !mUxRChangeBroadcastEnabled) {
             Slogf.d(TAG, "Not dispatching UX Restriction due to setting");
@@ -1066,7 +1029,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                             "handleDispatchUxRestrictionsLocked: mapped display id %d to"
                             + " DisplayIdentifier %s", displayId, displayIdentifier);
                 }
-                CarUxRestrictionsConfiguration config = mCarUxRestrictionsConfigurations.get(
+                CarUxRestrictionsConfiguration config = mCarUxRestrictionsConfigsForDisplay.get(
                         displayIdentifier);
                 if (config == null) {
                     Slogf.w(TAG,
@@ -1081,13 +1044,14 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 }
             }
 
-            if (!mCurrentUxRestrictions.contains(displayId)) {
+            if (!mCurrentUxRestrictionsForDisplay.contains(displayId)) {
                 // This should never happen.
                 Slogf.wtf(TAG, "handleDispatchUxRestrictionsLocked: Unrecognized display %d:"
                         + " in new UxR", displayId);
                 continue;
             }
-            CarUxRestrictions currentUxRestrictions = mCurrentUxRestrictions.get(displayId);
+            CarUxRestrictions currentUxRestrictions =
+                    mCurrentUxRestrictionsForDisplay.get(displayId);
             if (DBG) {
                 Slogf.d(TAG, "Display id %d\tDO old->new: %b -> %b", displayId,
                         currentUxRestrictions.isRequiresDistractionOptimization(),
@@ -1101,7 +1065,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                     Slogf.d(TAG, "Updating UxR on display %d", displayId);
                 }
                 // Update UxR for displayId in place.
-                mCurrentUxRestrictions.put(displayId, uxRestrictions);
+                mCurrentUxRestrictionsForDisplay.put(displayId, uxRestrictions);
                 // Ignore dispatching if the restrictions have not changed.
                 displaysToDispatch.add(displayId);
                 updatedUxRestrictions.put(displayId, uxRestrictions);
