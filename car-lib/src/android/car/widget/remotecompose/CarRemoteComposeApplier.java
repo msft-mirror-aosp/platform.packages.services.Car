@@ -26,8 +26,6 @@ import android.car.widget.remotecompose.support.CarPropertySupport;
 import android.car.widget.remotecompose.support.OemTokenSupport;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -67,27 +65,13 @@ public final class CarRemoteComposeApplier {
         return new CarRemoteComposeContextWrapper(baseContext, providerPackage);
     }
 
-    // TODO(b/538688300): Clean up this wrapper once oem-token-lib preserves UI context.
     private static final class CarRemoteComposeContextWrapper extends ContextWrapper {
-        private final Context mBaseOrig;
         private final String mProviderPackage;
         private LayoutInflater mInflater;
 
         CarRemoteComposeContextWrapper(Context base, String providerPackage) {
-            super(base.isUiContext() ? base : base.createConfigurationContext(
-                    new Configuration(base.getResources().getConfiguration())));
-            mBaseOrig = base;
+            super(base);
             mProviderPackage = providerPackage;
-        }
-
-        @Override
-        public Resources getResources() {
-            return mBaseOrig.getResources();
-        }
-
-        @Override
-        public Resources.Theme getTheme() {
-            return mBaseOrig.getTheme();
         }
 
         @Override
