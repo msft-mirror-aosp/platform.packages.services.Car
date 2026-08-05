@@ -49,6 +49,7 @@ import static com.google.common.truth.Truth.assertWithMessage;
 
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -2423,6 +2424,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    // Test that creating a standard secondary user does NOT remove app install/uninstall
+    // restrictions.
     public void testCreateUser_success() throws Exception {
         mockExistingUsersAndCurrentUser(mAdminUser);
         int userId = 300;
@@ -2457,9 +2460,16 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         verify(mMockedUserManager, never()).createGuest(any(Context.class));
         verifyNoUserRemoved();
         assertNoHalUserRemoval();
+
+        ExtendedMockito.verify(
+                () -> UserManagerHelper.setUserRestriction(any(), anyString(), anyBoolean(), any()),
+                never());
     }
 
     @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    // Test that creating a non-ephemeral guest user (which behaves as a slim profile)
+    // successfully removes app install/uninstall restrictions.
     public void testCreateUser_guest_success() throws Exception {
         mockExistingUsersAndCurrentUser(mAdminUser);
         int userId = mGuestUserId;
@@ -2496,6 +2506,13 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         verify(mMockedUserManager, never()).createUser(anyString(), anyString(), anyInt());
         verifyNoUserRemoved();
         assertNoHalUserRemoval();
+
+        ExtendedMockito.verify(() -> UserManagerHelper.setUserRestriction(
+                eq(mMockedUserManager), eq(UserManager.DISALLOW_INSTALL_APPS),
+                eq(false), eq(newUser)));
+        ExtendedMockito.verify(() -> UserManagerHelper.setUserRestriction(
+                eq(mMockedUserManager), eq(UserManager.DISALLOW_UNINSTALL_APPS),
+                eq(false), eq(newUser)));
     }
 
     @Test
@@ -2658,6 +2675,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    // Test that creating a standard ephemeral guest user does NOT remove app install/uninstall
+    // restrictions.
     public void testCreateUser_guest_successWithEphemeralFlag() throws Exception {
         mockExistingUsersAndCurrentUser(mAdminUser);
         int userId = mGuestUserId;
@@ -2675,10 +2694,19 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         CreateUserRequest request = requestCaptor.getValue();
         assertThat(request.newUserName).isEqualTo("guest");
         assertThat(request.newUserInfo.userId).isEqualTo(userId);
+
+        ExtendedMockito.verify(
+                () -> UserManagerHelper.setUserRestriction(any(), anyString(), anyBoolean(), any()),
+                never());
     }
 
     @Test
     @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    // Test that createSlimProfile successfully creates a non-ephemeral guest user (slim profile)
+    // even when the default guest user configuration
+    // (config_carUserDefaultGuestEphemeral) is disabled.
+    // Also verifies that app install/uninstall restrictions are dynamically removed for the
+    // slim profile.
     public void testCreateSlimProfile_success_whenCarUserDefaultGuestEphemeralDisabled()
             throws Exception {
         doReturn(false).when(mMockedResources).getBoolean(
@@ -2704,10 +2732,22 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
                 .that(request.newUserInfo.flags
                         & android.hardware.automotive.vehicle.UserInfo.USER_FLAG_EPHEMERAL)
                 .isEqualTo(0);
+
+        ExtendedMockito.verify(() -> UserManagerHelper.setUserRestriction(
+                eq(mMockedUserManager), eq(UserManager.DISALLOW_INSTALL_APPS),
+                eq(false), eq(expectedUser)));
+        ExtendedMockito.verify(() -> UserManagerHelper.setUserRestriction(
+                eq(mMockedUserManager), eq(UserManager.DISALLOW_UNINSTALL_APPS),
+                eq(false), eq(expectedUser)));
     }
 
     @Test
     @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    // Test that createSlimProfile successfully creates a non-ephemeral guest user (slim profile)
+    // even when the default guest user configuration
+    // (config_carUserDefaultGuestEphemeral) is enabled.
+    // Also verifies that app install/uninstall restrictions are dynamically removed for the
+    // slim profile.
     public void testCreateSlimProfile_success_whenCarUserDefaultGuestEphemeralEnabled()
             throws Exception {
         doReturn(true).when(mMockedResources).getBoolean(
@@ -2733,6 +2773,13 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
                 .that(request.newUserInfo.flags
                         & android.hardware.automotive.vehicle.UserInfo.USER_FLAG_EPHEMERAL)
                 .isEqualTo(0);
+
+        ExtendedMockito.verify(() -> UserManagerHelper.setUserRestriction(
+                eq(mMockedUserManager), eq(UserManager.DISALLOW_INSTALL_APPS),
+                eq(false), eq(expectedUser)));
+        ExtendedMockito.verify(() -> UserManagerHelper.setUserRestriction(
+                eq(mMockedUserManager), eq(UserManager.DISALLOW_UNINSTALL_APPS),
+                eq(false), eq(expectedUser)));
     }
 
     @Test
