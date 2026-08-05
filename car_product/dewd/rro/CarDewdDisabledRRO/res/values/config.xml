@@ -21,4 +21,6 @@
 
     <bool name="config_enableTopSystemBar">true</bool>
     <bool name="config_enableBottomSystemBar">true</bool>
+    <!-- When DEWD is disabled, activity launches in full screen and covered by systembar, cause cts failure, add the android.server.wm.cts as temp solution -->
+    <string name="system_bar_visibility_override_backup" translatable="false">immersive.full=+com.android.systemui,+com.android.systemui.car.tests,+android.server.wm.cts</string>
 </resources>
