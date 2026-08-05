@@ -1469,7 +1469,6 @@
         <activity android:name="com.android.settings.supervision.credentialmanagement.SupervisionPinManagementActivity"
             android:enabled="false"
             android:exported="false"
-            android:featureFlag="android.app.supervision.flags.enable_supervision_settings_ui_updates"
             tools:node="merge"
             tools:replace="android:exported">
             <intent-filter tools:node="removeAll"/>
