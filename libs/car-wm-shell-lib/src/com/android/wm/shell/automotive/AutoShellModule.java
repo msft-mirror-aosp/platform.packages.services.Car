@@ -33,6 +33,7 @@ import com.android.wm.shell.automotive.mumd.remote.RemoteAutoDecorManager;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoLayoutManager;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoTaskRepository;
 import com.android.wm.shell.automotive.mumd.remote.RemoteAutoTaskStackControllerImpl;
+import com.android.wm.shell.automotive.mumd.remote.internal.CarWmShellProxy;
 import com.android.wm.shell.automotive.mumd.remote.internal.CarWmShellProxyInjector;
 import com.android.wm.shell.automotive.mumd.remote.internal.RootTaskDisplayAreaOrganizerProxy;
 import com.android.wm.shell.automotive.mumd.remote.internal.ShellTaskOrganizerProxy;
@@ -51,8 +52,6 @@ import com.android.wm.shell.dagger.ShellCreateTriggerOverride;
 import com.android.wm.shell.dagger.WMSingleton;
 import com.android.wm.shell.shared.annotations.ShellMainThread;
 import com.android.wm.shell.transition.Transitions;
-
-import com.android.wm.shell.automotive.mumd.remote.internal.CarWmShellProxy;
 
 import dagger.Binds;
 import dagger.Lazy;
