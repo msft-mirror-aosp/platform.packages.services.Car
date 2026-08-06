@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 The Android Open Source Project
+ * Copyright (C) 2026 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -35,7 +35,6 @@ import com.android.wm.shell.automotive.CarWmShellTestCase
 import com.android.wm.shell.automotive.Flags.FLAG_ENABLE_ROOT_TASK_VISIBILITY_BARRIER
 import com.android.wm.shell.automotive.utility.TestRunningTaskInfoBuilder
 import com.android.wm.shell.automotive.utility.TestShellExecutor
-import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.ShellExecutor
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
@@ -52,14 +51,14 @@ import org.mockito.Mockito.`when` as whenever
 import org.mockito.kotlin.argumentCaptor
 
 /**
- * Unit tests for [AutoVisibilityBarrierController].
+ * Unit tests for [RootTaskLevelBarrierController].
  *
  * Build/Install/Run:
- *  atest CarWMShellUnitTests:AutoVisibilityBarrierControllerTest
+ *  atest CarWMShellUnitTests:RootTaskLevelBarrierControllerTest
  */
 @SmallTest
 @RunWith(AndroidTestingRunner::class)
-class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
+class RootTaskLevelBarrierControllerTest : CarWmShellTestCase() {
 
     @get:Rule val setFlagRules = SetFlagsRule()
 
@@ -67,37 +66,16 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     private lateinit var taskOrganizer: ShellTaskOrganizer
 
     @Mock
-    private lateinit var displayController: DisplayController
-
-    @Mock
     private lateinit var autoTaskRepository: AutoTaskRepository
 
     private val shellMainThread: ShellExecutor = TestShellExecutor()
 
-    private lateinit var controller: AutoVisibilityBarrierController
-
-    private val barrierTokenMap = mutableMapOf<Int, WindowContainerToken>()
+    private lateinit var controller: RootTaskLevelBarrierController
 
     @Before
     fun setUp() {
-        barrierTokenMap.clear()
-        whenever(autoTaskRepository.getBarrierToken(anyInt())).thenAnswer { invocation ->
-            barrierTokenMap[invocation.arguments[0] as Int]
-        }
-        whenever(autoTaskRepository.setBarrierToken(anyInt(), any())).thenAnswer { invocation ->
-            val displayId = invocation.arguments[0] as Int
-            val token = invocation.arguments[1] as WindowContainerToken
-            barrierTokenMap[displayId] = token
-            null
-        }
-        whenever(autoTaskRepository.removeBarrierToken(anyInt())).thenAnswer { invocation ->
-            barrierTokenMap.remove(invocation.arguments[0] as Int)
-            null
-        }
-
-        controller = AutoVisibilityBarrierController(
+        controller = RootTaskLevelBarrierController(
             taskOrganizer,
-            displayController,
             autoTaskRepository,
             shellMainThread
         )
@@ -110,7 +88,6 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
         controller.initialize()
 
         // Verify
-        verify(displayController).addDisplayWindowListener(controller)
         verify(autoTaskRepository).registerRootTaskStackListener(controller)
     }
 
@@ -121,94 +98,7 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
         controller.initialize()
 
         // Verify
-        verify(displayController).addDisplayWindowListener(controller)
         verify(autoTaskRepository, never()).registerRootTaskStackListener(any())
-    }
-
-    @Test
-    fun onDisplayAdded_createsBarrierTask() {
-        // Arrange
-        controller.initialize()
-
-        // Act
-        controller.onDisplayAdded(DEFAULT_DISPLAY)
-
-        // Verify
-        val params = argumentCaptor<TaskCreationParams>().let { paramsCaptor ->
-            verify(taskOrganizer).createTask(paramsCaptor.capture(), any())
-            paramsCaptor.firstValue
-        }
-        assertThat(params.displayId).isEqualTo(DEFAULT_DISPLAY)
-        assertThat(params.name).isEqualTo("visibility_barrier-display${DEFAULT_DISPLAY}")
-        assertThat(params.isVisibilityBarrier).isTrue()
-    }
-
-    @Test
-    fun onDisplayAdded_configuresBarrierTask() {
-        // Arrange
-        val taskId = 100
-        val leash = mock(SurfaceControl::class.java)
-        val taskInfo = createMockTaskInfo(DEFAULT_DISPLAY, taskId)
-        setupTaskOrganizerMock(taskInfo, leash)
-        controller.initialize()
-
-        // Act
-        controller.onDisplayAdded(DEFAULT_DISPLAY)
-
-        // Verify
-        verifyVisibilityBarrierConfiguration(taskInfo.token)
-        verify(autoTaskRepository).setBarrierToken(DEFAULT_DISPLAY, taskInfo.token)
-        assertThat(barrierTokenMap[DEFAULT_DISPLAY]).isEqualTo(taskInfo.token)
-    }
-
-    @Test
-    fun onDisplayRemoved_deletesBarrierTask() {
-        // Arrange
-        val taskId = 102
-        val leash = mock(SurfaceControl::class.java)
-        val taskInfo = createMockTaskInfo(DEFAULT_DISPLAY, taskId)
-        setupTaskOrganizerMock(taskInfo, leash)
-        controller.initialize()
-        controller.onDisplayAdded(DEFAULT_DISPLAY)
-
-        // Act
-        controller.onDisplayRemoved(DEFAULT_DISPLAY)
-
-        // Verify
-        verify(taskOrganizer).deleteTask(taskInfo.token)
-        verify(autoTaskRepository).removeBarrierToken(DEFAULT_DISPLAY)
-        assertThat(barrierTokenMap[DEFAULT_DISPLAY]).isNull()
-    }
-
-    @Test
-    fun onTaskVanished_removesBarrierFromMap() {
-        // Arrange
-        val taskId = 103
-        val leash = mock(SurfaceControl::class.java)
-        val taskInfo = createMockTaskInfo(DEFAULT_DISPLAY, taskId)
-        val listener = setupTaskOrganizerMock(taskInfo, leash)
-        controller.initialize()
-        controller.onDisplayAdded(DEFAULT_DISPLAY)
-
-        // Act
-        listener.onTaskVanished(taskInfo)
-
-        // Verify
-        verify(autoTaskRepository).removeBarrierToken(DEFAULT_DISPLAY)
-        assertThat(barrierTokenMap[DEFAULT_DISPLAY]).isNull()
-    }
-
-    @Test
-    fun onDisplayAdded_barrierAlreadyInMap_skipsCreation() {
-        // Arrange
-        barrierTokenMap[DEFAULT_DISPLAY] = mock(WindowContainerToken::class.java)
-        controller.initialize()
-
-        // Act
-        controller.onDisplayAdded(DEFAULT_DISPLAY)
-
-        // Verify: createTask is NOT called
-        verify(taskOrganizer, org.mockito.Mockito.never()).createTask(any(), any())
     }
 
     @Test
@@ -219,6 +109,7 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
         val rootTaskInfo = createMockTaskInfo(DEFAULT_DISPLAY, rootTaskId)
         val barrierTaskInfo = createMockTaskInfo(DEFAULT_DISPLAY, 201)
         setupTaskOrganizerMock(barrierTaskInfo, leash)
+        whenever(autoTaskRepository.getRootTaskBarrierToken(anyInt())).thenReturn(null)
 
         // Act
         val resultToken = controller.createBarrierForRootTask(rootTaskInfo)
@@ -233,6 +124,7 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
         assertThat(params.isVisibilityBarrier).isTrue()
         assertThat(resultToken).isEqualTo(barrierTaskInfo.token)
         verify(autoTaskRepository).setRootTaskBarrierToken(rootTaskId, barrierTaskInfo.token)
+        verifyVisibilityBarrierConfiguration(barrierTaskInfo.token)
     }
 
     @Test
