@@ -55,7 +55,8 @@ public class Camera2TestFragment extends Fragment {
         sharedModeCameraPreview.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                // TODO: b/507140054 - Redirect to the shared mode camera activity.
+                Intent intent = new Intent(getContext(), SharedModeCameraPreviewActivity.class);
+                getContext().startActivity(intent);
             }
         });
 

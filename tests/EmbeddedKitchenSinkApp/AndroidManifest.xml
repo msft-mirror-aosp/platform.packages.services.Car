@@ -383,6 +383,16 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".camera2.SharedModeCameraPreviewActivity"
+            android:label="@string/camera2_shared_mode_camera_preview"
+            android:theme="@style/KitchenSinkActivityTheme"
+            android:showForAllUsers="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+            </intent-filter>
+        </activity>
+
         <activity android:name=".cluster.FakeClusterNavigationActivity"
              android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
              android:launchMode="singleInstance"
