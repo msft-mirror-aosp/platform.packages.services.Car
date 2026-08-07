@@ -168,4 +168,12 @@ public final class UserManagerHelper {
     public static int getMainDisplayIdAssignedToUser(@NonNull UserManager userManager) {
         return userManager.getMainDisplayIdAssignedToUser();
     }
+
+    /**
+     * Sets the value of a specific restriction on a specific user.
+     */
+    public static void setUserRestriction(@NonNull UserManager userManager,
+            @NonNull String key, boolean value, @NonNull UserHandle userHandle) {
+        userManager.setUserRestriction(key, value, userHandle);
+    }
 }
