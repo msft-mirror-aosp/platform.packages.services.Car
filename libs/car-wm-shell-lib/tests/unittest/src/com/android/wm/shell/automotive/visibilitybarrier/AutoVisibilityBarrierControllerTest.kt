@@ -41,9 +41,10 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mock
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
-import org.mockito.kotlin.argumentCaptor
 import org.mockito.Mockito.`when` as whenever
+import org.mockito.kotlin.argumentCaptor
 
 /**
  * Unit tests for [AutoVisibilityBarrierController].
@@ -118,7 +119,7 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
             paramsCaptor.firstValue
         }
         assertThat(params.displayId).isEqualTo(DEFAULT_DISPLAY)
-        assertThat(params.name).isEqualTo("visibility_barrier-display$DEFAULT_DISPLAY")
+        assertThat(params.name).isEqualTo("visibility_barrier-display${DEFAULT_DISPLAY}")
         assertThat(params.isVisibilityBarrier).isTrue()
     }
 
@@ -190,6 +191,59 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
         verify(taskOrganizer, org.mockito.Mockito.never()).createTask(any(), any())
     }
 
+    @Test
+    fun createBarrierForRootTask_createsChildBarrierTask() {
+        // Arrange
+        val rootTaskId = 200
+        val leash = mock(SurfaceControl::class.java)
+        val rootTaskInfo = createMockTaskInfo(DEFAULT_DISPLAY, rootTaskId)
+        val barrierTaskInfo = createMockTaskInfo(DEFAULT_DISPLAY, 201)
+        setupTaskOrganizerMock(barrierTaskInfo, leash)
+
+        // Act
+        val resultToken = controller.createBarrierForRootTask(rootTaskInfo)
+
+        // Verify
+        val params = argumentCaptor<TaskCreationParams>().let { paramsCaptor ->
+            verify(taskOrganizer).createTask(paramsCaptor.capture(), any())
+            paramsCaptor.firstValue
+        }
+        assertThat(params.displayId).isEqualTo(DEFAULT_DISPLAY)
+        assertThat(params.parentContainer).isEqualTo(rootTaskInfo.token)
+        assertThat(params.isVisibilityBarrier).isTrue()
+        assertThat(resultToken).isEqualTo(barrierTaskInfo.token)
+        verify(autoTaskRepository).setRootTaskBarrierToken(rootTaskId, barrierTaskInfo.token)
+    }
+
+    @Test
+    fun removeBarrierForRootTask_deletesRootTaskBarrier() {
+        // Arrange
+        val rootTaskId = 200
+        val barrierToken = mock(WindowContainerToken::class.java)
+        whenever(autoTaskRepository.getRootTaskBarrierToken(rootTaskId)).thenReturn(barrierToken)
+
+        // Act
+        controller.removeBarrierForRootTask(rootTaskId)
+
+        // Verify
+        verify(taskOrganizer).deleteTask(barrierToken)
+        verify(autoTaskRepository).removeRootTaskBarrierToken(rootTaskId)
+    }
+
+    @Test
+    fun removeBarrierForRootTask_barrierDoesNotExist_doesNothing() {
+        // Arrange
+        val rootTaskId = 201
+        whenever(autoTaskRepository.getRootTaskBarrierToken(rootTaskId)).thenReturn(null)
+
+        // Act
+        controller.removeBarrierForRootTask(rootTaskId)
+
+        // Verify
+        verify(taskOrganizer, never()).deleteTask(any())
+        verify(autoTaskRepository, never()).removeRootTaskBarrierToken(anyInt())
+    }
+
     private fun createMockTaskInfo(displayId: Int, taskId: Int): ActivityManager.RunningTaskInfo {
         return TestRunningTaskInfoBuilder()
             .setTaskId(taskId)
@@ -203,7 +257,7 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     ): ShellTaskOrganizer.TaskListener {
         var capturedListener: ShellTaskOrganizer.TaskListener? = null
         whenever(taskOrganizer.createTask(any(), any())).thenAnswer {
-            capturedListener = it.arguments[1] as ShellTaskOrganizer.TaskListener
+            capturedListener = it.arguments[1] as? ShellTaskOrganizer.TaskListener
             TaskAppearedInfo(taskInfo, leash)
         }
         return object : ShellTaskOrganizer.TaskListener {
@@ -228,8 +282,11 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
         }
 
         // Verify hierarchy ops
-        assertThat(wct.hierarchyOps.map { it.type }).contains(HIERARCHY_OP_TYPE_REORDER)
-        val reorderOp = wct.hierarchyOps.find { it.type == HIERARCHY_OP_TYPE_REORDER }!!
+        assertThat(wct.hierarchyOps.map { it.type })
+            .contains(HIERARCHY_OP_TYPE_REORDER)
+        val reorderOp = wct.hierarchyOps.find {
+            it.type == HIERARCHY_OP_TYPE_REORDER
+        }!!
         assertThat(reorderOp.container).isEqualTo(binder)
         assertThat(reorderOp.toTop).isFalse()
 

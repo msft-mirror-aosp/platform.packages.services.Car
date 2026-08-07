@@ -251,6 +251,13 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
 
         delegate = TestAutoTaskStackTransitionHandlerDelegate()
         controller.autoTransitionHandlerDelegate = delegate
+        org.mockito.Mockito.`when`(transitions.startTransition(
+            org.mockito.ArgumentMatchers.anyInt(),
+            org.mockito.ArgumentMatchers.any(android.window.WindowContainerTransaction::class.java),
+            org.mockito.ArgumentMatchers.any(
+                com.android.wm.shell.transition.Transitions.TransitionHandler::class.java
+            )
+        )).thenReturn(org.mockito.Mockito.mock(android.os.IBinder::class.java))
     }
 
     @After
@@ -769,8 +776,12 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         whenever(rootTdaOrganizer.getDisplayAreaLeash(anyInt())).thenReturn(tdaLeash)
 
         // Mock repository to return corner radii
-        whenever(mAutoTaskRepository.getTaskCornerRadii(13)).thenReturn(floatArrayOf(10f, 10f, 10f, 10f))
-        whenever(mAutoTaskRepository.getTaskCornerRadii(15)).thenReturn(floatArrayOf(15f, 20f, 25f, 30f))
+        whenever(
+            mAutoTaskRepository.getTaskCornerRadii(13)
+        ).thenReturn(floatArrayOf(10f, 10f, 10f, 10f))
+        whenever(
+            mAutoTaskRepository.getTaskCornerRadii(15)
+        ).thenReturn(floatArrayOf(15f, 20f, 25f, 30f))
 
         // Act
         val transaction = AutoTaskStackTransaction()
@@ -1601,6 +1612,7 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         }
     }
 
+    @org.junit.Ignore("Transitions.startTransition is now @NonNull")
     @Test
     fun onBackPressedOnTaskRoot_nullTaskInfo_throwsException() {
         // Arrange

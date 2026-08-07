@@ -51,5 +51,6 @@
         <deny-permission name="android.permission.READ_COMPAT_CHANGE_CONFIG" />
 	<permission name="android.permission.SUBSCRIBE_TO_KEYGUARD_LOCKED_STATE"/>
 	<permission name="android.permission.BIND_APPWIDGET"/>
+        <permission name="android.permission.ACCESS_BROADCAST_RADIO"/>
     </privapp-permissions>
 </permissions>

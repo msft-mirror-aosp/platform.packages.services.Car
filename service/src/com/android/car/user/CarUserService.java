@@ -1439,9 +1439,13 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                         + "INTERACT_ACROSS_USERS permission to check if user is a slim profile");
             }
         }
+        return isSlimProfileUser(userId);
+    }
+
+    private boolean isSlimProfileUser(@UserIdInt int userId) {
         UserHandle user = mUserHandleHelper.getExistingUserHandle(userId);
         if (user == null) {
-            Slogf.w(TAG, "isSlimProfile(): user %d does not exist", userId);
+            Slogf.w(TAG, "isSlimProfileUser(): user %d does not exist", userId);
             return false;
         }
         // A slim profile is a non-ephemeral guest user who has UserProperty accept_shared_tokens.
@@ -1888,6 +1892,28 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         }
         if (TextUtils.isEmpty(internalErrorMessage)) {
             internalErrorMessage = null;
+        }
+
+        if (Flags.manageSlimProfile() && status == UserCreationResult.STATUS_SUCCESSFUL
+                && user != null) {
+            // Allow app installation and uninstallation on slim profiles.
+            // App installation on slim profiles will typically be initiated by the driver
+            // installing existing packages to slim profiles.
+            // App uninstallation on the driver will lead to app uninstallation on slim profiles as
+            // well.
+            try {
+                if (isSlimProfileUser(user.getIdentifier())) {
+                    Slogf.i(TAG, "Removing DISALLOW_INSTALL_APPS and DISALLOW_UNINSTALL_APPS "
+                            + "for slim profile %d", user.getIdentifier());
+                    UserManagerHelper.setUserRestriction(
+                            mUserManager, UserManager.DISALLOW_INSTALL_APPS, false, user);
+                    UserManagerHelper.setUserRestriction(
+                            mUserManager, UserManager.DISALLOW_UNINSTALL_APPS, false, user);
+                }
+            } catch (Exception e) {
+                Slogf.e(TAG, e, "Failed to remove restrictions for slim profile %d",
+                        user.getIdentifier());
+            }
         }
 
         callback.complete(new UserCreationResult(status, androidFailureStatus, user, errorMessage,

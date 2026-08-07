@@ -296,6 +296,18 @@ public class AutoTaskRepositoryTest {
         assertThat(mTaskRepository.getTaskCornerRadii(ROOT_TASK_ID_1)).isNull();
     }
 
+    @Test
+    public void testRootTaskBarrierToken_storageAndRetrieval() {
+        int rootTaskId = 100;
+        WindowContainerToken barrierToken = mock(WindowContainerToken.class);
+
+        mTaskRepository.setRootTaskBarrierToken(rootTaskId, barrierToken);
+        assertThat(mTaskRepository.getRootTaskBarrierToken(rootTaskId)).isEqualTo(barrierToken);
+
+        mTaskRepository.removeRootTaskBarrierToken(rootTaskId);
+        assertThat(mTaskRepository.getRootTaskBarrierToken(rootTaskId)).isNull();
+    }
+
     private ActivityManager.RunningTaskInfo createMockTaskInfo(int taskId) {
         ActivityManager.RunningTaskInfo taskInfo = mock(ActivityManager.RunningTaskInfo.class);
         WindowContainerToken rootTaskToken = mock(WindowContainerToken.class);

@@ -18,7 +18,6 @@ package com.android.wm.shell.automotive
 
 import android.app.ActivityManager
 import android.app.ActivityTaskManager.INVALID_TASK_ID
-import android.util.Slog
 import android.app.WindowConfiguration.ACTIVITY_TYPE_ASSISTANT
 import android.app.WindowConfiguration.ACTIVITY_TYPE_RECENTS
 import android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD
@@ -37,6 +36,7 @@ import android.view.WindowManager.TRANSIT_CHANGE
 import android.window.TaskCreationParams
 import android.window.TransitionInfo
 import android.window.TransitionRequestInfo
+import android.window.WindowContainerToken
 import android.window.WindowContainerTransaction
 import com.android.internal.protolog.ProtoLog
 import com.android.wm.shell.Flags.enableAutoTaskStackController
@@ -268,7 +268,8 @@ open class AutoTaskStackControllerImpl constructor(
                         if (leash != null) {
                             ProtoLog.wtf(
                                 CAR_WM_SHELL_TASK_STACK_CONTROLLER,
-                                "b/504667229: Workaround applied. Forcing visibility for invisible root TDA on display %d due to task opening",
+                                "b/504667229: Workaround applied. Forcing visibility for " +
+                                    "invisible root TDA on display %d due to task opening",
                                 displayId
                             )
                             startTransaction.show(leash)
@@ -650,6 +651,10 @@ open class AutoTaskStackControllerImpl constructor(
         }
     }
 
+    override fun getRootTaskBarrierToken(rootTaskId: Int): WindowContainerToken? {
+        return autoTaskRepository.getRootTaskBarrierToken(rootTaskId)
+    }
+
     override fun setDefaultRootTaskStackOnDisplay(displayId: Int, rootTaskStackId: Int?) {
         shellMainThread.execute {
             run(outer@{
@@ -952,7 +957,6 @@ open class AutoTaskStackControllerImpl constructor(
      *                                or `null` if not explicitly requested.
      * @return A new [TaskStackStateChange] reflecting the reconciled state.
      */
-
 
     /**
      * Calculates task stack changes based on what actually changed in window manager.
