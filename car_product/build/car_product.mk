@@ -76,7 +76,8 @@ PRODUCT_PACKAGES += \
     CarCertInstallerConfigRRO \
     CarSettingsProviderConfigRRO \
     CarTelecommConfigRRO \
-    CarVirtualDeviceManagerRRO
+    CarVirtualDeviceManagerRRO \
+    CarCompanionDeviceManagerRRO
 endif
 
 ifeq ($(DISABLE_CAR_PRODUCT_VISUAL_OVERLAY),)

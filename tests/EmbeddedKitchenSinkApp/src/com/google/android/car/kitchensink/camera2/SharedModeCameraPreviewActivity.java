@@ -18,6 +18,7 @@ package com.google.android.car.kitchensink.camera2;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
+import android.os.HandlerThread;
 import android.util.Log;
 import android.view.SurfaceView;
 import android.view.View;
@@ -25,6 +26,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 
 import androidx.fragment.app.FragmentActivity;
 
@@ -36,16 +38,43 @@ import java.util.List;
 public class SharedModeCameraPreviewActivity extends FragmentActivity {
     private static final String TAG = SharedModeCameraPreviewActivity.class.getSimpleName();
 
-    private CameraManager mCameraManager;
+    private final List<SharedModeCameraPreviewManager> mSharedModeCameraPreviewManagerList =
+            new ArrayList<>();
 
     private final List<String> mSharedModeSupportingCameraIds = new ArrayList<>();
 
     private final List<SurfaceView> mPreviewSurfaceViewList = new ArrayList<>();
 
+    private final List<CheckBox> mSelectionCheckBoxList = new ArrayList<>();
+
+    private CameraManager mCameraManager;
+
+    private HandlerThread mSessionHandlerThread;
+
+    private boolean mIsPreviewStarted;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.camera2_shared_mode_camera_preview_activity);
+
+        Button startPreviewButton = (Button) findViewById(R.id.start_preview_button);
+        startPreviewButton.setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        startSharedCameraPreviews();
+                    }
+                });
+
+        Button stopPreviewButton = (Button) findViewById(R.id.stop_preview_button);
+        stopPreviewButton.setOnClickListener(
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        stopSharedCameraPreviews();
+                    }
+                });
 
         Button quitButton = (Button) findViewById(R.id.quit_button);
         quitButton.setOnClickListener(
@@ -56,12 +85,32 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                     }
                 });
 
+        // Set up the session handler.
+        mSessionHandlerThread = new HandlerThread(TAG + "_session_thread");
+        mSessionHandlerThread.start();
+
         // Add supported cameras (that have configurations which allow
         // for shared mode).
         mSharedModeSupportingCameraIds.addAll(retrieveConnectedSharedModeCameraIds());
 
         // Set up views only for the applicable connected cameras.
         addEmptyCellPreviewsForConnectedCameras();
+
+        // Create a connection to each applicable camera.
+        for (int cameraIdx = 0; cameraIdx < mSharedModeSupportingCameraIds.size(); cameraIdx++) {
+            Log.i(
+                    TAG,
+                    "Setting up a connection to the camera with ID "
+                            + mSharedModeSupportingCameraIds.get(cameraIdx));
+
+            SharedModeCameraPreviewManager sharedModeCameraPreviewManager =
+                    new SharedModeCameraPreviewManager(
+                            mSharedModeSupportingCameraIds.get(cameraIdx),
+                            mPreviewSurfaceViewList.get(cameraIdx),
+                            mCameraManager,
+                            mSessionHandlerThread);
+            mSharedModeCameraPreviewManagerList.add(sharedModeCameraPreviewManager);
+        }
     }
 
     private void initializeCameraManagerIfNeeded() {
@@ -182,13 +231,136 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         /* weight= */ 1f));
 
-        CheckBox selectionCheckbox = (CheckBox) previewLayout.findViewById(R.id.selection_checkbox);
-        selectionCheckbox.setText(
+        CheckBox selectionCheckBox = (CheckBox) previewLayout.findViewById(R.id.selection_checkbox);
+        selectionCheckBox.setText(
                 getString(
                         R.string.camera2_selection_checkbox,
                         mSharedModeSupportingCameraIds.get(camIdx)));
+        mSelectionCheckBoxList.add(selectionCheckBox);
 
         SurfaceView surfaceView = (SurfaceView) previewLayout.findViewById(R.id.preview_surface);
         mPreviewSurfaceViewList.add(surfaceView);
+    }
+
+    private void startSharedCameraPreviews() {
+        // Do nothing if a session has already started
+        if (mIsPreviewStarted) {
+            Log.i(TAG, "Start preview button pressed when a session is already running.");
+            return;
+        }
+
+        // Disable the checkboxes while the session is ongoing.
+        boolean atleastOneCameraSelected =
+                mSelectionCheckBoxList.stream().anyMatch(CheckBox::isChecked);
+        if (!atleastOneCameraSelected) {
+            Log.w(TAG, "Start preview clicked but no cameras were selected");
+            Toast.makeText(
+                            this,
+                            getString(R.string.camera2_no_cameras_selected),
+                            Toast.LENGTH_SHORT)
+                    .show();
+            return;
+        }
+
+        ArrayList<String> camerasWithPreviewStarted = new ArrayList<>();
+
+        // Start previews depending on the selected cameras.
+        for (int thisCamIdx = 0; thisCamIdx < mSharedModeSupportingCameraIds.size(); thisCamIdx++) {
+            if (mSelectionCheckBoxList.get(thisCamIdx).isChecked()) {
+                String thisCameraId = mSharedModeSupportingCameraIds.get(thisCamIdx);
+                SharedModeCameraPreviewManager thisCameraPreviewManager =
+                        mSharedModeCameraPreviewManagerList.get(thisCamIdx);
+                // Before starting streaming, ensure that the camera has been opened.
+                if (!thisCameraPreviewManager.isCameraCurrentlyOpen()) {
+                    boolean openSuccess = thisCameraPreviewManager.openSharedCamera();
+                    if (!openSuccess) {
+                        Log.e(TAG, "Error opening the camera " + thisCameraId);
+                        thisCameraPreviewManager.releaseResources();
+                        continue;
+                    }
+                }
+
+                try {
+                    thisCameraPreviewManager.startSharedPreviewSession();
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed to start the preview session for camera " + thisCameraId, e);
+                    thisCameraPreviewManager.releaseResources();
+                    continue;
+                }
+
+                camerasWithPreviewStarted.add(thisCameraId);
+            }
+        }
+
+        if (!camerasWithPreviewStarted.isEmpty()) {
+            mIsPreviewStarted = true;
+
+            // Disable the checkboxes while the preview is being shown.
+            for (int thisCamIdx = 0;
+                    thisCamIdx < mSharedModeSupportingCameraIds.size();
+                    thisCamIdx++) {
+                String thisCameraId = mSharedModeSupportingCameraIds.get(thisCamIdx);
+                CheckBox thisCheckbox = mSelectionCheckBoxList.get(thisCamIdx);
+                if (thisCheckbox.isChecked()) {
+                    if (!camerasWithPreviewStarted.contains(thisCameraId)) {
+                        // A preview wasn't started for this camera, so uncheck the box.
+                        thisCheckbox.setChecked(false);
+                    }
+
+                    thisCheckbox.setEnabled(false);
+                }
+            }
+        }
+    }
+
+    private void stopSharedCameraPreviews() {
+        if (!mIsPreviewStarted) {
+            Log.i(TAG, "Stop previews called when no previews have been started");
+            return;
+        }
+
+        // Stop all active previews, and close the cameras as well.
+        for (int thisCamIdx = 0; thisCamIdx < mSharedModeSupportingCameraIds.size(); thisCamIdx++) {
+            if (mSelectionCheckBoxList.get(thisCamIdx).isChecked()) {
+                SharedModeCameraPreviewManager thisCamPreviewManager =
+                        mSharedModeCameraPreviewManagerList.get(thisCamIdx);
+                try {
+                    thisCamPreviewManager.stopSession();
+                    thisCamPreviewManager.closeCamera();
+                } catch (Exception e) {
+                    Log.e(
+                            TAG,
+                            "Failed to stop the session or close camera "
+                                    + mSharedModeSupportingCameraIds.get(thisCamIdx),
+                            e);
+                    thisCamPreviewManager.releaseResources();
+                }
+            }
+        }
+
+        // Re-enable the checkboxes.
+        for (CheckBox thisCheckbox : mSelectionCheckBoxList) {
+            thisCheckbox.setEnabled(true);
+        }
+
+        mIsPreviewStarted = false;
+    }
+
+    @Override
+    protected void onDestroy() {
+        Log.i(TAG, "onDestroy called to clean up the shared mode session.");
+        for (SharedModeCameraPreviewManager sharedModePreviewManager :
+                mSharedModeCameraPreviewManagerList) {
+            sharedModePreviewManager.releaseResources();
+        }
+        try {
+            if (mSessionHandlerThread != null) {
+                mSessionHandlerThread.quitSafely();
+                mSessionHandlerThread.join();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error while closing session thread.", e);
+        }
+        super.onDestroy();
     }
 }
