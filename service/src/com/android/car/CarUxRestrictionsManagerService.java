@@ -32,6 +32,7 @@ import android.annotation.FloatRange;
 import android.annotation.IntDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.app.TaskInfo;
 import android.car.Car;
 import android.car.CarOccupantZoneManager;
 import android.car.CarOccupantZoneManager.OccupantZoneInfo;
@@ -74,6 +75,7 @@ import android.util.SparseArray;
 import android.util.proto.ProtoOutputStream;
 import android.view.Display;
 
+import com.android.car.am.CarActivityService;
 import com.android.car.internal.ExcludeFromCodeCoverageGeneratedReport;
 import com.android.car.internal.util.DebugUtils;
 import com.android.car.internal.util.IndentingPrintWriter;
@@ -161,7 +163,9 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     private final String mClassName = getClass().getSimpleName();
     private final HandlerThread mClientDispatchThread  = CarServiceUtils.acquireHandlerThread(
             mClassName);
-    private final Handler mClientDispatchHandler  = new Handler(mClientDispatchThread.getLooper());
+
+    private final Handler mClientDispatchHandler = new Handler(mClientDispatchThread.getLooper());
+
     private final RemoteCallbackList<ICarUxRestrictionsChangeListener> mUxRClients =
             new RemoteCallbackList<>();
 
@@ -170,14 +174,21 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
      */
     private static class RemoteCallbackListCookie {
         final int mDisplayId;
+        final int mTaskId;
 
         RemoteCallbackListCookie(int displayId) {
             mDisplayId = displayId;
+            // A taskId of -1 indicates this listener is scoped to display-level restrictions.
+            mTaskId = -1;
+        }
+
+        RemoteCallbackListCookie(int displayId, int taskId) {
+            mDisplayId = displayId;
+            mTaskId = taskId;
         }
     }
 
     private final Object mLock = new Object();
-
 
     // In memory representation of Ux Restrictions config, key'ed by DisplayIdentifier
     // (occupant zone id, display type).
@@ -185,9 +196,26 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     private Map<DisplayIdentifier, CarUxRestrictionsConfiguration>
             mCarUxRestrictionsConfigsForDisplay;
 
+    /**
+     * In-memory cache mapping active root tasks to their corresponding localized UX restrictions
+     * configurations that take precedence over display-scoped Ux restrictions configurations.
+     */
+    @GuardedBy("mLock")
+    private final ArrayMap<RootTaskSlotIdentifier, CarUxRestrictionsConfiguration>
+            mCarUxRestrictionsConfigsForRootTask = new ArrayMap<>();
+
     // Current Ux Restrictions, key'ed by logical display id.
     @GuardedBy("mLock")
     private SparseArray<CarUxRestrictions> mCurrentUxRestrictionsForDisplay;
+
+    /**
+     * Map of currently tracked active windowing tasks, keyed by integer task ID.
+     *
+     * TODO(b/508258690): Consolidate redundant task list tracking across CarActivityService,
+     * CarPackageManagerService, and CarUxRestrictionsManagerService.
+     */
+    @GuardedBy("mLock")
+    private final SparseArray<TaskInfo> mTasks = new SparseArray<>();
 
     @GuardedBy("mLock")
     private String mRestrictionMode = UX_RESTRICTION_MODE_BASELINE;
@@ -294,6 +322,15 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
 
     @Override
     public void destroy() {
+        if (Flags.enableCarUxrePerRootTask()) {
+            CarActivityService carActivityService = getCarActivityService();
+            if (carActivityService != null) {
+                carActivityService.unregisterActivityListener(mActivityListener);
+            }
+            synchronized (mLock) {
+                mTasks.clear();
+            }
+        }
         try {
             CarServiceUtils.releaseHandlerThread(mClassName);
         } catch (InterruptedException e) {
@@ -321,7 +358,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
 
             // Load the prod config, or if there is a staged one, promote that first only if the
             // current driving state, as provided by the driving state service, is parked.
-            mCarUxRestrictionsConfigsForDisplay = convertToMapLocked(loadConfig());
+            mCarUxRestrictionsConfigsForDisplay = convertToDisplayMapLocked(loadConfig());
         }
 
         // Subscribe to driving state changes.
@@ -339,6 +376,15 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
 
         // Register callback to respond to display changes and update UxRs on changed displays.
         mCarOccupantZoneService.registerCallback(mOccupantZoneCallback);
+
+        if (Flags.enableCarUxrePerRootTask()) {
+            CarActivityService carActivityService = getCarActivityService();
+            if (carActivityService != null) {
+                // Register an ActivityListener to track root task transitions for
+                // per-root-task UX restrictions
+                carActivityService.registerActivityListener(mActivityListener);
+            }
+        }
     }
 
     @Override
@@ -486,6 +532,15 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         }
         mDrivingStateService.unregisterDrivingStateChangeListener(
                 mICarDrivingStateChangeEventListener);
+        if (Flags.enableCarUxrePerRootTask()) {
+            CarActivityService carActivityService = getCarActivityService();
+            if (carActivityService != null) {
+                carActivityService.unregisterActivityListener(mActivityListener);
+            }
+            synchronized (mLock) {
+                mTasks.clear();
+            }
+        }
     }
 
     // Binder methods
@@ -569,7 +624,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         CarServiceUtils.assertPermission(mContext,
                 Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION);
 
-        validateConfigs(configs);
+        validateConfigsForDisplay(configs);
 
         return persistConfig(configs, CONFIG_FILENAME_STAGED);
     }
@@ -1181,21 +1236,30 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         return displayIdentifier;
     }
 
+    /**
+     * Converts display default UX restriction configurations from boot XML into
+     * {@link DisplayIdentifier} mappings.
+     *
+     * @param configs The list of display configurations loaded from XML or boot storage.
+     * @return A map of display identifiers to their corresponding baseline configurations.
+     */
     @GuardedBy("mLock")
-    private Map<DisplayIdentifier, CarUxRestrictionsConfiguration> convertToMapLocked(
+    private Map<DisplayIdentifier, CarUxRestrictionsConfiguration> convertToDisplayMapLocked(
             List<CarUxRestrictionsConfiguration> configs) {
-        validateConfigs(configs);
+        validateConfigsForDisplay(configs);
 
-        Map<DisplayIdentifier, CarUxRestrictionsConfiguration> result = new ArrayMap<>();
+        Map<DisplayIdentifier, CarUxRestrictionsConfiguration> displayConfigs =
+                new ArrayMap<>();
 
         if (configs.size() == 1) {
             CarUxRestrictionsConfiguration config = configs.get(0);
             if (config.getPhysicalPort() == null
                     && config.getOccupantZoneId() == OccupantZoneInfo.INVALID_ZONE_ID) {
-                // If no display is specified, the default from driver's main display
-                // is assumed.
-                result.put(mDefaultDisplayIdentifier, config);
-                return result;
+                // If no display is specified, this configuration is mapped to the driver's main
+                // display. Unconfigured displays do NOT inherit this; they evaluate to fully
+                // restricted restrictions.
+                displayConfigs.put(mDefaultDisplayIdentifier, config);
+                return displayConfigs;
             }
         }
 
@@ -1211,12 +1275,14 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 if (displayIdentifier != null) {
                     if (DBG) {
                         Slogf.d(TAG,
-                                "convertToMapLocked: port %d is mapped to DisplayIdentifier %s",
+                                "convertToDisplayMapLocked: port %d is mapped to"
+                                + " DisplayIdentifier %s",
                                 config.getPhysicalPort(), displayIdentifier);
                     }
                 } else {
                     Slogf.w(TAG,
-                            "convertToMapLocked: port %d can't be mapped to DisplayIdentifier",
+                            "convertToDisplayMapLocked: port %d can't be mapped to"
+                            + " DisplayIdentifier",
                             config.getPhysicalPort());
                     continue;
                 }
@@ -1224,24 +1290,45 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 displayIdentifier = new DisplayIdentifier(
                     config.getOccupantZoneId(), config.getDisplayType());
             }
-            result.put(displayIdentifier, config);
+
+            displayConfigs.put(displayIdentifier, config);
         }
-        return result;
+        return displayConfigs;
     }
 
     /**
-     * Validates configs for multi-display:
+     * Validates display-scoped UX restrictions configurations for multi-display setups:
      * <p><ol>
+     * <li> The configuration list is non-empty;
+     * <li> All configurations are display-scoped (root-task scoped configurations are rejected);
      * <li> Each sets either display port or (occupant zone id, display type);
      * <li> Display port is unique;
-     * <li> The combination of (occupant zone id, display type) is unique.
+     * <li> The combination of (occupant zone id, display type) is unique;
      * <li> A passenger cannot change the config for another occupant zone.
      * </ol>
+     *
+     * @param configs The list of display-scoped UX restrictions configurations to validate.
+     * @throws IllegalArgumentException if {@code configs} is empty, contains root-task scoped
+     *                                  configurations, or has missing display identifiers.
+     * @throws IllegalStateException    if duplicate configurations target the same display port
+     *                                  or occupant zone/display type.
+     * @throws SecurityException        if a passenger attempts to configure another occupant zone.
      */
     @VisibleForTesting
-    void validateConfigs(List<CarUxRestrictionsConfiguration> configs) {
+    void validateConfigsForDisplay(List<CarUxRestrictionsConfiguration> configs) {
         if (configs.size() == 0) {
             throw new IllegalArgumentException("Empty configuration.");
+        }
+
+        if (Flags.enableCarUxrePerRootTask()) {
+            for (int i = 0; i < configs.size(); i++) {
+                CarUxRestrictionsConfiguration config = configs.get(i);
+                if (config.isRootTaskScoped()) {
+                    throw new IllegalArgumentException(
+                            "Root-task UX restrictions cannot be configured here; "
+                            + "use updateRootTaskUxRestrictionsConfigurations");
+                }
+            }
         }
 
         if (mCarOccupantZoneService.hasPassengerZones()) {
@@ -1251,10 +1338,11 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                     && callerZone.occupantType != CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER) {
                 for (int i = 0; i < configs.size(); i++) {
                     CarUxRestrictionsConfiguration config = configs.get(i);
-                    if (config.getOccupantZoneId() != callerZone.zoneId) {
+                    int configZoneId = config.getOccupantZoneId();
+                    if (configZoneId != callerZone.zoneId) {
                         throw new SecurityException("Passenger from zone " + callerZone.zoneId
                                 + " is not allowed to set configuration for zone "
-                                + config.getOccupantZoneId());
+                                + configZoneId);
                     }
                 }
             } else if (callerZone == null) {
@@ -1290,7 +1378,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                         occupantZoneId, config.getDisplayType());
                 if (!existingDisplayIdentifiers.add(displayIdentifier)) {
                     throw new IllegalStateException(
-                            "Multiple configurations for " + displayIdentifier.toString());
+                            "Multiple configurations for " + displayIdentifier);
                 }
             }
         }
@@ -1357,6 +1445,12 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         }
     }
 
+    /**
+     * Registers a listener to receive UX restriction updates scoped to a specific task.
+     *
+     * @param listener client callback to receive restriction updates.
+     * @param taskId target task identifier.
+     */
     @Override
     public void registerUxRestrictionsChangeListenerForTask(
             ICarUxRestrictionsChangeListener listener, int taskId) {
@@ -1367,6 +1461,12 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         registerUxRestrictionsChangeListener(listener, Display.DEFAULT_DISPLAY);
     }
 
+    /**
+     * Retrieves current UX restrictions applicable to the specified task ID.
+     *
+     * @param taskId target task identifier.
+     * @return current UX restrictions resolved for the task.
+     */
     @Override
     public CarUxRestrictions getCurrentUxRestrictionsForTask(int taskId) {
         if (!Flags.enableCarUxrePerRootTask()) {
@@ -1375,4 +1475,131 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         // TODO(b/462468821): Implement in Part 2 (CL 5).
         return createFullyRestrictedRestrictions();
     }
+
+    /**
+     * Retrieves the {@link CarActivityService} from the local service registry.
+     *
+     * @return the {@link CarActivityService}, or {@code null} if not registered.
+     */
+    @Nullable
+    private CarActivityService getCarActivityService() {
+        return CarLocalServices.getService(CarActivityService.class);
+    }
+
+    /**
+     * Retrieves the display ID associated with the specified task ID.
+     *
+     * @param taskId the task identifier.
+     * @return the display ID, or `Display.INVALID_DISPLAY` if the task is not tracked
+     *         or has no associated display.
+     */
+    private int getDisplayIdForTask(int taskId) {
+        CarActivityService service = getCarActivityService();
+        return service != null ? service.getDisplayIdForTask(taskId) : Display.INVALID_DISPLAY;
+    }
+
+    /**
+     * Retrieves the name of the root task associated with the specified task ID.
+     *
+     * @param taskId the task identifier.
+     * @return the root task name, or {@code null} if the task is not tracked
+     *         or does not belong to a root task.
+     */
+    @Nullable
+    private String getRootTaskName(int taskId) {
+        CarActivityService service = getCarActivityService();
+        if (service != null) {
+            String name = service.getRootTaskName(taskId);
+            return name != null ? name : service.getParentRootTaskName(taskId);
+        }
+        return null;
+    }
+
+    private final CarActivityService.ActivityListener mActivityListener =
+            new CarActivityService.ActivityListener() {
+                @Override
+                public void onTaskAppeared(TaskInfo taskInfo) {
+                    mClientDispatchHandler.post(() ->
+                            handleTaskChanged(taskInfo));
+                }
+
+                @Override
+                public void onTaskInfoChanged(TaskInfo taskInfo) {
+                    // TODO(b/543940737): Consider debouncing rapid task changes to coalesce
+                    // transient windowing updates and avoid redundant UX restriction
+                    // re-evaluations.
+                    mClientDispatchHandler.post(() ->
+                            handleTaskChanged(taskInfo));
+                }
+
+                @Override
+                public void onTaskVanished(TaskInfo taskInfo) {
+                    mClientDispatchHandler.post(() ->
+                            handleTaskVanished(taskInfo));
+                }
+            };
+
+    /**
+     * Handles the removal of a task when it vanishes from the system.
+     * Cleans up tracking caches for the specified task.
+     *
+     * @param taskInfo the {@link TaskInfo} of the vanished task.
+     */
+    private void handleTaskVanished(TaskInfo taskInfo) {
+        synchronized (mLock) {
+            mTasks.remove(taskInfo.taskId);
+        }
+
+        List<ICarUxRestrictionsChangeListener> vanishedTaskListeners = new ArrayList<>();
+        int count = mUxRClients.beginBroadcast();
+        try {
+            for (int i = 0; i < count; i++) {
+                RemoteCallbackListCookie cookie =
+                        (RemoteCallbackListCookie) mUxRClients.getBroadcastCookie(i);
+                if (cookie != null && cookie.mTaskId == taskInfo.taskId) {
+                    vanishedTaskListeners.add(mUxRClients.getBroadcastItem(i));
+                }
+            }
+        } finally {
+            mUxRClients.finishBroadcast();
+        }
+        for (ICarUxRestrictionsChangeListener listener : vanishedTaskListeners) {
+            mUxRClients.unregister(listener);
+        }
+    }
+
+    /**
+     * Handles the appearance or modification of a task.
+     *
+     * <p>Updates the internal task cache and immediately triggers a re-evaluation of UX
+     * restrictions across all active tasks.
+     *
+     * @param taskInfo the {@link TaskInfo} of the appeared or modified task.
+     */
+    private void handleTaskChanged(TaskInfo taskInfo) {
+        synchronized (mLock) {
+            mTasks.put(taskInfo.taskId, taskInfo);
+        }
+        evaluateAllTasks();
+    }
+
+    /**
+     * Re-evaluates UX restrictions for all active tasks immediately.
+     */
+    private void evaluateAllTasks() {
+        int[] tasksToEvaluate;
+        synchronized (mLock) {
+            int size = mTasks.size();
+            tasksToEvaluate = new int[size];
+            for (int i = 0; i < size; i++) {
+                tasksToEvaluate[i] = mTasks.keyAt(i);
+            }
+        }
+
+        for (int i = 0; i < tasksToEvaluate.length; i++) {
+            int taskId = tasksToEvaluate[i];
+            // TODO(b/462468821): Implement UxRe evaluation and client dispatch in Part 2.
+        }
+    }
+
 }

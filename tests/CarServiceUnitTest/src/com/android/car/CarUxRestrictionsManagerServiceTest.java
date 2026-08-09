@@ -40,8 +40,11 @@ import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import android.app.ActivityManager;
+import android.app.TaskInfo;
 import android.car.Car;
 import android.car.CarOccupantZoneManager;
 import android.car.CarOccupantZoneManager.OccupantZoneInfo;
@@ -52,6 +55,7 @@ import android.car.drivingstate.CarDrivingStateEvent;
 import android.car.drivingstate.CarUxRestrictions;
 import android.car.drivingstate.CarUxRestrictionsConfiguration;
 import android.car.drivingstate.ICarDrivingStateChangeListener;
+import android.car.feature.Flags;
 import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.CarPropertyEvent;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
@@ -60,15 +64,20 @@ import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.hardware.automotive.vehicle.VehicleProperty;
 import android.os.Binder;
+import android.os.Handler;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.UserHandle;
+import android.platform.test.annotations.EnableFlags;
+import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.JsonWriter;
+import android.util.SparseArray;
 import android.view.Display;
 
 import androidx.test.filters.MediumTest;
 import androidx.test.runner.AndroidJUnit4;
 
+import com.android.car.am.CarActivityService;
 import com.android.car.internal.util.IntArray;
 import com.android.car.systeminterface.SystemInterface;
 import com.android.dx.mockito.inline.extended.ExtendedMockito;
@@ -78,6 +87,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoSession;
 import org.mockito.quality.Strictness;
@@ -87,6 +97,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -98,6 +109,11 @@ import java.util.concurrent.CountDownLatch;
 @RunWith(AndroidJUnit4.class)
 @MediumTest
 public class CarUxRestrictionsManagerServiceTest {
+    private static final int TEST_TASK_ID = 701;
+    private static final int TEST_PARENT_TASK_ID = 702;
+    private static final String TEST_ROOT_TASK_1 = "TEST_ROOT_TASK_1";
+    private static final String TEST_ROOT_TASK_2 = "TEST_ROOT_TASK_2";
+
 
     private static final String UX_RESTRICTION_MODE_PASSENGER = "passenger";
 
@@ -107,6 +123,9 @@ public class CarUxRestrictionsManagerServiceTest {
     public NoActiveHandlerThreadCheckerRule mNoActiveHandlerThreadCheckerRule =
             new NoActiveHandlerThreadCheckerRule();
 
+    @Rule
+    public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
+
     @Mock
     private CarDrivingStateService mMockDrivingStateService;
     @Mock
@@ -115,6 +134,8 @@ public class CarUxRestrictionsManagerServiceTest {
     private CarOccupantZoneService mMockCarOccupantZoneService;
     @Mock
     private SystemInterface mMockSystemInterface;
+    @Mock
+    private CarActivityService mMockCarActivityService;
 
     private Context mSpyContext;
     private SystemInterface mOriginalSystemInterface;
@@ -134,6 +155,8 @@ public class CarUxRestrictionsManagerServiceTest {
         mOriginalSystemInterface = CarLocalServices.getService(SystemInterface.class);
         CarLocalServices.removeServiceForTest(SystemInterface.class);
         CarLocalServices.addService(SystemInterface.class, mMockSystemInterface);
+        CarLocalServices.removeServiceForTest(CarActivityService.class);
+        CarLocalServices.addService(CarActivityService.class, mMockCarActivityService);
 
         mTempSystemCarDir = Files.createTempDirectory("uxr_test").toFile();
         doReturn(PackageManager.PERMISSION_GRANTED).when(mSpyContext).checkCallingOrSelfPermission(
@@ -143,7 +166,7 @@ public class CarUxRestrictionsManagerServiceTest {
         setUpMockParkedState();
 
         when(mMockCarOccupantZoneService.getAllDisplayIdsForDriver(eq(DISPLAY_TYPE_MAIN)))
-                .thenReturn(IntArray.wrap(new int[Display.DEFAULT_DISPLAY]));
+                .thenReturn(IntArray.wrap(new int[]{Display.DEFAULT_DISPLAY}));
 
         mService = new CarUxRestrictionsManagerService(mSpyContext,
                 mMockDrivingStateService, mMockCarPropertyService, mMockCarOccupantZoneService);
@@ -157,7 +180,10 @@ public class CarUxRestrictionsManagerServiceTest {
             }
             mService = null;
             CarLocalServices.removeServiceForTest(SystemInterface.class);
-            CarLocalServices.addService(SystemInterface.class, mOriginalSystemInterface);
+            CarLocalServices.removeServiceForTest(CarActivityService.class);
+            if (mOriginalSystemInterface != null) {
+                CarLocalServices.addService(SystemInterface.class, mOriginalSystemInterface);
+            }
         } finally {
             if (mMemorySession != null) {
                 mMemorySession.finishMocking();
@@ -330,7 +356,7 @@ public class CarUxRestrictionsManagerServiceTest {
      * Verifies that validateConfigs correctly identifies when a passenger targets another zone.
      */
     @Test
-    public void testValidateConfigs_PassengerCannotTargetAnotherZone() throws Exception {
+    public void testValidateConfigsForDisplay_PassengerCannotTargetAnotherZone() throws Exception {
         when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
 
         // Mock current caller as a passenger user in zone 1.
@@ -353,9 +379,28 @@ public class CarUxRestrictionsManagerServiceTest {
 
         // Directly call validateConfigs.
         SecurityException e = assertThrows(SecurityException.class,
-                () -> mService.validateConfigs(Arrays.asList(driverConfig)));
+                () -> mService.validateConfigsForDisplay(Arrays.asList(driverConfig)));
         assertThat(e.getMessage()).contains("is not allowed to set configuration for zone");
     }
+
+    /**
+     * Verifies that {@link CarUxRestrictionsManagerService#validateConfigsForDisplay(List)}
+     * throws an {@link IllegalArgumentException} when provided with a root-task scoped config.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testValidateConfigsForDisplay_rootTaskScopedConfig_throwsIllegalArgumentException()
+            throws Exception {
+        CarUxRestrictionsConfiguration rootTaskConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setRootTaskName(TEST_ROOT_TASK_1)
+                        .build();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> mService.validateConfigsForDisplay(Arrays.asList(rootTaskConfig)));
+    }
+
 
     @Test
     public void testLoadConfig_UseDefaultConfigWhenNoSavedConfigFileNoXml() {
@@ -516,23 +561,24 @@ public class CarUxRestrictionsManagerServiceTest {
     @Test
     public void testValidateConfigs_SingleConfigNotSetPort() throws Exception {
         CarUxRestrictionsConfiguration config = createEmptyConfig();
-        mService.validateConfigs(Arrays.asList(config));
+        mService.validateConfigsForDisplay(Arrays.asList(config));
     }
 
     @Test
     public void testValidateConfigs_SingleConfigWithPort() throws Exception {
         CarUxRestrictionsConfiguration config = createEmptyConfig(0);
-        mService.validateConfigs(Arrays.asList(config));
+        mService.validateConfigsForDisplay(Arrays.asList(config));
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testValidateConfigs_MultipleConfigsMustHavePort() throws Exception {
-        mService.validateConfigs(Arrays.asList(createEmptyConfig(null), createEmptyConfig(null)));
+        mService.validateConfigsForDisplay(
+                Arrays.asList(createEmptyConfig(null), createEmptyConfig(null)));
     }
 
     @Test(expected = IllegalStateException.class)
     public void testValidateConfigs_MultipleConfigsMustHaveUniquePort() throws Exception {
-        mService.validateConfigs(Arrays.asList(
+        mService.validateConfigsForDisplay(Arrays.asList(
                 createEmptyConfig(0), createEmptyConfig(0)));
     }
 
@@ -555,6 +601,7 @@ public class CarUxRestrictionsManagerServiceTest {
 
     // This test only involves calling a few methods and should finish very quickly. If it doesn't
     // finish in 20s, we probably encountered a deadlock.
+    @SuppressWarnings("GuardedBy")
     @Test(timeout = 20000)
     public void testInitService_NoDeadlockWithCarDrivingStateService()
             throws Exception {
@@ -661,6 +708,7 @@ public class CarUxRestrictionsManagerServiceTest {
 
     // This test only involves calling a few methods and should finish very quickly. If it doesn't
     // finish in 20s, we probably encountered a deadlock.
+    @SuppressWarnings("GuardedBy")
     @Test(timeout = 20000)
     public void testSetUxRChangeBroadcastEnabled_NoDeadlockWithCarDrivingStateService()
             throws Exception {
@@ -822,6 +870,126 @@ public class CarUxRestrictionsManagerServiceTest {
                 /* displayId= */ 10,
                 /* expectedOpt= */ false,
                 UX_RESTRICTIONS_BASELINE);
+    }
+
+    /**
+     * Verifies that the active tasks map is correctly updated when a task appears on the system.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testOnTaskAppeared_cachesTaskInfo() throws Exception {
+        CarActivityService.ActivityListener activityListener = setupActivityListener();
+
+        TaskInfo taskInfo = createTaskInfo(TEST_TASK_ID, TEST_PARENT_TASK_ID,
+                Display.DEFAULT_DISPLAY, TEST_ROOT_TASK_1);
+
+        activityListener.onTaskAppeared(taskInfo);
+
+        flushAndVerifyClientDispatchHandler();
+
+        // Verify caches are populated
+        SparseArray<TaskInfo> tasks =
+                (SparseArray<TaskInfo>) getFieldValue(mService, "mTasks");
+        TaskInfo cachedTask = tasks.get(TEST_TASK_ID);
+
+        assertThat(cachedTask.parentTaskId).isEqualTo(TEST_PARENT_TASK_ID);
+        assertThat(cachedTask.displayId).isEqualTo(Display.DEFAULT_DISPLAY);
+    }
+
+    /**
+     * Verifies that when a task's information changes (e.g., migrating root task name), the active
+     * tasks cache is updated.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testOnTaskChanged_UpdatesCachesForMigratedTask() throws Exception {
+        CarActivityService.ActivityListener activityListener = setupActivityListener();
+
+        TaskInfo taskInfo = createTaskInfo(TEST_TASK_ID, TEST_PARENT_TASK_ID,
+                Display.DEFAULT_DISPLAY, TEST_ROOT_TASK_1);
+        activityListener.onTaskAppeared(taskInfo);
+
+        // Create an updated TaskInfo reference with the new root task name
+        TaskInfo updatedTaskInfo = createTaskInfo(TEST_TASK_ID, TEST_PARENT_TASK_ID,
+                Display.DEFAULT_DISPLAY, TEST_ROOT_TASK_2);
+        activityListener.onTaskInfoChanged(updatedTaskInfo);
+
+        flushAndVerifyClientDispatchHandler();
+
+        SparseArray<TaskInfo> tasks =
+                (SparseArray<TaskInfo>) getFieldValue(mService, "mTasks");
+        TaskInfo cachedTask = tasks.get(TEST_TASK_ID);
+        assertThat(cachedTask).isSameInstanceAs(updatedTaskInfo);
+    }
+
+    /**
+     * Verifies that when a tracked task vanishes from the system, its entries are
+     * safely purged from the parent ID, display ID, and root task name tracking caches.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testOnTaskVanished_PurgesTaskFromTrackingCaches() throws Exception {
+        CarActivityService.ActivityListener activityListener = setupActivityListener();
+
+        TaskInfo taskInfo = createTaskInfo(TEST_TASK_ID, TEST_PARENT_TASK_ID,
+                Display.DEFAULT_DISPLAY, TEST_ROOT_TASK_1);
+        activityListener.onTaskAppeared(taskInfo);
+
+        // Now vanish the task
+        activityListener.onTaskVanished(taskInfo);
+
+        flushAndVerifyClientDispatchHandler();
+
+        SparseArray<TaskInfo> tasks =
+                (SparseArray<TaskInfo>) getFieldValue(mService, "mTasks");
+
+        assertThat(tasks.indexOfKey(TEST_TASK_ID)).isLessThan(0);
+    }
+
+    /**
+     * Initializes the UX Restrictions service and intercepts the registered WindowManager
+     * activity lifecycle listener to allow driving task changes directly in tests.
+     */
+    private CarActivityService.ActivityListener setupActivityListener() {
+        mService.init();
+        ArgumentCaptor<CarActivityService.ActivityListener> listenerCaptor =
+                ArgumentCaptor.forClass(CarActivityService.ActivityListener.class);
+        verify(mMockCarActivityService).registerActivityListener(listenerCaptor.capture());
+        return listenerCaptor.getValue();
+    }
+
+    /**
+     * Enqueues a dummy task on the asynchronous client dispatch handler and synchronously blocks
+     * the testing thread until it completes. Asserts that the handler successfully executes
+     * the task without timing out, ensuring all pending asynchronous listener callbacks
+     * are flushed.
+     */
+    private void flushAndVerifyClientDispatchHandler() throws Exception {
+        Handler handler = (Handler) getFieldValue(mService, "mClientDispatchHandler");
+        assertThat(handler.runWithScissors(() -> {}, 5000)).isTrue();
+    }
+
+    /**
+     * Creates a mock {@link ActivityManager.RunningTaskInfo} and pre-populates the
+     * mock {@link CarActivityService} with the provided lookup values for this task.
+     */
+    private TaskInfo createTaskInfo(int taskId, int parentTaskId, int displayId,
+            String rootTaskName) {
+        TaskInfo taskInfo = new ActivityManager.RunningTaskInfo();
+        taskInfo.taskId = taskId;
+        taskInfo.parentTaskId = parentTaskId;
+        taskInfo.displayId = displayId;
+        when(mMockCarActivityService.getDisplayIdForTask(eq(taskId)))
+                .thenReturn(displayId);
+        when(mMockCarActivityService.getRootTaskName(eq(taskId))).thenReturn(rootTaskName);
+        return taskInfo;
+    }
+
+
+    private Object getFieldValue(Object obj, String fieldName) throws Exception {
+        Field field = obj.getClass().getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return field.get(obj);
     }
 
     private OccupantZoneInfo setUpOccupantZoneAndDisplay(int zoneId, int occupantType,
