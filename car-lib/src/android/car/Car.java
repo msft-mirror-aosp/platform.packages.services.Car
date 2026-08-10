@@ -82,7 +82,6 @@ import android.car.wifi.CarWifiManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -147,7 +146,6 @@ public final class Car implements ICarBase {
      */
     @Deprecated
     public static final int API_VERSION_MINOR_INT = 0;
-
 
     /**
      * @deprecated - use {@code getPlatformApiVersion().getMinorVersion()} instead
@@ -891,7 +889,6 @@ public final class Car implements ICarBase {
     public static final String PERMISSION_CONTROL_CAR_AIRBAGS =
             "android.car.permission.CONTROL_CAR_AIRBAGS";
 
-
     /**
      * Signature|Privileged|VendorPrivileged permission necessary to access restrictive car power
      * management APIs.
@@ -1571,10 +1568,6 @@ public final class Car implements ICarBase {
      */
     public static final long CAR_WAIT_TIMEOUT_DO_NOT_WAIT = 0;
 
-    private static final long CAR_SERVICE_BIND_RETRY_INTERVAL_MS = 500;
-    private static final long CAR_SERVICE_BIND_MAX_RETRY = 20;
-
-    private static final long CAR_SERVICE_BINDER_POLLING_INTERVAL_MS = 50;
     private static final long CREATE_CAR_DEFAULT_TIMEOUT_MS = 5_000;
 
     private static final int STATE_DISCONNECTED = 0;
@@ -1634,14 +1627,10 @@ public final class Car implements ICarBase {
 
     @GuardedBy("mLock")
     private ICar mService;
-    @GuardedBy("mLock")
-    private boolean mServiceBound;
 
     @GuardedBy("mLock")
     @StateTypeEnum
     private int mConnectionState;
-    @GuardedBy("mLock")
-    private int mConnectionRetryCount;
 
     // Whether we have registered the service listener. It should only be registered once.
     @GuardedBy("mLock")
@@ -1655,21 +1644,6 @@ public final class Car implements ICarBase {
     // Whether client explicitly called disconnect.
     @GuardedBy("mLock")
     private boolean mClientRequestDisconnect;
-
-    private final Runnable mConnectionRetryRunnable = new Runnable() {
-        @Override
-        public void run() {
-            startCarService();
-        }
-    };
-
-    private final Runnable mConnectionRetryFailedRunnable = new Runnable() {
-        @Override
-        public void run() {
-            mServiceConnectionListener.onServiceDisconnected(new ComponentName(CAR_SERVICE_PACKAGE,
-                    CAR_SERVICE_CLASS));
-        }
-    };
 
     private final ServiceRegistrationCallbackForCar mServiceRegistrationCallback =
              new ServiceRegistrationCallbackForCar();
@@ -1699,62 +1673,6 @@ public final class Car implements ICarBase {
         }
     }
 
-    private final ServiceConnection mServiceConnectionListener = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder service) {
-            synchronized (mLock) {
-                ICar newService = ICar.Stub.asInterface(service);
-                if (newService == null) {
-                    Slog.wtf(TAG_CAR, "null binder service", new RuntimeException());
-                    return;  // should not happen.
-                }
-                if (mService != null) {
-                    if (mService.asBinder().equals(newService.asBinder())) {
-                        // already connected.
-                        return;
-                    } else {
-                        // The binder handle has changed, indicating that CarService has restarted.
-                        // This Car client object is now attached to a different instance than
-                        // when it was originally instantiated. We need to process the
-                        // onServiceDisconnected() event for the previous connection instance.
-                        onServiceDisconnected(name);
-                    }
-                }
-                mConnectionState = STATE_CONNECTED;
-                mService = newService;
-            }
-            Slog.i(TAG_CAR, "car_service ready on main thread, Time between Car object creation "
-                    + "and car_service connected (ms): " + timeSinceCreateMillis());
-            if (mStatusChangeCallback != null) {
-                mStatusChangeCallback.onLifecycleChanged(Car.this, /* ready= */ true);
-            } else if (mServiceConnectionListenerClient != null) {
-                mServiceConnectionListenerClient.onServiceConnected(name, service);
-            }
-        }
-
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            // Car service can pick up feature changes after restart.
-            Slog.w(TAG_CAR, "Car service disconnected, probably crashed");
-            mFeatures.resetCache();
-            synchronized (mLock) {
-                if (mConnectionState == STATE_DISCONNECTED) {
-                    // can happen when client calls disconnect before onServiceDisconnected call.
-                    return;
-                }
-                handleCarDisconnectLocked();
-            }
-            if (mStatusChangeCallback != null) {
-                mStatusChangeCallback.onLifecycleChanged(Car.this, /* ready= */ false);
-            } else if (mServiceConnectionListenerClient != null) {
-                mServiceConnectionListenerClient.onServiceDisconnected(name);
-            } else {
-                // This client does not handle car service restart, so should be terminated.
-                finishClient();
-            }
-        }
-    };
-
     private final IBinder.DeathRecipient mDeathRecipient = new IBinder.DeathRecipient() {
         @Override
         public void binderDied() {
@@ -1778,7 +1696,6 @@ public final class Car implements ICarBase {
     @Nullable
     private final ServiceConnection mServiceConnectionListenerClient;
 
-    /** Can be added after ServiceManagerHelper.getService call */
     @Nullable
     private final CarServiceLifecycleListener mStatusChangeCallback;
 
@@ -1798,13 +1715,11 @@ public final class Car implements ICarBase {
     @Hide
     @VisibleForTesting
     public record Deps(ServiceManager serviceManager, Process process,
-            long carServiceBindRetryIntervalMs, long carServiceBindMaxRetry,
             long createCarDefaultTimeoutMs) {}
 
     // Real system dependencies.
     private static final Deps SYSTEM_DEPS = new Deps(
             new SystemServiceManager(), new SystemProcess(),
-            CAR_SERVICE_BIND_RETRY_INTERVAL_MS, CAR_SERVICE_BIND_MAX_RETRY,
             CREATE_CAR_DEFAULT_TIMEOUT_MS);
 
     private final Deps mDeps;
@@ -2126,13 +2041,8 @@ public final class Car implements ICarBase {
         public Car createCar(@NonNull Context context, @Nullable Handler handler) {
             assertNonNullContext(context);
 
-            if (Flags.createCarUseNotifications()) {
-                // New optimized logic.
-                return createCarInternal(context, handler, mDeps.createCarDefaultTimeoutMs,
-                        /* statusChangeListener= */ null);
-            }
-
-            return createCarInternalLegacy(context, handler);
+            return createCarInternal(context, handler, mDeps.createCarDefaultTimeoutMs,
+                    /* statusChangeListener= */ null);
         }
 
         /**
@@ -2144,13 +2054,8 @@ public final class Car implements ICarBase {
             assertNonNullContext(context);
             Objects.requireNonNull(statusChangeListener);
 
-            if (Flags.createCarUseNotifications()) {
-                // New optimized logic.
-                // statusChangeListener is not null, so this must not return null.
-                return createCarInternal(context, handler, waitTimeoutMs, statusChangeListener);
-            }
-
-            return createCarInternalLegacy(context, handler, waitTimeoutMs, statusChangeListener);
+            // statusChangeListener is not null, so this must not return null.
+            return createCarInternal(context, handler, waitTimeoutMs, statusChangeListener);
         }
 
         private @Nullable Car createCarInternal(Context context,
@@ -2196,157 +2101,6 @@ public final class Car implements ICarBase {
             return car;
         }
 
-        private static long getMaxRetryCount(long timeoutMs, long intervalMs) {
-            long maxRetryCount = timeoutMs / intervalMs;
-            if (timeoutMs > 0 && maxRetryCount == 0) {
-                // at least retry once.
-                maxRetryCount = 1;
-            }
-            return maxRetryCount;
-        }
-
-        // Legacy createCar implementation.
-        private @Nullable Car createCarInternalLegacy(Context context, @Nullable Handler handler) {
-            Car car = null;
-            IBinder service = null;
-            boolean started = false;
-            long retryCount = 0;
-            long maxRetryCount = getMaxRetryCount(mDeps.createCarDefaultTimeoutMs,
-                    CAR_SERVICE_BINDER_POLLING_INTERVAL_MS);
-            while (true) {
-                service = mDeps.serviceManager().getService(CAR_SERVICE_BINDER_SERVICE_NAME);
-                if (car == null) {
-                    // service can be still null. The constructor is safe for null service.
-                    car = new Car(context, ICar.Stub.asInterface(service),
-                            null /*serviceConnectionListener*/, null /*statusChangeListener*/,
-                            handler, mDeps);
-                }
-                if (service != null) {
-                    if (!started) {  // specialization for most common case.
-                        // Do this to crash client when car service crashes.
-                        car.startCarService();
-                        return car;
-                    }
-                    break;
-                }
-                if (!started) {
-                    car.startCarService();
-                    started = true;
-                }
-                retryCount++;
-                if (retryCount > maxRetryCount) {
-                    Slog.e(TAG_CAR, "cannot get car_service, waited for car service (ms):"
-                                    + mDeps.createCarDefaultTimeoutMs,
-                            new RuntimeException());
-                    return null;
-                }
-                try {
-                    Thread.sleep(CAR_SERVICE_BINDER_POLLING_INTERVAL_MS);
-                } catch (InterruptedException e) {
-                    Slog.e(CarLibLog.TAG_CAR, "interrupted while waiting for car_service",
-                            new RuntimeException());
-                    return null;
-                }
-            }
-            // Can be accessed from mServiceConnectionListener in main thread.
-            synchronized (car.mLock) {
-                if (car.mService == null) {
-                    car.mService = ICar.Stub.asInterface(service);
-                    Slog.w(TAG_CAR,
-                            "waited for car_service (ms):"
-                                    + CAR_SERVICE_BINDER_POLLING_INTERVAL_MS * retryCount,
-                            new RuntimeException());
-                }
-                car.mConnectionState = STATE_CONNECTED;
-            }
-            return car;
-        }
-
-        // Legacy createCar implementation.
-        private Car createCarInternalLegacy(@NonNull Context context,
-                @Nullable Handler handler, long waitTimeoutMs,
-                @NonNull CarServiceLifecycleListener statusChangeListener) {
-            Car car = null;
-            IBinder service = null;
-            boolean started = false;
-            int retryCount = 0;
-            long maxRetryCount = 0;
-            if (waitTimeoutMs > 0) {
-                maxRetryCount = getMaxRetryCount(waitTimeoutMs,
-                    CAR_SERVICE_BINDER_POLLING_INTERVAL_MS);
-            } else if (waitTimeoutMs < 0) {
-                maxRetryCount = getMaxRetryCount(CREATE_CAR_DEFAULT_TIMEOUT_MS,
-                    CAR_SERVICE_BINDER_POLLING_INTERVAL_MS);
-            }
-            boolean isMainThread = Looper.myLooper() == Looper.getMainLooper();
-            while (true) {
-                service = mDeps.serviceManager().getService(CAR_SERVICE_BINDER_SERVICE_NAME);
-                if (car == null) {
-                    // service can be still null. The constructor is safe for null service.
-                    car = new Car(context, ICar.Stub.asInterface(service), null,
-                            statusChangeListener, handler, mDeps);
-                }
-                if (service != null) {
-                    // specialization for most common case : car service already ready
-                    if (!started) {
-                        car.dispatchCarReadyToMainThread(isMainThread);
-                        // Needs this for CarServiceLifecycleListener. Note that ServiceConnection
-                        // will skip the callback as valid mService is set already.
-                        car.startCarService();
-                        return car;
-                    }
-                    // service available after starting.
-                    break;
-                }
-                if (!started) {
-                    car.startCarService();
-                    started = true;
-                }
-                retryCount++;
-                if (waitTimeoutMs < 0 && retryCount >= maxRetryCount
-                        && retryCount % maxRetryCount == 0) {
-                    // Log warning if car service is not alive even for waiting forever case.
-                    Slog.w(TAG_CAR, "car_service not ready, waited for car service (ms):"
-                                    + retryCount * CAR_SERVICE_BINDER_POLLING_INTERVAL_MS,
-                            new RuntimeException("create_car wait info, not a real exception"));
-                } else if (waitTimeoutMs >= 0 && retryCount > maxRetryCount) {
-                    if (waitTimeoutMs > 0) {
-                        Slog.w(TAG_CAR, "car_service not ready, waited for car service (ms):"
-                                        + waitTimeoutMs,
-                                new RuntimeException());
-                    }
-                    return car;
-                }
-
-                try {
-                    Thread.sleep(CAR_SERVICE_BINDER_POLLING_INTERVAL_MS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    Slog.w(TAG_CAR, "interrupted", new RuntimeException());
-                    return car;
-                }
-            }
-            // Can be accessed from mServiceConnectionListener in main thread.
-            synchronized (car.mLock) {
-                Slog.w(TAG_CAR,
-                        "waited for car_service (ms):"
-                                + retryCount * CAR_SERVICE_BINDER_POLLING_INTERVAL_MS,
-                        new RuntimeException());
-                // ServiceConnection has handled everything.
-                if (car.mService != null) {
-                    return car;
-                }
-                // mService check in ServiceConnection prevents calling
-                // onLifecycleChanged. So onLifecycleChanged should be called explicitly
-                // but do it outside lock.
-                car.mService = ICar.Stub.asInterface(service);
-                car.mConnectionState = STATE_CONNECTED;
-            }
-            Slog.i(TAG_CAR, "createCar: car_service is ready, took (ms): "
-                    + car.timeSinceCreateMillis());
-            car.dispatchCarReadyToMainThread(isMainThread);
-            return car;
-        }
     }
 
     private long timeSinceCreateMillis() {
@@ -2523,11 +2277,6 @@ public final class Car implements ICarBase {
         dispatchToMainThread(isMainThread(), () -> notifyCarReady(serviceBinder));
     }
 
-    private void dispatchCarReadyToMainThread(boolean isMainThread) {
-        dispatchToMainThread(isMainThread,
-                () -> mStatusChangeCallback.onLifecycleChanged(/* car= */ this, /* ready= */ true));
-    }
-
     private void setBinderAndNotifyReady(IBinder binder) {
         if (!setCarService(binder)) {
             Slogf.e(TAG_CAR, "the car service binder object received via onRegistration is already "
@@ -2603,13 +2352,6 @@ public final class Car implements ICarBase {
             }
             mClientRequestDisconnect = false;
             mConnectionState = STATE_CONNECTING;
-            if (!Flags.createCarUseNotifications()) {
-                // Ideally this should not be inside the lock, but legacy logic run this inside
-                // the lock.
-                startCarService();
-                return;
-            }
-
             carServiceBinder = mCarServiceBinder;
         }
 
@@ -2632,9 +2374,7 @@ public final class Car implements ICarBase {
             // called.
             return;
         }
-        mEventHandler.removeCallbacks(mConnectionRetryRunnable);
-        mMainThreadEventHandler.removeCallbacks(mConnectionRetryFailedRunnable);
-        mConnectionRetryCount = 0;
+
         tearDownCarManagersLocked();
         mService = null;
         mConnectionState = STATE_DISCONNECTED;
@@ -2650,10 +2390,6 @@ public final class Car implements ICarBase {
         synchronized (mLock) {
             mClientRequestDisconnect = true;
             handleCarDisconnectLocked();
-            if (mServiceBound) {
-                mContext.unbindService(mServiceConnectionListener);
-                mServiceBound = false;
-            }
         }
     }
 
@@ -2693,12 +2429,6 @@ public final class Car implements ICarBase {
         synchronized (mLock) {
             return mConnectionState == STATE_CONNECTING;
         }
-    }
-
-    @Hide
-    @VisibleForTesting
-    public ServiceConnection getServiceConnectionListener() {
-        return mServiceConnectionListener;
     }
 
     /**
@@ -3160,31 +2890,6 @@ public final class Car implements ICarBase {
                 | InstantiationException | InvocationTargetException e) {
             Slog.e(TAG_CAR, "Cannot construct CarManager, class:" + className, e);
             return null;
-        }
-    }
-
-    private void startCarService() {
-        Intent intent = new Intent();
-        intent.setPackage(CAR_SERVICE_PACKAGE);
-        intent.setAction(Car.CAR_SERVICE_INTERFACE_NAME);
-        boolean bound = mContext.bindService(intent, mServiceConnectionListener,
-                Context.BIND_AUTO_CREATE);
-        synchronized (mLock) {
-            if (!bound) {
-                mConnectionRetryCount++;
-                if (mConnectionRetryCount > mDeps.carServiceBindMaxRetry()) {
-                    Slog.w(TAG_CAR, "cannot bind to car service after max retry");
-                    mMainThreadEventHandler.post(mConnectionRetryFailedRunnable);
-                } else {
-                    mEventHandler.postDelayed(mConnectionRetryRunnable,
-                            mDeps.carServiceBindRetryIntervalMs());
-                }
-            } else {
-                mEventHandler.removeCallbacks(mConnectionRetryRunnable);
-                mMainThreadEventHandler.removeCallbacks(mConnectionRetryFailedRunnable);
-                mConnectionRetryCount = 0;
-                mServiceBound = true;
-            }
         }
     }
 

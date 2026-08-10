@@ -275,13 +275,6 @@ flag {
 }
 
 flag {
-  name: "create_car_use_notifications"
-  namespace: "car_framework"
-  description: "Optimized Car.createCar implementation using ServiceManagerHelper.registerForNotifications and binder death recipient"
-  bug: "343489611"
-}
-
-flag {
   name: "car_property_status_detailed_not_available"
   namespace: "car_framework"
   description: "Expose detailed not available status codes for CarPropertyValue"
