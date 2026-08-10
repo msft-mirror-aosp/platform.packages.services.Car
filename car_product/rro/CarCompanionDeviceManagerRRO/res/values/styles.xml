@@ -43,7 +43,7 @@
     </style>
 
     <style name="PositiveButton" parent="@android:style/Widget.DeviceDefault.Button.Colored">
-        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <!-- Standard height (88dp) ensures touch safety on mobile automotive screen environments -->
         <item name="android:layout_height">88dp</item>
@@ -55,7 +55,7 @@
     </style>
 
     <style name="NegativeButton" parent="@android:style/Widget.DeviceDefault.Button">
-        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_weight">1</item>
         <!-- Standard height (88dp) ensures touch safety on mobile automotive screen environments -->
         <item name="android:layout_height">88dp</item>
