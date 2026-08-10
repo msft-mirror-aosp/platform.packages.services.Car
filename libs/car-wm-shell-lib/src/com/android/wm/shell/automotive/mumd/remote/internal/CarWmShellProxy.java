@@ -16,6 +16,7 @@
 package com.android.wm.shell.automotive.mumd.remote.internal;
 
 import static com.android.wm.shell.automotive.Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL;
+import static com.android.wm.shell.automotive.mumd.common.ShellSyncRunner.sync;
 
 import android.annotation.FlaggedApi;
 import android.app.ActivityManager.RunningTaskInfo;
@@ -63,6 +64,7 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
     private static final String TAG = CarWmShellProxy.class.getSimpleName();
     private static final boolean DEBUG = Build.isDebuggable();
 
+    private Context mContext;
     private ICarWmShellHost mHost;
     private Handler mMainHandler;
     private Lazy<AutoTaskStackController> mAutoTaskStackController;
@@ -71,6 +73,7 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
     public CarWmShellProxy(Context context,
             Lazy<AutoTaskStackController> autoTaskStackController,
             @ShellMainThread Handler mainHandler) {
+        mContext = context;
         mAutoTaskStackController = autoTaskStackController;
         mMainHandler = mainHandler;
     }
@@ -120,12 +123,12 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
      * Starts a transition.
      */
     public IBinder startTransition(int type, WindowContainerTransaction wct) {
-        try {
-            return mHost.startTransition(type, wct);
-        } catch (RemoteException re) {
-            Log.e(TAG, "Failed to startTransition", re);
-            return null;
+        if (DEBUG) {
+            Log.d(TAG, "startTransition: displayId=" + mContext.getDisplayId());
         }
+        return sync(mMainHandler,
+                resultCallback -> mHost.startTransition(type, wct, resultCallback),
+                "CarWmShellProxy#startTransition");
     }
 
     /**

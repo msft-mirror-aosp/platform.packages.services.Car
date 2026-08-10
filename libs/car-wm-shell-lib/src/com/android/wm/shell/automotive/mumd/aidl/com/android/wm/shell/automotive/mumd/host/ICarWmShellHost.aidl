@@ -23,6 +23,8 @@ import android.window.TaskAppearedInfo;
 import android.window.TaskCreationParams;
 import android.window.WindowContainerTransaction;
 
+import com.android.wm.shell.automotive.mumd.remote.internal.IStartTransitionResult;
+
 /**
 * Remote interface for CarWmShellHost.
 * See {@link com.android.wm.shell.automotive.mumd.host.CarWmShellHost}
@@ -35,7 +37,8 @@ interface ICarWmShellHost {
     void onAutoDecorRemoved(in SurfaceControlViewHost.SurfacePackage surfacePackage);
 
     /* For Transitions */
-    IBinder startTransition(int type, in WindowContainerTransaction wct);
+    void startTransition(int type, in WindowContainerTransaction wct,
+            in IStartTransitionResult callback);
     void addHandler(IBinder handler);
 
     /* For ShellTaskOrganizer */

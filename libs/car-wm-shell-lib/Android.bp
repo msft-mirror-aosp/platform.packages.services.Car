@@ -42,7 +42,6 @@ filegroup {
     name: "car_wm_shell-sources-kt",
     srcs: [
         "src/**/*.kt",
-        "src/**/*.aidl",
     ],
     path: "src",
 }
@@ -90,6 +89,16 @@ prebuilt_etc {
 
 // End ProtoLog
 
+java_library {
+    name: "car_wm_shell-aidls",
+    srcs: [
+        "src/**/*.aidl",
+    ],
+    aidl: {
+        local_include_dirs: ["src/com/android/wm/shell/automotive/mumd/aidl"],
+    },
+}
+
 android_library {
     name: "Car-WindowManager-Shell",
     srcs: [
@@ -101,6 +110,7 @@ android_library {
         "WindowManager-Shell",
         "WindowManager-Shell-shared",
         "com_android_wm_shell_automotive_flags_lib",
+        "car_wm_shell-aidls",
     ],
 
     libs: ["android.car"],
