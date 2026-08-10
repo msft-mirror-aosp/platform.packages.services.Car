@@ -25,6 +25,7 @@ import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.automotive.AutoShellInitializable
 import com.android.wm.shell.automotive.AutoTaskRepository
 import com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SHELL_VISIBILITY_BARRIER
+import com.android.wm.shell.automotive.Flags.enableRootTaskVisibilityBarrier
 import com.android.wm.shell.automotive.RootTaskStack
 import com.android.wm.shell.automotive.RootTaskStackListener
 import com.android.wm.shell.common.DisplayController
@@ -83,6 +84,8 @@ class AutoVisibilityBarrierController @Inject constructor(
     override fun initialize() {
         ProtoLog.i(CAR_WM_SHELL_VISIBILITY_BARRIER, "Initializing AutoVisibilityBarrierController")
         displayController.addDisplayWindowListener(this)
+        if (!enableRootTaskVisibilityBarrier()) return
+
         autoTaskRepository.registerRootTaskStackListener(this)
 
         // Ensure barriers are created for any root tasks that were already created

@@ -10,3 +10,9 @@ flag {
     bug: "473838490"
 }
 
+flag {
+    name: "enable_root_task_visibility_barrier"
+    namespace: "car_framework"
+    description: "Guards creation of per-root-task visibility barriers in AutoVisibilityBarrierController"
+    bug: "408458240"
+}
