@@ -44,6 +44,8 @@ import static org.mockito.Mockito.when;
 import android.Manifest;
 import android.app.ActivityManager;
 import android.car.AbstractExtendedMockitoCarServiceTestCase;
+import android.car.Car;
+import android.car.VehiclePropertyIds;
 import android.car.telemetry.CarTelemetryManager;
 import android.car.telemetry.ICarTelemetryReportListener;
 import android.car.telemetry.ICarTelemetryReportReadyListener;
@@ -473,6 +475,65 @@ public class CarTelemetryServiceTest extends AbstractExtendedMockitoCarServiceTe
         verify(mMockContext)
                 .enforceCallingOrSelfPermission(
                         eq(Manifest.permission.INTERACT_ACROSS_USERS_FULL), any());
+    }
+
+    private TelemetryProto.MetricsConfig createMetricsConfigWithVehiclePropertyPublisher(
+            int propertyId) {
+        TelemetryProto.VehiclePropertyPublisher vehiclePropertyPublisher =
+                TelemetryProto.VehiclePropertyPublisher.newBuilder()
+                        .setVehiclePropertyId(propertyId)
+                        .setReadRate(1.0f)
+                        .build();
+        TelemetryProto.Publisher publisher =
+                TelemetryProto.Publisher.newBuilder()
+                        .setVehicleProperty(vehiclePropertyPublisher)
+                        .build();
+        TelemetryProto.Subscriber subscriber =
+                TelemetryProto.Subscriber.newBuilder()
+                        .setPublisher(publisher)
+                        .setPriority(0)
+                        .build();
+        return TelemetryProto.MetricsConfig.newBuilder()
+                .setName(METRICS_CONFIG_NAME)
+                .setVersion(1)
+                .addSubscribers(subscriber)
+                .build();
+    }
+
+    @Test
+    public void testAddMetricsConfig_withVehiclePropertyPublisher_noReadPermission_fails() {
+        int propertyId = VehiclePropertyIds.PERF_VEHICLE_SPEED;
+        TelemetryProto.MetricsConfig config =
+                createMetricsConfigWithVehiclePropertyPublisher(propertyId);
+
+        when(mMockCarPropertyService.getReadPermission(propertyId))
+                .thenReturn(Car.PERMISSION_SPEED);
+        doThrow(new SecurityException("CAR_SPEED permission required"))
+                .when(mMockContext)
+                .enforceCallingOrSelfPermission(eq(Car.PERMISSION_SPEED), any());
+
+        assertThrows(
+                SecurityException.class,
+                () ->
+                        mService.addMetricsConfig(
+                                METRICS_CONFIG_NAME,
+                                config.toByteArray(),
+                                mMockAddMetricsConfigCallback));
+    }
+
+    @Test
+    public void testAddMetricsConfig_withVehiclePropertyPublisher_hasReadPermission_succeeds() {
+        int propertyId = VehiclePropertyIds.PERF_VEHICLE_SPEED;
+        TelemetryProto.MetricsConfig config =
+                createMetricsConfigWithVehiclePropertyPublisher(propertyId);
+
+        when(mMockCarPropertyService.getReadPermission(propertyId))
+                .thenReturn(Car.PERMISSION_SPEED);
+
+        mService.addMetricsConfig(
+                METRICS_CONFIG_NAME, config.toByteArray(), mMockAddMetricsConfigCallback);
+
+        verify(mMockContext).enforceCallingOrSelfPermission(eq(Car.PERMISSION_SPEED), any());
     }
 
     @Test
