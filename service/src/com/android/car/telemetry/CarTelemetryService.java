@@ -372,14 +372,30 @@ public class CarTelemetryService extends ICarTelemetryService.Stub implements Ca
             return;
         }
 
+        boolean checkedConnectivity = false;
+        boolean checkedStats = false;
         for (TelemetryProto.Subscriber subscriber : metricsConfig.getSubscribersList()) {
-            if (subscriber.hasPublisher() && subscriber.getPublisher().hasConnectivity()) {
-                mContext.enforceCallingOrSelfPermission(
-                        Manifest.permission.READ_NETWORK_USAGE_HISTORY,
-                        "addMetricsConfig with ConnectivityPublisher");
-                mContext.enforceCallingOrSelfPermission(
-                        Manifest.permission.INTERACT_ACROSS_USERS_FULL,
-                        "addMetricsConfig with ConnectivityPublisher");
+            if (subscriber.hasPublisher()) {
+                TelemetryProto.Publisher publisher = subscriber.getPublisher();
+                if (!checkedConnectivity && publisher.hasConnectivity()) {
+                    mContext.enforceCallingOrSelfPermission(
+                            Manifest.permission.READ_NETWORK_USAGE_HISTORY,
+                            "addMetricsConfig with ConnectivityPublisher");
+                    mContext.enforceCallingOrSelfPermission(
+                            Manifest.permission.INTERACT_ACROSS_USERS_FULL,
+                            "addMetricsConfig with ConnectivityPublisher");
+                    checkedConnectivity = true;
+                }
+                if (!checkedStats && publisher.hasStats()) {
+                    mContext.enforceCallingOrSelfPermission(
+                            Manifest.permission.DUMP, "addMetricsConfig with StatsPublisher");
+                    mContext.enforceCallingOrSelfPermission(
+                            Manifest.permission.PACKAGE_USAGE_STATS,
+                            "addMetricsConfig with StatsPublisher");
+                    checkedStats = true;
+                }
+            }
+            if (checkedConnectivity && checkedStats) {
                 break;
             }
         }
