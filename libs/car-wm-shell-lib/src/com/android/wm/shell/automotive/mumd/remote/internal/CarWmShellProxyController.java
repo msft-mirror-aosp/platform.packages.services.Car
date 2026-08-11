@@ -49,7 +49,8 @@ public class CarWmShellProxyController {
     private static final boolean DEBUG = Build.isDebuggable();
 
     @VisibleForTesting
-    static final String ACTION_CONNECT_TO_HOST = "android.intent.action.CAR_WM_SHELL_HOST_SERVICE";
+    static final String ACTION_CONNECT_TO_HOST =
+            "com.android.wm.shell.automotive.action.CAR_WM_SHELL_HOST_SERVICE";
     private static final long DEFERRED_CALLBACK_MILLIS = 5000;
     private static final long MAX_BACKOFF_MILLIS = 5 * 60 * 1000;
     private static final long BACKOFF_MILLIS = 1000;
