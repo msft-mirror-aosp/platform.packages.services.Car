@@ -26,6 +26,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.fragment.app.FragmentActivity;
@@ -35,27 +36,31 @@ import com.google.android.car.kitchensink.R;
 import java.util.ArrayList;
 import java.util.List;
 
-public class SharedModeCameraPreviewActivity extends FragmentActivity {
-    private static final String TAG = SharedModeCameraPreviewActivity.class.getSimpleName();
-
-    private final List<SharedModeCameraPreviewManager> mSharedModeCameraPreviewManagerList =
+public abstract class BaseSharedModeCameraPreviewActivity extends FragmentActivity {
+    protected final List<SharedModeCameraPreviewManager> mSharedModeCameraPreviewManagerList =
             new ArrayList<>();
 
-    private final List<String> mSharedModeSupportingCameraIds = new ArrayList<>();
+    protected final List<String> mSharedModeSupportingCameraIds = new ArrayList<>();
 
-    private final List<SurfaceView> mPreviewSurfaceViewList = new ArrayList<>();
+    protected final List<SurfaceView> mPreviewSurfaceViewList = new ArrayList<>();
 
-    private final List<CheckBox> mSelectionCheckBoxList = new ArrayList<>();
+    protected final List<CheckBox> mSelectionCheckBoxList = new ArrayList<>();
 
-    private CameraManager mCameraManager;
+    protected CameraManager mCameraManager;
 
-    private HandlerThread mSessionHandlerThread;
+    protected HandlerThread mSessionHandlerThread;
 
-    private boolean mIsPreviewStarted;
+    protected boolean mIsPreviewStarted;
+
+    /** Required method from subclasses to provide a tag to use for logging. */
+    protected abstract String getTagForSubclass();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        setupContentViewForSubclass();
+
         setContentView(R.layout.camera2_shared_mode_camera_preview_activity);
 
         Button startPreviewButton = (Button) findViewById(R.id.start_preview_button);
@@ -86,8 +91,12 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                 });
 
         // Set up the session handler.
-        mSessionHandlerThread = new HandlerThread(TAG + "_session_thread");
+        mSessionHandlerThread = new HandlerThread(getTagForSubclass() + "_session_thread");
         mSessionHandlerThread.start();
+
+        TextView processInfoText = findViewById(R.id.process_info_text);
+        processInfoText.setText(
+                getString(R.string.camera2_client_label_with_pid, android.os.Process.myPid()));
 
         // Add supported cameras (that have configurations which allow
         // for shared mode).
@@ -99,7 +108,7 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
         // Create a connection to each applicable camera.
         for (int cameraIdx = 0; cameraIdx < mSharedModeSupportingCameraIds.size(); cameraIdx++) {
             Log.i(
-                    TAG,
+                    getTagForSubclass(),
                     "Setting up a connection to the camera with ID "
                             + mSharedModeSupportingCameraIds.get(cameraIdx));
 
@@ -111,6 +120,11 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                             mSessionHandlerThread);
             mSharedModeCameraPreviewManagerList.add(sharedModeCameraPreviewManager);
         }
+    }
+
+    /* Optional method for subclasses to configure their own views. */
+    protected void setupContentViewForSubclass() {
+        // By default, this is a no-op, but allows for subclasses to configure their view content.
     }
 
     private void initializeCameraManagerIfNeeded() {
@@ -128,7 +142,9 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
         try {
             String[] connectedCameraIds = mCameraManager.getCameraIdListNoLazy();
             if (connectedCameraIds.length == 0) {
-                Log.w(TAG, "Camera service reported no cameras connected to device.");
+                Log.w(
+                        getTagForSubclass(),
+                        "Camera service reported no cameras connected to device.");
                 return sharedModeSupportingCameraIds;
             }
 
@@ -139,13 +155,13 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                 }
             }
         } catch (CameraAccessException e) {
-            Log.e(TAG, "Failed to get camera ID list, got:", e);
+            Log.e(getTagForSubclass(), "Failed to get camera ID list, got:", e);
         } catch (Exception e) {
-            Log.e(TAG, "Unable to retrieve camera IDs, got:", e);
+            Log.e(getTagForSubclass(), "Unable to retrieve camera IDs, got:", e);
         }
 
         Log.i(
-                TAG,
+                getTagForSubclass(),
                 "Detected "
                         + sharedModeSupportingCameraIds.size()
                         + " camera(s) "
@@ -242,10 +258,12 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
         mPreviewSurfaceViewList.add(surfaceView);
     }
 
-    private void startSharedCameraPreviews() {
-        // Do nothing if a session has already started
+    protected void startSharedCameraPreviews() {
+        // Do nothing if a session has already started.
         if (mIsPreviewStarted) {
-            Log.i(TAG, "Start preview button pressed when a session is already running.");
+            Log.i(
+                    getTagForSubclass(),
+                    "Start preview button pressed when a session is already running.");
             return;
         }
 
@@ -253,7 +271,7 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
         boolean atleastOneCameraSelected =
                 mSelectionCheckBoxList.stream().anyMatch(CheckBox::isChecked);
         if (!atleastOneCameraSelected) {
-            Log.w(TAG, "Start preview clicked but no cameras were selected");
+            Log.w(getTagForSubclass(), "Start preview clicked but no cameras were selected");
             Toast.makeText(
                             this,
                             getString(R.string.camera2_no_cameras_selected),
@@ -274,7 +292,7 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                 if (!thisCameraPreviewManager.isCameraCurrentlyOpen()) {
                     boolean openSuccess = thisCameraPreviewManager.openSharedCamera();
                     if (!openSuccess) {
-                        Log.e(TAG, "Error opening the camera " + thisCameraId);
+                        Log.e(getTagForSubclass(), "Error opening the camera " + thisCameraId);
                         thisCameraPreviewManager.releaseResources();
                         continue;
                     }
@@ -283,7 +301,10 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                 try {
                     thisCameraPreviewManager.startSharedPreviewSession();
                 } catch (Exception e) {
-                    Log.e(TAG, "Failed to start the preview session for camera " + thisCameraId, e);
+                    Log.e(
+                            getTagForSubclass(),
+                            "Failed to start the preview session for camera " + thisCameraId,
+                            e);
                     thisCameraPreviewManager.releaseResources();
                     continue;
                 }
@@ -301,21 +322,18 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                     thisCamIdx++) {
                 String thisCameraId = mSharedModeSupportingCameraIds.get(thisCamIdx);
                 CheckBox thisCheckbox = mSelectionCheckBoxList.get(thisCamIdx);
-                if (thisCheckbox.isChecked()) {
-                    if (!camerasWithPreviewStarted.contains(thisCameraId)) {
-                        // A preview wasn't started for this camera, so uncheck the box.
-                        thisCheckbox.setChecked(false);
-                    }
-
-                    thisCheckbox.setEnabled(false);
+                if (thisCheckbox.isChecked() && !camerasWithPreviewStarted.contains(thisCameraId)) {
+                    // A preview wasn't started for this camera, so uncheck the box.
+                    thisCheckbox.setChecked(false);
                 }
+                thisCheckbox.setEnabled(false);
             }
         }
     }
 
-    private void stopSharedCameraPreviews() {
+    protected void stopSharedCameraPreviews() {
         if (!mIsPreviewStarted) {
-            Log.i(TAG, "Stop previews called when no previews have been started");
+            Log.i(getTagForSubclass(), "Stop previews called when no previews have been started");
             return;
         }
 
@@ -329,7 +347,7 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                     thisCamPreviewManager.closeCamera();
                 } catch (Exception e) {
                     Log.e(
-                            TAG,
+                            getTagForSubclass(),
                             "Failed to stop the session or close camera "
                                     + mSharedModeSupportingCameraIds.get(thisCamIdx),
                             e);
@@ -348,7 +366,7 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
 
     @Override
     protected void onDestroy() {
-        Log.i(TAG, "onDestroy called to clean up the shared mode session.");
+        Log.i(getTagForSubclass(), "onDestroy called to clean up the shared mode session");
         for (SharedModeCameraPreviewManager sharedModePreviewManager :
                 mSharedModeCameraPreviewManagerList) {
             sharedModePreviewManager.releaseResources();
@@ -359,7 +377,7 @@ public class SharedModeCameraPreviewActivity extends FragmentActivity {
                 mSessionHandlerThread.join();
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error while closing session thread.", e);
+            Log.e(getTagForSubclass(), "Error while closing session thread.", e);
         }
         super.onDestroy();
     }

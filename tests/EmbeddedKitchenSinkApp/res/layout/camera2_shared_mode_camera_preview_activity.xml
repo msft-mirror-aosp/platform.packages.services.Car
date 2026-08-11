@@ -16,47 +16,61 @@
   -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:fitsSystemWindows="true"
-    android:gravity="center_vertical"
-    android:baselineAligned="false">
+    android:orientation="vertical"
+    android:fitsSystemWindows="true">
+
     <LinearLayout
-        android:id="@+id/preview_root"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
         android:gravity="center_horizontal"
-        tools:ignore="UselessParent"> <!-- Rows of preview cells will be added here dynamically -->
-        <LinearLayout
+        style="?android:attr/buttonBarStyle">
+        <Button
+            android:id="@+id/start_preview_button"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_horizontal"
-            style="?android:attr/buttonBarStyle">
-            <Button
-                android:id="@+id/start_preview_button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/camera2_start_preview_button"
-                style="?android:attr/buttonBarButtonStyle"/>
-            <Button
-                android:id="@+id/stop_preview_button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/camera2_stop_session_button"
-                style="?android:attr/buttonBarButtonStyle"/>
-            <Button
-                android:id="@+id/quit_button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/camera2_quit_button"
-                style="?android:attr/buttonBarButtonStyle"/>
-        </LinearLayout>
+            android:layout_weight="1"
+            android:text="@string/camera2_start_preview_button"
+            style="?android:attr/buttonBarButtonStyle"/>
+        <Button
+            android:id="@+id/stop_preview_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/camera2_stop_session_button"
+            style="?android:attr/buttonBarButtonStyle"/>
+        <Button
+            android:id="@+id/quit_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/camera2_quit_button"
+            style="?android:attr/buttonBarButtonStyle"/>
     </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <LinearLayout
+            android:id="@+id/preview_root"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center_horizontal" />
+        <TextView
+            android:id="@+id/process_info_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="10dp"
+            android:padding="8dp"
+            android:background="#80FFFFFF"
+            android:textColor="#CC000000"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:elevation="2dp"/>
+    </FrameLayout>
 </LinearLayout>
