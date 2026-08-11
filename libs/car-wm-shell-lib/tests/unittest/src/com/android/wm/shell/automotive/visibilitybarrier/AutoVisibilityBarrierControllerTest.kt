@@ -17,6 +17,9 @@
 package com.android.wm.shell.automotive.visibilitybarrier
 
 import android.app.ActivityManager
+import android.platform.test.annotations.DisableFlags
+import android.platform.test.annotations.EnableFlags
+import android.platform.test.flag.junit.SetFlagsRule
 import android.testing.AndroidTestingRunner
 import android.view.Display.DEFAULT_DISPLAY
 import android.view.SurfaceControl
@@ -29,12 +32,14 @@ import androidx.test.filters.SmallTest
 import com.android.wm.shell.ShellTaskOrganizer
 import com.android.wm.shell.automotive.AutoTaskRepository
 import com.android.wm.shell.automotive.CarWmShellTestCase
+import com.android.wm.shell.automotive.Flags.FLAG_ENABLE_ROOT_TASK_VISIBILITY_BARRIER
 import com.android.wm.shell.automotive.utility.TestRunningTaskInfoBuilder
 import com.android.wm.shell.automotive.utility.TestShellExecutor
 import com.android.wm.shell.common.DisplayController
 import com.android.wm.shell.common.ShellExecutor
 import com.google.common.truth.Truth.assertThat
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
@@ -55,6 +60,8 @@ import org.mockito.kotlin.argumentCaptor
 @SmallTest
 @RunWith(AndroidTestingRunner::class)
 class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
+
+    @get:Rule val setFlagRules = SetFlagsRule()
 
     @Mock
     private lateinit var taskOrganizer: ShellTaskOrganizer
@@ -97,12 +104,25 @@ class AutoVisibilityBarrierControllerTest : CarWmShellTestCase() {
     }
 
     @Test
-    fun initialize_registersDisplayWindowListener() {
+    @EnableFlags(FLAG_ENABLE_ROOT_TASK_VISIBILITY_BARRIER)
+    fun initialize_flagEnabled_registersRootTaskStackListener() {
         // Act
         controller.initialize()
 
         // Verify
         verify(displayController).addDisplayWindowListener(controller)
+        verify(autoTaskRepository).registerRootTaskStackListener(controller)
+    }
+
+    @Test
+    @DisableFlags(FLAG_ENABLE_ROOT_TASK_VISIBILITY_BARRIER)
+    fun initialize_flagDisabled_doesNotRegisterRootTaskStackListener() {
+        // Act
+        controller.initialize()
+
+        // Verify
+        verify(displayController).addDisplayWindowListener(controller)
+        verify(autoTaskRepository, never()).registerRootTaskStackListener(any())
     }
 
     @Test
