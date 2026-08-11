@@ -48,6 +48,9 @@ PRODUCT_PACKAGES += \
     preinstalled-packages-platform-aosp-product.xml \
     WallpaperPicker \
     CarMapsPlaceholder \
+    LocalMediaPlayer \
+    CarLatinIME
+
 
 PRODUCT_PACKAGES_DEBUG += \
     KitchenSinkServerlessRemoteTaskClientRRO \
