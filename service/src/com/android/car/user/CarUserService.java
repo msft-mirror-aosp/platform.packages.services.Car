@@ -348,6 +348,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     private String mUserPickerName;
     private ComponentName mDriverHomeComponent;
     private ComponentName mPassengerHomeComponent;
+    private ComponentName mStubHomeComponent;
+    private boolean mIsUsingAutoTaskStackWindowing;
     // Map of Occupant Zone ID to a list of RRO package strings.
     private final SparseArray<List<String>> mOccupantRROMap = new SparseArray<>();
 
@@ -2366,6 +2368,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     }
 
     private void initHomeComponentNames() {
+        mIsUsingAutoTaskStackWindowing = mContext.getResources().getBoolean(
+                R.bool.config_isUsingAutoTaskStackWindowing);
         String driverComponentString = mContext.getResources().getString(
                 R.string.config_driverHomeComponent);
         if (!TextUtils.isEmpty(driverComponentString)) {
@@ -2376,11 +2380,25 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         if (!TextUtils.isEmpty(passengerComponentString)) {
             mPassengerHomeComponent = ComponentName.unflattenFromString(passengerComponentString);
         }
+        String stubComponentString = mContext.getResources().getString(
+                R.string.config_stubHomeComponent);
+        if (!TextUtils.isEmpty(stubComponentString)) {
+            mStubHomeComponent = ComponentName.unflattenFromString(stubComponentString);
+        }
+        if (DBG) {
+            Slogf.d(TAG, "initHomeComponentNames: driver=%s, passenger=%s, stub=%s, windowing=%b",
+                    mDriverHomeComponent, mPassengerHomeComponent, mStubHomeComponent,
+                    mIsUsingAutoTaskStackWindowing);
+        }
     }
 
     private void setHomeComponentEnabledStates(@UserIdInt int userId) {
         if (!isMultipleUsersOnMultipleDisplaysSupported(mUserManager)) {
             return;
+        }
+
+        if (!mIsUsingAutoTaskStackWindowing && mStubHomeComponent != null) {
+            disableComponentForUser(userId, mStubHomeComponent);
         }
 
         if (mDriverHomeComponent == null || mPassengerHomeComponent == null
@@ -2410,6 +2428,17 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                     .getPackageManager();
             pm.setComponentEnabledSetting(componentToEnable, COMPONENT_ENABLED_STATE_DEFAULT, 0);
             pm.setComponentEnabledSetting(componentToDisable, COMPONENT_ENABLED_STATE_DISABLED, 0);
+        }
+    }
+
+    private void disableComponentForUser(@UserIdInt int userId,
+            @NonNull ComponentName componentToDisable) {
+        synchronized (mLockUser) {
+            UserHandle userHandle = UserHandle.of(userId);
+            PackageManager pm = mContext.createContextAsUser(userHandle, /* flags= */ 0)
+                    .getPackageManager();
+            pm.setComponentEnabledSetting(componentToDisable, COMPONENT_ENABLED_STATE_DISABLED,
+                /* flags= */ 0);
         }
     }
 

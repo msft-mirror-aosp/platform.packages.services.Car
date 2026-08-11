@@ -27,6 +27,7 @@
     <string name="config_driverHomeComponent" translatable="false">com.android.car.carlauncher/.CarLauncher</string>
     <string name="config_passengerHomeComponent" android:featureFlag="!com.android.wm.shell.automotive.enable_mumd_car_wm_shell" translatable="false">com.android.car.carlauncher/.CarLauncher</string>
     <string name="config_passengerHomeComponent" android:featureFlag="com.android.wm.shell.automotive.enable_mumd_car_wm_shell" translatable="false">com.android.car.carlauncher/.CarLauncher</string>
+    <string name="config_stubHomeComponent" translatable="false">com.android.car.stub.launcher/com.android.car.stub.launcher.StubHome</string>
 
     <string-array name="config_occupantZoneIdToRROMap" translatable="false">
     </string-array>
