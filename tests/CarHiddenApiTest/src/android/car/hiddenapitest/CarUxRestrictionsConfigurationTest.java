@@ -40,6 +40,7 @@ import android.os.Parcel;
 import android.platform.test.annotations.EnableFlags;
 import android.util.JsonReader;
 import android.util.JsonWriter;
+import android.view.Display;
 
 import androidx.test.filters.SmallTest;
 
@@ -989,6 +990,67 @@ public final class CarUxRestrictionsConfigurationTest extends CarLessApiTestBase
         CarUxRestrictionsConfiguration config =
                 new Builder().setRootTaskName("TEST_ROOT_TASK_NAME_1").build();
         assertThat(config.getRootTaskName()).isEqualTo("TEST_ROOT_TASK_NAME_1");
+    }
+
+    /**
+     * Verifies that the builder successfully assigns both an inferred logical
+     * display ID and a root task name.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testConstruction_withInferredDisplayIdAndRootTaskName() {
+        CarUxRestrictionsConfiguration config =
+                new Builder()
+                        .setInferredDisplayId(Display.DEFAULT_DISPLAY)
+                        .setRootTaskName("TEST_ROOT_TASK_NAME_1")
+                        .build();
+        assertThat(config.getInferredDisplayId())
+                .isEqualTo(Display.DEFAULT_DISPLAY);
+        assertThat(config.getRootTaskName())
+                .isEqualTo("TEST_ROOT_TASK_NAME_1");
+    }
+
+    /**
+     * Verifies that the builder successfully creates a display-scoped configuration when
+     * only the inferred logical display ID is provided.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testConstruction_withInferredDisplayIdOnly() {
+        CarUxRestrictionsConfiguration config =
+                new Builder()
+                        .setInferredDisplayId(Display.DEFAULT_DISPLAY)
+                        .build();
+        assertThat(config.getInferredDisplayId()).isEqualTo(Display.DEFAULT_DISPLAY);
+        assertThat(config.getRootTaskName()).isNull();
+        assertThat(config.isRootTaskScoped()).isFalse();
+    }
+
+    /**
+     * Verifies that the inferred display ID and root task name are preserved when the
+     * configuration is parceled and unparceled.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testParcelable_withInferredDisplayIdAndRootTaskName() {
+        CarUxRestrictionsConfiguration config =
+                new Builder()
+                        .setInferredDisplayId(Display.DEFAULT_DISPLAY)
+                        .setRootTaskName("TEST_ROOT_TASK_NAME_1")
+                        .setMaxStringLength(/* maxStringLength= */ 1)
+                        .setMaxCumulativeContentItems(/* maxCumulativeContentItems= */ 1)
+                        .setMaxContentDepth(/* maxContentDepth= */ 1)
+                        .setUxRestrictions(
+                                DRIVING_STATE_PARKED,
+                                new DrivingStateRestrictions()
+                                        .setRestrictions(UX_RESTRICTIONS_FULLY_RESTRICTED))
+                        .build();
+        CarUxRestrictionsConfiguration deserialized =
+                verifyConfigThroughParcelSerialization(config);
+
+        assertThat(deserialized.getInferredDisplayId()).isEqualTo(Display.DEFAULT_DISPLAY);
+        assertThat(deserialized.getRootTaskName()).isEqualTo("TEST_ROOT_TASK_NAME_1");
+        assertThat(deserialized.isRootTaskScoped()).isTrue();
     }
 
     /**

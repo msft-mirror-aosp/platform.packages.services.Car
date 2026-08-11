@@ -160,6 +160,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     private final CarDrivingStateService mDrivingStateService;
     private final CarPropertyService mCarPropertyService;
     private final CarOccupantZoneService mCarOccupantZoneService;
+    private final boolean mEnableCarUxrePerRootTask = Flags.enableCarUxrePerRootTask();
     private final String mClassName = getClass().getSimpleName();
     private final HandlerThread mClientDispatchThread  = CarServiceUtils.acquireHandlerThread(
             mClassName);
@@ -207,6 +208,13 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     // Current Ux Restrictions, key'ed by logical display id.
     @GuardedBy("mLock")
     private SparseArray<CarUxRestrictions> mCurrentUxRestrictionsForDisplay;
+
+    /**
+     * Map of active task-scoped UX restrictions, keyed by taskId.
+     */
+    @GuardedBy("mLock")
+    private final SparseArray<CarUxRestrictions>
+            mCurrentUxRestrictionsForTask = new SparseArray<>();
 
     /**
      * Map of currently tracked active windowing tasks, keyed by integer task ID.
@@ -322,13 +330,14 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
 
     @Override
     public void destroy() {
-        if (Flags.enableCarUxrePerRootTask()) {
+        if (mEnableCarUxrePerRootTask) {
             CarActivityService carActivityService = getCarActivityService();
             if (carActivityService != null) {
                 carActivityService.unregisterActivityListener(mActivityListener);
             }
             synchronized (mLock) {
                 mTasks.clear();
+                mCurrentUxRestrictionsForTask.clear();
             }
         }
         try {
@@ -377,7 +386,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         // Register callback to respond to display changes and update UxRs on changed displays.
         mCarOccupantZoneService.registerCallback(mOccupantZoneCallback);
 
-        if (Flags.enableCarUxrePerRootTask()) {
+        if (mEnableCarUxrePerRootTask) {
             CarActivityService carActivityService = getCarActivityService();
             if (carActivityService != null) {
                 // Register an ActivityListener to track root task transitions for
@@ -532,7 +541,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         }
         mDrivingStateService.unregisterDrivingStateChangeListener(
                 mICarDrivingStateChangeEventListener);
-        if (Flags.enableCarUxrePerRootTask()) {
+        if (mEnableCarUxrePerRootTask) {
             CarActivityService carActivityService = getCarActivityService();
             if (carActivityService != null) {
                 carActivityService.unregisterActivityListener(mActivityListener);
@@ -781,14 +790,9 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 new InputStreamReader(configFile.openRead(), StandardCharsets.UTF_8))) {
             List<CarUxRestrictionsConfiguration> configs = new ArrayList<>();
             switch (schemaVersion) {
-                case JSON_SCHEMA_VERSION_V1:
-                    readV1Json(reader, configs);
-                    break;
-                case JSON_SCHEMA_VERSION_V2:
-                    readV2Json(reader, configs);
-                    break;
-                default:
-                    Slogf.e(TAG, "Unable to parse schema for version " + schemaVersion);
+                case JSON_SCHEMA_VERSION_V1 -> readV1Json(reader, configs);
+                case JSON_SCHEMA_VERSION_V2 -> readV2Json(reader, configs);
+                default -> Slogf.e(TAG, "Unable to parse schema for version " + schemaVersion);
             }
 
             return configs;
@@ -809,11 +813,9 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         while (reader.hasNext()) {
             String name = reader.nextName();
             switch (name) {
-                case JSON_NAME_RESTRICTIONS:
-                    readRestrictionsArray(reader, configs, JSON_SCHEMA_VERSION_V2);
-                    break;
-                default:
-                    reader.skipValue();
+                case JSON_NAME_RESTRICTIONS ->
+                        readRestrictionsArray(reader, configs, JSON_SCHEMA_VERSION_V2);
+                default -> reader.skipValue();
             }
         }
         reader.endObject();
@@ -832,13 +834,13 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 while (reader.hasNext()) {
                     String name = reader.nextName();
                     switch (name) {
-                        case JSON_NAME_SCHEMA_VERSION:
+                        case JSON_NAME_SCHEMA_VERSION -> {
                             int schemaVersion = reader.nextInt();
                             // got the version, no need to continue reading
                             reader.close();
                             return schemaVersion;
-                        default:
-                            reader.skipValue();
+                        }
+                        default -> reader.skipValue();
                     }
                 }
                 reader.endObject();
@@ -909,8 +911,15 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             BinderHelper.dumpRemoteCallbackList(mUxRClients, writer);
             writer.decreaseIndent();
             for (int i = 0; i < mCurrentUxRestrictionsForDisplay.size(); i++) {
-                writer.printf("Display id: %d UXR: %s\n", mCurrentUxRestrictionsForDisplay.keyAt(i),
+                writer.printf("Display id: %d UXR: %s\n",
+                        mCurrentUxRestrictionsForDisplay.keyAt(i),
                         mCurrentUxRestrictionsForDisplay.valueAt(i));
+            }
+            if (mEnableCarUxrePerRootTask) {
+                for (int i = 0; i < mCurrentUxRestrictionsForTask.size(); i++) {
+                    writer.printf("Task id: %d UXR: %s\n", mCurrentUxRestrictionsForTask.keyAt(i),
+                            mCurrentUxRestrictionsForTask.valueAt(i));
+                }
             }
             if (isDebugBuild()) {
                 writer.println("mUxRChangeBroadcastEnabled? " + mUxRChangeBroadcastEnabled);
@@ -919,6 +928,15 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             for (CarUxRestrictionsConfiguration config :
                     mCarUxRestrictionsConfigsForDisplay.values()) {
                 config.dump(writer);
+            }
+            if (mEnableCarUxrePerRootTask) {
+                for (int i = 0; i < mCarUxRestrictionsConfigsForRootTask.size(); i++) {
+                    writer.printf("Root task Ux restrictions configuration %s:\n",
+                            mCarUxRestrictionsConfigsForRootTask.keyAt(i));
+                    writer.increaseIndent();
+                    mCarUxRestrictionsConfigsForRootTask.valueAt(i).dump(writer);
+                    writer.decreaseIndent();
+                }
             }
             writer.println("UX Restriction change log:");
             for (TransitionLog tlog : mTransitionLogs) {
@@ -1033,14 +1051,18 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     }
 
     /**
-     * Handle dispatching UX restrictions change on a set of display ids.
+     * Handles dispatching UX restrictions changes across all restriction scopes (displays and
+     * active tasks) when a vehicle driving state transition occurs.
      *
-     * <p> This method also handles the special case when the car is moving but its speed
+     * <p>If either scope detects a restriction change, a broadcast is triggered to all
+     * registered clients.
+     *
+     * <p>This method also handles the special case when the car is moving but its speed
      * is unavailable in which case highest speed will be assumed.
      *
      * @param currentDrivingState driving state of the vehicle
      * @param speed               speed of the vehicle
-     * @param displayIds          Ids of displays on which to dispatch Ux restrictions change
+     * @param displayIds          Ids of displays on which to evaluate display-level rules
      */
     @GuardedBy("mLock")
     private void handleDispatchUxRestrictionsLocked(@CarDrivingState int currentDrivingState,
@@ -1054,11 +1076,38 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             Slogf.d(TAG, "Not dispatching UX Restriction due to setting");
             return;
         }
-
-        // keep track of only those changed UxR for dispatching.
-        SparseArray<CarUxRestrictions> updatedUxRestrictions = new SparseArray<>(
+        // updatedDisplayUxRestrictions will collect only displays whose restrictions changed.
+        SparseArray<CarUxRestrictions> updatedDisplayUxRestrictions = new SparseArray<>(
                 INITIAL_DISPLAYS_SIZE);
-        IntArray displaysToDispatch = new IntArray(INITIAL_DISPLAYS_SIZE);
+        boolean displayUxrChanged = updateDisplayRestrictionsLocked(
+                currentDrivingState, speed, displayIds, updatedDisplayUxRestrictions);
+
+        // updatedTaskRestrictions will collect only active tasks whose restrictions changed.
+        SparseArray<CarUxRestrictions> updatedTaskRestrictions = new SparseArray<>();
+        boolean taskUxrChanged = updateActiveTaskRestrictionsLocked(updatedTaskRestrictions);
+
+        // Only broadcast if at least one display or task restriction changed.
+        if (displayUxrChanged || taskUxrChanged) {
+            dispatchRestrictionsToClientsLocked(
+                    updatedDisplayUxRestrictions, updatedTaskRestrictions);
+        }
+    }
+
+    /**
+     * Re-evaluates display-level UX restrictions across all specified display IDs.
+     *
+     * @param currentDrivingState driving state of the vehicle
+     * @param speed               speed of the vehicle
+     * @param displayIds          Ids of displays to evaluate
+     * @param updatedDisplayUxRestrictions output map to store updated display restrictions
+     * @return {@code true} if at least one display's restrictions changed.
+     */
+    @GuardedBy("mLock")
+    private boolean updateDisplayRestrictionsLocked(@CarDrivingState int currentDrivingState,
+            @FloatRange(from = 0f) float speed, IntArray displayIds,
+            SparseArray<CarUxRestrictions> updatedDisplayUxRestrictions) {
+        boolean displayUxrChanged = false;
+
         for (int i = 0; i < displayIds.size(); i++) {
             int displayId = displayIds.get(i);
             if (DBG) {
@@ -1115,61 +1164,91 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                         currentUxRestrictions.getActiveRestrictions(),
                         uxRestrictions.getActiveRestrictions());
             }
-            if (!currentUxRestrictions.isSameRestrictions(uxRestrictions)) {
+            if (!uxRestrictions.isSameRestrictions(currentUxRestrictions)) {
                 if (DBG) {
                     Slogf.d(TAG, "Updating UxR on display %d", displayId);
                 }
-                // Update UxR for displayId in place.
                 mCurrentUxRestrictionsForDisplay.put(displayId, uxRestrictions);
-                // Ignore dispatching if the restrictions have not changed.
-                displaysToDispatch.add(displayId);
-                updatedUxRestrictions.put(displayId, uxRestrictions);
+                updatedDisplayUxRestrictions.put(displayId, uxRestrictions);
+                displayUxrChanged = true;
                 addTransitionLogLocked(currentUxRestrictions, uxRestrictions);
             }
         }
+        return displayUxrChanged;
+    }
 
-        if (displaysToDispatch.size() != 0) {
-            dispatchRestrictionsToClientsLocked(updatedUxRestrictions, displaysToDispatch);
+    /**
+     * Re-evaluates active task-level UX restrictions upon a vehicle driving state transition.
+     *
+     * @param updatedTaskRestrictions output map to store updated task restrictions
+     * @return {@code true} if at least one active task's restrictions changed.
+     */
+    @GuardedBy("mLock")
+    private boolean updateActiveTaskRestrictionsLocked(
+            SparseArray<CarUxRestrictions> updatedTaskRestrictions) {
+        if (!mEnableCarUxrePerRootTask) {
+            return false;
         }
+        boolean taskUxrChanged = false;
+        for (int i = 0; i < mCurrentUxRestrictionsForTask.size(); i++) {
+            int taskId = mCurrentUxRestrictionsForTask.keyAt(i);
+            CarUxRestrictions oldRestrictions = mCurrentUxRestrictionsForTask.valueAt(i);
+            CarUxRestrictions newRestrictions = calculateUxRestrictionsForTaskLocked(taskId);
+            if (!newRestrictions.isSameRestrictions(oldRestrictions)) {
+                updatedTaskRestrictions.put(taskId, newRestrictions);
+                mCurrentUxRestrictionsForTask.put(taskId, newRestrictions);
+                taskUxrChanged = true;
+            }
+        }
+        return taskUxrChanged;
     }
 
     private void dispatchRestrictionsToClientsLocked(
-            SparseArray<CarUxRestrictions> updatedUxRestrictions,
-            IntArray displaysToDispatch) {
+            SparseArray<CarUxRestrictions> updatedDisplayUxRestrictions,
+            SparseArray<CarUxRestrictions> updatedTaskRestrictions) {
         logd("dispatching to clients");
-        boolean success = mClientDispatchHandler.post(() -> {
+        mClientDispatchHandler.post(() -> {
             int numClients = mUxRClients.beginBroadcast();
-            for (int i = 0; i < numClients; i++) {
-                ICarUxRestrictionsChangeListener callback = mUxRClients.getBroadcastItem(i);
-                RemoteCallbackListCookie cookie =
-                        (RemoteCallbackListCookie) mUxRClients.getBroadcastCookie(i);
-                if (displaysToDispatch.indexOf(cookie.mDisplayId) == -1) {
-                    continue;
-                }
-                CarUxRestrictions restrictions = updatedUxRestrictions.get(cookie.mDisplayId);
-                if (restrictions == null) {
-                    // Don't dispatch to displays without configurations
-                    Slogf.w(TAG, "Can't find UxR on display %d for dispatching",
-                            cookie.mDisplayId);
-                    continue;
-                }
-                if (DBG) {
-                    Slogf.d(TAG, "Dispatching UxR change %s to display %d", restrictions,
-                            cookie.mDisplayId);
-                }
-                try {
-                    callback.onUxRestrictionsChanged(restrictions);
-                } catch (RemoteException e) {
-                    Slogf.e(TAG, "Dispatch to listener %s failed for restrictions (%s)", callback,
-                            restrictions);
-                }
-            }
-            mUxRClients.finishBroadcast();
-        });
+            try {
+                for (int i = 0; i < numClients; i++) {
+                    ICarUxRestrictionsChangeListener callback = mUxRClients.getBroadcastItem(i);
+                    RemoteCallbackListCookie cookie =
+                            (RemoteCallbackListCookie) mUxRClients.getBroadcastCookie(i);
 
-        if (!success) {
-            Slogf.e(TAG, "Failed to post Ux Restrictions changes event to dispatch handler");
-        }
+                    CarUxRestrictions restrictions;
+                    if (cookie.mTaskId != -1) {
+                        restrictions = updatedTaskRestrictions.get(cookie.mTaskId);
+                    } else {
+                        restrictions = updatedDisplayUxRestrictions.get(cookie.mDisplayId);
+                    }
+                    // If restrictions is null, this specific task or display had no change.
+                    if (restrictions == null) {
+                        // Don't dispatch to displays without configurations
+                        if (cookie.mTaskId != -1) {
+                            Slogf.w(TAG, "Can't find UxR for task %d on display %d for dispatching",
+                                    cookie.mTaskId, cookie.mDisplayId);
+                        } else {
+                            Slogf.w(TAG, "Can't find UxR on display %d for dispatching",
+                                    cookie.mDisplayId);
+                        }
+                        continue;
+                    }
+
+                    if (DBG) {
+                        Slogf.d(TAG, "Dispatching UxR change %s to client: task=%d display=%d",
+                                restrictions, cookie.mTaskId, cookie.mDisplayId);
+                    }
+                    try {
+                        callback.onUxRestrictionsChanged(restrictions);
+                    } catch (RemoteException e) {
+                        Slogf.e(TAG, "Dispatch to listener %s failed for restrictions (%s)",
+                                callback, restrictions);
+                    }
+                }
+            } finally {
+                mUxRClients.finishBroadcast();
+            }
+        });
     }
 
     @GuardedBy("mLock")
@@ -1320,7 +1399,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             throw new IllegalArgumentException("Empty configuration.");
         }
 
-        if (Flags.enableCarUxrePerRootTask()) {
+        if (mEnableCarUxrePerRootTask) {
             for (int i = 0; i < configs.size(); i++) {
                 CarUxRestrictionsConfiguration config = configs.get(i);
                 if (config.isRootTaskScoped()) {
@@ -1454,11 +1533,18 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     @Override
     public void registerUxRestrictionsChangeListenerForTask(
             ICarUxRestrictionsChangeListener listener, int taskId) {
-        if (!Flags.enableCarUxrePerRootTask()) {
+        if (!mEnableCarUxrePerRootTask) {
             return;
         }
-        // TODO(b/462468821): Implement in Part 2 (CL 5).
-        registerUxRestrictionsChangeListener(listener, Display.DEFAULT_DISPLAY);
+        if (listener == null) {
+            Slogf.e(TAG, "registerUxRestrictionsChangeListenerForTask(): listener null");
+            throw new IllegalArgumentException("Listener is null");
+        }
+
+        int displayId = getDisplayIdForTask(taskId);
+        RemoteCallbackListCookie cookie = new RemoteCallbackListCookie(displayId, taskId);
+
+        mUxRClients.register(listener, cookie);
     }
 
     /**
@@ -1469,11 +1555,98 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
      */
     @Override
     public CarUxRestrictions getCurrentUxRestrictionsForTask(int taskId) {
-        if (!Flags.enableCarUxrePerRootTask()) {
+        if (!mEnableCarUxrePerRootTask) {
             return getCurrentUxRestrictions();
         }
-        // TODO(b/462468821): Implement in Part 2 (CL 5).
-        return createFullyRestrictedRestrictions();
+        synchronized (mLock) {
+            CarUxRestrictions restrictions = mCurrentUxRestrictionsForTask.get(taskId);
+            if (restrictions != null) {
+                return restrictions;
+            }
+            return calculateUxRestrictionsForTaskLocked(taskId);
+        }
+    }
+
+    /**
+     * Resolves the UX restrictions applicable to the specified task ID on-the-fly.
+     *
+     * <p>Attempts to resolve restrictions targeting the task's root task container, falling back
+     * to the display-scoped UX restrictions or fully restricted restrictions if unmapped.
+     *
+     * <p>Must be called under {@link #mLock}.
+     *
+     * @param taskId target task identifier.
+     * @return computed UX restrictions for the task.
+     */
+    @GuardedBy("mLock")
+    private CarUxRestrictions calculateUxRestrictionsForTaskLocked(int taskId) {
+        String rootTaskName = getRootTaskName(taskId);
+        int displayId = getDisplayIdForTask(taskId);
+
+        CarUxRestrictions restrictions = null;
+        if (rootTaskName != null) {
+            restrictions = getRootTaskUxRestrictionsLocked(
+                    displayId, rootTaskName);
+        }
+
+        if (restrictions == null) {
+            CarUxRestrictions displayRestrictions =
+                    mCurrentUxRestrictionsForDisplay.get(displayId);
+            restrictions = displayRestrictions != null
+                    ? displayRestrictions
+                    : createFullyRestrictedRestrictions();
+        }
+        return restrictions;
+    }
+
+    /**
+     * Resolves the restrictions targeting a root task container on the specified display.
+     *
+     * <p>Must be called under {@code mLock}.
+     *
+     * @param rootTaskName the name of the root task container.
+     * @param displayId the display the task is on.
+     * @return the resolved task-level restrictions, or {@code null} if no configuration is defined
+     *         for the target root task container.
+     */
+    @GuardedBy("mLock")
+    @Nullable
+    private CarUxRestrictions getRootTaskUxRestrictionsLocked(
+            int displayId, @NonNull String rootTaskName) {
+
+        DisplayIdentifier displayIdentifier = getDisplayIdentifier(displayId);
+        if (displayIdentifier == null) {
+            return null;
+        }
+
+        RootTaskSlotIdentifier rootTaskSlotIdentifier =
+                new RootTaskSlotIdentifier(displayIdentifier, rootTaskName);
+        CarUxRestrictionsConfiguration config =
+                mCarUxRestrictionsConfigsForRootTask.get(rootTaskSlotIdentifier);
+        CarUxRestrictions restrictions = null;
+        if (config != null) {
+            restrictions = calculateUxRestrictionsLocked(config);
+        }
+
+        if (restrictions == null) {
+            // Return null if the root task config omits rules for the current
+            // driving state, so the caller falls back to display restrictions.
+            return null;
+        }
+
+        return restrictions;
+    }
+
+    @GuardedBy("mLock")
+    @Nullable
+    private CarUxRestrictions calculateUxRestrictionsLocked(
+            CarUxRestrictionsConfiguration config) {
+        int currentDrivingState = mDrivingStateService.getCurrentDrivingState().eventValue;
+        if (!config.hasUxRestrictions(currentDrivingState)) {
+            return null;
+        }
+        return config.getUxRestrictions(currentDrivingState, mCurrentMovingSpeed,
+                mRestrictionMode);
     }
 
     /**
@@ -1547,6 +1720,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
      */
     private void handleTaskVanished(TaskInfo taskInfo) {
         synchronized (mLock) {
+            mCurrentUxRestrictionsForTask.remove(taskInfo.taskId);
             mTasks.remove(taskInfo.taskId);
         }
 
@@ -1571,35 +1745,61 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     /**
      * Handles the appearance or modification of a task.
      *
-     * <p>Updates the internal task cache and immediately triggers a re-evaluation of UX
-     * restrictions across all active tasks.
+     * <p>Updates the internal task cache and dispatches updated UX restrictions to
+     * registered listeners if computed restrictions changed.
      *
      * @param taskInfo the {@link TaskInfo} of the appeared or modified task.
      */
     private void handleTaskChanged(TaskInfo taskInfo) {
+        int taskId = taskInfo.taskId;
+        CarUxRestrictions newRestrictions;
+        boolean uxrChanged = false;
         synchronized (mLock) {
-            mTasks.put(taskInfo.taskId, taskInfo);
+            mTasks.put(taskId, taskInfo);
+            CarUxRestrictions oldRestrictions = mCurrentUxRestrictionsForTask.get(taskId);
+            newRestrictions = calculateUxRestrictionsForTaskLocked(taskId);
+            if (!newRestrictions.isSameRestrictions(oldRestrictions)) {
+                mCurrentUxRestrictionsForTask.put(taskId, newRestrictions);
+                uxrChanged = true;
+            }
         }
-        evaluateAllTasks();
+        if (uxrChanged) {
+            // Dispatches to registered task listeners if the computed restrictions
+            // (from root task configuration or display fallback) changed.
+            dispatchRestrictionsToClients(taskId, newRestrictions);
+        }
     }
 
     /**
-     * Re-evaluates UX restrictions for all active tasks immediately.
+     * Dispatches restrictions update targeting a specific task ID.
+     *
+     * @param taskId the task identifier.
+     * @param restrictions the new restrictions to dispatch.
      */
-    private void evaluateAllTasks() {
-        int[] tasksToEvaluate;
-        synchronized (mLock) {
-            int size = mTasks.size();
-            tasksToEvaluate = new int[size];
-            for (int i = 0; i < size; i++) {
-                tasksToEvaluate[i] = mTasks.keyAt(i);
+    private void dispatchRestrictionsToClients(int taskId, CarUxRestrictions restrictions) {
+        mClientDispatchHandler.post(() -> {
+            int numClients = mUxRClients.beginBroadcast();
+            try {
+                for (int i = 0; i < numClients; i++) {
+                    ICarUxRestrictionsChangeListener callback = mUxRClients.getBroadcastItem(i);
+                    RemoteCallbackListCookie cookie =
+                            (RemoteCallbackListCookie) mUxRClients.getBroadcastCookie(i);
+                    if (cookie.mTaskId == taskId) {
+                        if (DBG) {
+                            Slogf.d(TAG, "Dispatching task-specific UxR update: task=%d "
+                                    + "restrictions=%s", taskId, restrictions);
+                        }
+                        try {
+                            callback.onUxRestrictionsChanged(restrictions);
+                        } catch (RemoteException e) {
+                            Slogf.e(TAG, "Failed to dispatch update to task listener %d", taskId);
+                        }
+                    }
+                }
+            } finally {
+                mUxRClients.finishBroadcast();
             }
-        }
-
-        for (int i = 0; i < tasksToEvaluate.length; i++) {
-            int taskId = tasksToEvaluate[i];
-            // TODO(b/462468821): Implement UxRe evaluation and client dispatch in Part 2.
-        }
+        });
     }
 
 }
