@@ -23,22 +23,11 @@ flag {
 
 # CarMediaService
 flag {
-  name: "clear_user_data_on_stopped"
-  namespace: "car_framework"
-  description: "Clear user data on user stopped"
-  bug: "487381528"
-  metadata {
-      purpose: PURPOSE_BUGFIX
-  }
-}
-
-flag {
   name: "background_audio_while_driving_refactor"
   namespace: "car_framework"
   description: "Controls background audio support and concurrent playback filtering while driving"
   bug: "465831481"
 }
-
 
 # CarPackageManager
 flag {
@@ -290,13 +279,6 @@ flag {
   namespace: "car_framework"
   description: "Uses direct executor instead of the single thread executor to deliver car property events to propertyHalService to improve performance"
   bug: "402997840"
-}
-
-flag {
-  name: "create_car_use_notifications"
-  namespace: "car_framework"
-  description: "Optimized Car.createCar implementation using ServiceManagerHelper.registerForNotifications and binder death recipient"
-  bug: "343489611"
 }
 
 flag {

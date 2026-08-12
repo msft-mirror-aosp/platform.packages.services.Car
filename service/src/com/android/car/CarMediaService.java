@@ -21,9 +21,7 @@ import static android.car.builtin.os.UserManagerHelper.getMaxRunningUsers;
 import static android.car.media.CarMediaIntents.EXTRA_MEDIA_COMPONENT;
 import static android.car.media.CarMediaManager.MEDIA_SOURCE_MODE_BROWSE;
 import static android.car.media.CarMediaManager.MEDIA_SOURCE_MODE_PLAYBACK;
-import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_INVISIBLE;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPED;
-import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_SWITCHING;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_UNLOCKED;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_VISIBLE;
 
@@ -303,17 +301,11 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
             case USER_LIFECYCLE_EVENT_TYPE_STOPPED:
                 onUserStopped(event.getUserId());
                 break;
-            case USER_LIFECYCLE_EVENT_TYPE_SWITCHING:
-                onUserSwitch(event.getPreviousUserId(), event.getUserId());
-                break;
             case USER_LIFECYCLE_EVENT_TYPE_VISIBLE:
                 onUserVisible(event.getUserId());
                 break;
             case USER_LIFECYCLE_EVENT_TYPE_UNLOCKED:
                 onUserUnlocked(event.getUserId());
-                break;
-            case USER_LIFECYCLE_EVENT_TYPE_INVISIBLE:
-                onUserInvisible(event.getUserId());
                 break;
             default:
                 break;
@@ -442,17 +434,12 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
         mUserService = userService;
         mPowerManagementService = powerManagementService;
 
-        // Before U, only listen to USER_SWITCHING and USER_UNLOCKED.
-        // U and after, listen to USER_STOPPED, USER_VISIBLE, USER_INVISIBLE, and USER_UNLOCKED.
+        // U and after, listen to USER_STOPPED, USER_VISIBLE, and USER_UNLOCKED.
         UserLifecycleEventFilter.Builder userLifecycleEventFilterBuilder =
                 new UserLifecycleEventFilter.Builder()
                         .addEventType(USER_LIFECYCLE_EVENT_TYPE_UNLOCKED)
-                        .addEventType(USER_LIFECYCLE_EVENT_TYPE_VISIBLE);
-        if (Flags.clearUserDataOnStopped()) {
-            userLifecycleEventFilterBuilder.addEventType(USER_LIFECYCLE_EVENT_TYPE_STOPPED);
-        } else {
-            userLifecycleEventFilterBuilder.addEventType(USER_LIFECYCLE_EVENT_TYPE_INVISIBLE);
-        }
+                        .addEventType(USER_LIFECYCLE_EVENT_TYPE_VISIBLE)
+                        .addEventType(USER_LIFECYCLE_EVENT_TYPE_STOPPED);
         mUserService.addUserLifecycleListener(userLifecycleEventFilterBuilder.build(),
                 mUserLifecycleListener);
 
@@ -1069,19 +1056,6 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
         }
     }
 
-    /** Clears data for {@code fromUserId}, and initializes data for {@code toUserId}. */
-    private void onUserSwitch(@UserIdInt int fromUserId, @UserIdInt int toUserId) {
-        if (DEBUG) {
-            Slogf.d(TAG, "onUserSwitch() fromUserId=%d, toUserId=%d", fromUserId, toUserId);
-        }
-        // Clean up the data of the fromUser.
-        if (fromUserId != UserHandle.SYSTEM.getIdentifier()) {
-            onUserInvisible(fromUserId);
-        }
-        // Initialize the data of the toUser.
-        onUserVisible(toUserId);
-    }
-
     private void onUserVisible(@UserIdInt int userId) {
         if (DEBUG) {
             Slogf.d(TAG, "onUserVisible() for user=%d", userId);
@@ -1089,24 +1063,8 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
         maybeInitUser(userId);
     }
 
-    /** Clears the user data when the user becomes invisible. */
-    private void onUserInvisible(@UserIdInt int userId) {
-        if (Flags.clearUserDataOnStopped()) {
-            // When the flag is enabled, wait until USER_STOPPED before clearing the user data.
-            return;
-        }
-        if (DEBUG) {
-            Slogf.d(TAG, "onUserInvisible(): userId=%d. Clearing data for the user.", userId);
-        }
-        clearUser(userId);
-    }
-
     /** Clears the user data when the user is stopped. */
     private void onUserStopped(@UserIdInt int userId) {
-        if (!Flags.clearUserDataOnStopped()) {
-            // Do nothing because the user data is cleared in onUserInvisible().
-            return;
-        }
         if (DEBUG) {
             Slogf.d(TAG, "onUserStopped(): userId=%d. Clearing data for the user.", userId);
         }

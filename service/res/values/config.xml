@@ -533,6 +533,12 @@
          users (unless it's the same as config_driverHomeComponent) -->
     <string name="config_passengerHomeComponent" translatable="false">com.android.car.carlauncher/.CarLauncher</string>
 
+    <!-- Specifies the stub home activity. This component is disabled when
+         config_isUsingAutoTaskStackWindowing is false. When
+         config_isUsingAutoTaskStackWindowing is true, the home activity is instead determined
+         by config_driverHomeComponent and config_passengerHomeComponent. -->
+    <string name="config_stubHomeComponent" translatable="false"></string>
+
     <!-- Configuration to enable media center to autoplay when the media source is changed.
          There are 3 supported configurations:
          0 - never play on change

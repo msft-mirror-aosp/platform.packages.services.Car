@@ -69,6 +69,7 @@ import java.util.concurrent.CountDownLatch;
 public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCase {
 
     private static final String COMPONENT_NAME = "android.car.test/unittest";
+    private static final long THREAD_JOIN_TIMEOUT_MS = 2000;
 
     @Rule
     public NoActiveHandlerThreadCheckerRule mNoActiveHandlerThreadCheckerRule =
@@ -140,6 +141,11 @@ public final class CarOemProxyServiceTest extends AbstractExtendedMockitoTestCas
         } finally {
             if (mTestHandlerThread != null) {
                 mTestHandlerThread.quitSafely();
+                try {
+                    mTestHandlerThread.join(THREAD_JOIN_TIMEOUT_MS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
     }
