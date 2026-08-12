@@ -16,13 +16,7 @@
   -->
 <!-- Resources to configure car service based on each OEM's preference. -->
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Specifies notice UI that will be launched when user starts a car or do user
-     switching. It is recommended to use dialog with at least TYPE_APPLICATION_OVERLAY window
-     type to show the UI regardless of activity launches. Target package will be auto-granted
-     necessary permission for TYPE_APPLICATION_OVERLAY window type. The UI package should
-     resolve permission by itself to use any higher priority window type.
-     Setting this string to empty will disable the feature. -->
-    <string name="config_userNoticeUiService" translatable="false"></string>
+
     <bool name="config_isUsingAutoTaskStackWindowing">false</bool>
     <string name="config_driverHomeComponent" translatable="false">com.android.car.carlauncher/.CarLauncher</string>
     <string name="config_passengerHomeComponent" android:featureFlag="!com.android.wm.shell.automotive.enable_mumd_car_wm_shell" translatable="false">com.android.car.carlauncher/.CarLauncher</string>
