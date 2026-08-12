@@ -145,6 +145,17 @@ public class CarPowerManager extends CarManagerBase {
 
     /**
      * Power state to represent shutdown is cancelled, returning to normal state.
+     *
+     * <p>This event is sent when a shutdown sequence is cancelled and the system is
+     * returning to {@link #STATE_ON}. The cancellation can be received while in
+     * {@link #STATE_PRE_SHUTDOWN_PREPARE}, {@link #STATE_SHUTDOWN_PREPARE},
+     * {@link #STATE_SHUTDOWN_ENTER}, {@link #STATE_SUSPEND_ENTER}, or
+     * {@link #STATE_HIBERNATION_ENTER}.
+     *
+     * <p><b>Note:</b> In Android 13 (API Level 33) and higher, this event may be
+     * received without {@link #STATE_SHUTDOWN_PREPARE} having been previously dispatched.
+     * Listeners should restore normal operating state without assuming
+     * {@link #STATE_SHUTDOWN_PREPARE} was previously received.
      */
     @SystemApi
     public static final int STATE_SHUTDOWN_CANCELLED = 8;
@@ -168,6 +179,13 @@ public class CarPowerManager extends CarManagerBase {
     /**
      * Power state to represent system shutdown is initiated, but output components such as display
      * is still on. UI to show a device is about to shutdown can be presented at this state.
+     *
+     * <p>In Android 13 (API Level 33) and higher, {@link #STATE_PRE_SHUTDOWN_PREPARE} precedes
+     * {@link #STATE_SHUTDOWN_PREPARE}. Display and audio remain ON during this phase while system
+     * services and apps perform non-disruptive early preparations. If shutdown is cancelled during
+     * this state, the car power management service emits {@link #STATE_SHUTDOWN_CANCELLED} and
+     * transitions directly back to {@link #STATE_ON} without dispatching
+     * {@link #STATE_SHUTDOWN_PREPARE}.
      *
      * <p>In case of using {@link CarPowerStateListenerWithCompletion}, the timeout for pre shutdown
      * prepare is 5 seconds by default and can be configured by setting
