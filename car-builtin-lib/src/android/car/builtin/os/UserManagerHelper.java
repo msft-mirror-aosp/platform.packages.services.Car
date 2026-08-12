@@ -21,6 +21,7 @@ import android.annotation.SystemApi;
 import android.annotation.UserIdInt;
 import android.content.Context;
 import android.content.pm.UserInfo;
+import android.content.pm.UserProperties;
 import android.os.UserHandle;
 import android.os.UserManager;
 
@@ -175,5 +176,17 @@ public final class UserManagerHelper {
     public static void setUserRestriction(@NonNull UserManager userManager,
             @NonNull String key, boolean value, @NonNull UserHandle userHandle) {
         userManager.setUserRestriction(key, value, userHandle);
+    }
+
+    /**
+     * Checks if the user has the accept_shared_tokens UserProperty enabled.
+     */
+    public static boolean hasAcceptSharedTokens(@NonNull UserManager userManager,
+            @NonNull UserHandle user) {
+        if (!android.multiuser.Flags.addUserPropertyAcceptSharedTokens()) {
+            return false;
+        }
+        UserProperties properties = userManager.getUserProperties(user);
+        return properties != null && properties.getAcceptSharedTokens();
     }
 }

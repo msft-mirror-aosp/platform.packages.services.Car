@@ -1413,11 +1413,15 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         if (!Flags.manageSlimProfile()) {
             throw new UnsupportedOperationException("manage_slim_profile feature is disabled");
         }
+        if (!android.multiuser.Flags.addUserPropertyAcceptSharedTokens()) {
+            throw new UnsupportedOperationException(
+                    "add_user_property_accept_shared_tokens feature is disabled");
+        }
         checkManageOrCreateUsersPermission(/* flags= */ 0);
         // Slim Profiles are non-ephemeral guest users assigned to passenger displays.
         // By passing flags = 0, we ensure the created guest user does not have FLAG_EPHEMERAL.
-        // TODO(b/529130584): Set the UserProperty for accept_shared_token to express capabilities
-        // on the slim profile once this UserProperty is added in b/536918220.
+        // On MUMD automotive devices, GUEST user types configured with acceptSharedTokens="true"
+        // in config_user_types.xml automatically receive this UserProperty upon creation.
         createUser(name, UserManager.USER_TYPE_FULL_GUEST, /* flags= */ 0,
                 mHalTimeoutMs, callback, /* hasCallerRestrictions= */ false);
     }
@@ -1445,16 +1449,23 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     }
 
     private boolean isSlimProfileUser(@UserIdInt int userId) {
+        if (!android.multiuser.Flags.addUserPropertyAcceptSharedTokens()) {
+            return false;
+        }
         UserHandle user = mUserHandleHelper.getExistingUserHandle(userId);
         if (user == null) {
             Slogf.w(TAG, "isSlimProfileUser(): user %d does not exist", userId);
             return false;
         }
         // A slim profile is a non-ephemeral guest user who has UserProperty accept_shared_tokens.
-        // TODO(b/529130584): Add UserProperty accept_shared_tokens in the following condition
-        // to identify slim profiles once this UserProperty is added in b/536918220.
-        // For now, we identify it if it is a non-ephemeral guest user.
-        return mUserHandleHelper.isGuestUser(user) && !mUserHandleHelper.isEphemeralUser(user);
+        try {
+            return mUserHandleHelper.isGuestUser(user)
+                    && !mUserHandleHelper.isEphemeralUser(user)
+                    && mUserHandleHelper.hasAcceptSharedTokens(user);
+        } catch (IllegalArgumentException | SecurityException e) {
+            Slogf.w(TAG, "Failed to check if user %d is a slim profile", userId, e);
+            return false;
+        }
     }
 
     /**

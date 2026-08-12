@@ -2723,7 +2723,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     // Test that createSlimProfile successfully creates a non-ephemeral guest user (slim profile)
     // even when the default guest user configuration
     // (config_carUserDefaultGuestEphemeral) is disabled.
@@ -2764,7 +2765,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     // Test that createSlimProfile successfully creates a non-ephemeral guest user (slim profile)
     // even when the default guest user configuration
     // (config_carUserDefaultGuestEphemeral) is enabled.
@@ -2812,6 +2814,14 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @DisableFlags(android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS)
+    public void testCreateSlimProfile_coreFlagDisabled_throwsException() {
+        assertThrows(UnsupportedOperationException.class, () ->
+                mCarUserService.createSlimProfile("slim_guest", mUserCreationResultCallback));
+    }
+
+    @Test
     @DisableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
     public void testIsSlimProfile_featureDisabled_throwsException() {
         assertThrows(UnsupportedOperationException.class, () ->
@@ -2819,13 +2829,11 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
-    public void testIsSlimProfile_returnsTrueForNonEphemeralGuest() {
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
+    public void testIsSlimProfile_returnsTrueForNonEphemeralGuest_withAcceptSharedTokens() {
         // Mock a non-ephemeral guest user (slim profile)
         expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false);
-
-        // TODO(b/529130584): Add mocking for UserProperty accept_shared_tokens once it's defined
-        // in Core Android, then update this test case to assert true when UserProperty is true.
 
         boolean isSlim = mCarUserService.isSlimProfile(mGuestUserId);
 
@@ -2833,15 +2841,39 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
+    public void testIsSlimProfile_returnsFalseForNonEphemeralGuest_withoutAcceptSharedTokens() {
+        // Mock a non-ephemeral guest user without acceptSharedTokens property
+        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false,
+                /* acceptSharedTokens= */ false);
+
+        boolean isSlim = mCarUserService.isSlimProfile(mGuestUserId);
+
+        assertThat(isSlim).isFalse();
+    }
+
+    @Test
     @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @DisableFlags(android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS)
+    public void testIsSlimProfile_returnsFalseForNonEphemeralGuest_whenCoreFlagDisabled() {
+        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false);
+
+        boolean isSlim = mCarUserService.isSlimProfile(mGuestUserId);
+
+        assertThat(isSlim).isFalse();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     public void testIsSlimProfile_returnsFalseForEphemeralGuest() {
-        // Mock an ephemeral guest user (standard guest)
+        // Mock an ephemeral guest user (standard guest). Even though it has
+        // acceptSharedTokens = true by default, it should not be considered a slim profile
+        // because it is ephemeral.
         int ephemeralGuestUserId = mGuestUserId + 1;
         expectGuestUserExists(mMockedUserHandleHelper, ephemeralGuestUserId,
                 /* isEphemeral= */ true);
-
-        // TODO(b/529130584): Add mocking for UserProperty accept_shared_tokens once it's defined
-        // in Core Android, then update this test case to verify properties logic.
 
         boolean isSlim = mCarUserService.isSlimProfile(ephemeralGuestUserId);
 
@@ -2849,7 +2881,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     public void testIsSlimProfile_returnsFalseForRegularUser() {
         // Mock a standard non-guest user
         int regularUserId = 15;
@@ -2861,7 +2894,23 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
+    public void testIsSlimProfile_returnsFalse_whenHasAcceptSharedTokensThrowsException() {
+        int userId = 10;
+        UserHandle user = UserHandle.of(userId);
+        expectGuestUserExists(mMockedUserHandleHelper, userId, /* isEphemeral= */ false);
+        when(mMockedUserHandleHelper.hasAcceptSharedTokens(user))
+                .thenThrow(new SecurityException("Test permission denied"));
+
+        boolean isSlim = mCarUserService.isSlimProfile(userId);
+
+        assertThat(isSlim).isFalse();
+    }
+
+    @Test
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     public void testIsSlimProfile_throwsSecurityException_whenMissingPermissions() {
         mockPermissionsForIsSlimProfile(false);
 
@@ -2869,7 +2918,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     public void testIsSlimProfile_succeedsWithoutPermissions_whenQueryingOwnUser() {
         // Deny permissions to caller
         mockPermissionsForIsSlimProfile(false);
@@ -2877,8 +2927,9 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         // Mock calling user ID to match target user ID
         mockGetCallingUserHandle(mGuestUserId);
 
-        // Mock target guest user exists
-        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false);
+        // Mock target guest user exists with acceptSharedTokens = true
+        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false,
+                /* acceptSharedTokens= */ true);
 
         boolean isSlim = mCarUserService.isSlimProfile(mGuestUserId);
 
@@ -2886,10 +2937,12 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     public void testSwitchUser_failsForSlimProfile() throws Exception {
-        // Mock target user is a slim profile
-        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false);
+        // Mock target user is a slim profile with acceptSharedTokens = true
+        expectGuestUserExists(mMockedUserHandleHelper, mGuestUserId, /* isEphemeral= */ false,
+                /* acceptSharedTokens= */ true);
 
         switchUser(mGuestUserId, ASYNC_CALL_TIMEOUT_MS, mUserSwitchResultCallbackImpl);
 
