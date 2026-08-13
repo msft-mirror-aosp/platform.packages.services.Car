@@ -15,6 +15,7 @@
  */
 package com.android.wm.shell.automotive.mumd.host;
 
+import android.view.SurfaceControl;
 import android.window.WindowContainerTransaction;
 
 /**
@@ -22,5 +23,6 @@ import android.window.WindowContainerTransaction;
 * See {@link com.android.wm.shell.transition.Transitions.TransitionFinishCallback}
 */
 interface ITransitionFinishCallback {
-    void onTransitionFinished(in WindowContainerTransaction wct);
+    void onTransitionFinished(in WindowContainerTransaction wct,
+            in SurfaceControl.Transaction finishTransaction);
 }
