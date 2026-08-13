@@ -29,6 +29,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 
 import android.app.ActivityManager.RunningTaskInfo;
 import android.content.Context;
@@ -55,6 +56,7 @@ import com.android.wm.shell.ShellTaskOrganizer;
 import com.android.wm.shell.automotive.Flags;
 import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils;
 import com.android.wm.shell.automotive.mumd.remote.internal.ICarWmShellProxy;
+import com.android.wm.shell.automotive.mumd.remote.internal.IStartTransitionResult;
 import com.android.wm.shell.transition.Transitions;
 
 import org.junit.After;
@@ -290,25 +292,33 @@ public class CarWmShellHostTest {
         WindowContainerTransaction wct = new WindowContainerTransaction();
         IBinder mockTransitionBinder = mock(IBinder.class);
 
-        ExtendedMockito.doAnswer(invocation -> {
-            Supplier<IBinder> supplier = invocation.getArgument(1);
-            return supplier.get();
-        }).when(() -> AutoWmShellUtils.getSyncResult(
-                eq(mMainHandler),
-                any(Supplier.class),
-                anyString()));
+        doAnswer(invocation -> {
+            Runnable runnable = invocation.getArgument(0);
+            runnable.run();
+            return true;
+        }).when(mMainHandler).post(any(Runnable.class));
 
         when(mTransitions.startTransition(
                 eq(transitionType), eq(wct), eq(mTransitionHandlerMediator)))
                 .thenReturn(mockTransitionBinder);
 
+        IStartTransitionResult mockCallback = mock(IStartTransitionResult.class);
+
         // Act
-        IBinder result = mHost.startTransition(transitionType, wct);
+        mHost.startTransition(transitionType, wct, mockCallback);
 
         // Assert
         verify(mTransitions).startTransition(
                 eq(transitionType), eq(wct), eq(mTransitionHandlerMediator));
-        assertThat(result).isEqualTo(mockTransitionBinder);
+        
+        try {
+            ArgumentCaptor<android.os.Bundle> resultCaptor = ArgumentCaptor.forClass(android.os.Bundle.class);
+            verify(mockCallback).onResult(resultCaptor.capture());
+            assertThat(resultCaptor.getValue().getBinder(IStartTransitionResult.KEY_CALLBACK_RESULT))
+                    .isEqualTo(mockTransitionBinder);
+        } catch (RemoteException e) {
+            // Should not happen for mock
+        }
     }
 
     @Test

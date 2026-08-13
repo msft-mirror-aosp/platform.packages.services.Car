@@ -16,6 +16,8 @@
 package com.android.wm.shell.automotive.mumd.remote.internal;
 
 import static com.android.wm.shell.automotive.Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL;
+import static com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.copyTransaction;
+import static com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.getSyncResult;
 import static com.android.wm.shell.automotive.mumd.common.ShellSyncRunner.sync;
 
 import android.annotation.FlaggedApi;
@@ -138,7 +140,9 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
         try {
             mHost.addHandler(new ITransitionHandler.Stub() {
                 @Override
-                public boolean startAnimation(IBinder transition, TransitionInfo info,
+                public StartAnimationResultForProxy startAnimation(
+                        IBinder transition,
+                        TransitionInfo info,
                         SurfaceControl.Transaction startTransaction,
                         SurfaceControl.Transaction finishTransaction,
                         IBinder finishCallback) {
@@ -147,22 +151,14 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
                                 + info.getChanges());
                     }
 
-                    // If `startTransition` and `startAnimation` are called at the same time,
-                    // a deadlock can occur due to the Host/Proxy architecture. This is because both
-                    // are constrained to run on the shell main thread. To avoid this and also
-                    // improve the responsiveness of AutoTransitionHandlerMediator#startAnimation,
-                    // we introduce a `canStartAnimation` method so it can quickly check whether an
-                    // animation can start and then return immediately. On the proxy side, the
-                    // TransitionHandler quickly checks the result via `canStartAnimation` on a
-                    // binder thread, and then posts AutoTaskStackControllerImpl.startAnimation to
-                    // the shell main thread even though the result of 'canStartAnimation' is false,
-                    // because there may be reconciliation.
-                    boolean consumed = ((RemoteAutoTaskStackControllerImpl) transitionHandler)
-                            .canStartAnimation(transition, info);
-                    mMainHandler.post(() -> transitionHandler.startAnimation(transition, info,
-                            startTransaction, finishTransaction,
-                            wct -> onTransitionFinished(finishCallback, wct)));
-                    return consumed;
+                    boolean consumed = getSyncResult(mMainHandler,
+                            () -> transitionHandler.startAnimation(transition, info,
+                                    startTransaction, finishTransaction,
+                                    wct -> onTransitionFinished(finishCallback, wct,
+                                            finishTransaction)),
+                            "startAnimation");
+                    return new StartAnimationResultForProxy(consumed, startTransaction,
+                            finishTransaction);
                 }
 
                 @Override
@@ -174,7 +170,7 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
                     }
                     mMainHandler.post(() -> transitionHandler.mergeAnimation(transition, info,
                             startTransaction, mergeTarget,
-                            wct -> onTransitionFinished(finishCallback, wct)));
+                            wct -> onTransitionFinished(finishCallback, wct, null)));
                 }
 
                 @Override
@@ -184,10 +180,14 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
                 }
 
                 @Override
-                public void onTransitionConsumed(IBinder transition, boolean aborted,
-                        SurfaceControl.Transaction finishTransaction) {
-                    mMainHandler.post(() -> transitionHandler.onTransitionConsumed(transition,
-                            aborted, finishTransaction));
+                public SurfaceControl.Transaction onTransitionConsumed(IBinder transition,
+                        boolean aborted, SurfaceControl.Transaction finishTransaction) {
+                    return getSyncResult(mMainHandler,
+                            () -> {
+                                transitionHandler.onTransitionConsumed(
+                                        transition, aborted, finishTransaction);
+                                return copyTransaction(finishTransaction);
+                            }, "onTransitionConsumed");
                 }
             });
         } catch (RemoteException re) {
@@ -195,11 +195,12 @@ public class CarWmShellProxy extends ICarWmShellProxy.Stub {
         }
     }
 
-    private void onTransitionFinished(IBinder finishCallback, WindowContainerTransaction wct) {
+    private void onTransitionFinished(IBinder finishCallback, WindowContainerTransaction wct,
+            SurfaceControl.Transaction finishTransaction) {
         ITransitionFinishCallback finishCallbackInterface =
                 ITransitionFinishCallback.Stub.asInterface(finishCallback);
         try {
-            finishCallbackInterface.onTransitionFinished(wct);
+            finishCallbackInterface.onTransitionFinished(wct, copyTransaction(finishTransaction));
         } catch (RemoteException re) {
             Log.e(TAG, "Failed to onTransitionFinished.", re);
         }

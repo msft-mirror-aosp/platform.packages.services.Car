@@ -29,6 +29,7 @@ import android.window.WindowContainerTransaction;
 
 
 import com.android.wm.shell.automotive.mumd.remote.internal.ITransitionHandler;
+import com.android.wm.shell.automotive.mumd.remote.internal.StartAnimationResultForProxy;
 import com.android.wm.shell.automotive.mumd.remote.internal.TransitionsProxy;
 import com.android.wm.shell.transition.Transitions.TransitionFinishCallback;
 import com.android.wm.shell.transition.Transitions.TransitionHandler;
@@ -58,8 +59,14 @@ public class AutoTransitionHandler implements TransitionHandler {
             SurfaceControl.Transaction finishTransaction,
             TransitionFinishCallback finishCallback) {
         try {
-            return mRemoteTransitionHandler.startAnimation(transition, info, startTransaction,
-                    finishTransaction, getTransitionFinishCallback(finishCallback));
+            StartAnimationResultForProxy result = mRemoteTransitionHandler.startAnimation(
+                    transition, info, startTransaction, finishTransaction,
+                    transformToMergedFinishTransitionCallback(finishCallback, finishTransaction));
+            if (!result.consumed()) {
+                startTransaction.merge(result.startTransaction());
+                finishTransaction.merge(result.finishTransaction());
+            }
+            return result.consumed();
         } catch (RemoteException re) {
             Log.e(TAG, "Failed to startAnimation", re);
             return false;
@@ -72,17 +79,23 @@ public class AutoTransitionHandler implements TransitionHandler {
             TransitionFinishCallback finishCallback) {
         try {
             mRemoteTransitionHandler.mergeAnimation(transition, info, startTransaction, mergeTarget,
-                    getTransitionFinishCallback(finishCallback));
+                    transformToMergedFinishTransitionCallback(finishCallback, null));
         } catch (RemoteException re) {
             Log.e(TAG, "Failed to mergeAnimation", re);
         }
     }
 
-    private IBinder getTransitionFinishCallback(
-            TransitionFinishCallback finishCallback) {
+    private IBinder transformToMergedFinishTransitionCallback(
+            TransitionFinishCallback finishCallback, SurfaceControl.Transaction finishTransaction) {
         return new ITransitionFinishCallback.Stub() {
-            public void onTransitionFinished(WindowContainerTransaction wct) {
-                mMainHandler.postAtFrontOfQueue(() -> finishCallback.onTransitionFinished(wct));
+            public void onTransitionFinished(WindowContainerTransaction wct,
+                    SurfaceControl.Transaction finishTransactionFromProxy) {
+                mMainHandler.postAtFrontOfQueue(() -> {
+                    if (finishTransaction != null && finishTransactionFromProxy != null) {
+                        finishTransaction.merge(finishTransactionFromProxy);
+                    }
+                    finishCallback.onTransitionFinished(wct);
+                });
             }
         };
     }
@@ -102,7 +115,12 @@ public class AutoTransitionHandler implements TransitionHandler {
     public void onTransitionConsumed(IBinder transition, boolean aborted,
             SurfaceControl.Transaction finishTransaction) {
         try {
-            mRemoteTransitionHandler.onTransitionConsumed(transition, aborted, finishTransaction);
+            SurfaceControl.Transaction finishTransactionFromProxy =
+                    mRemoteTransitionHandler.onTransitionConsumed(
+                            transition, aborted, finishTransaction);
+            if (finishTransactionFromProxy != null) {
+                finishTransaction.merge(finishTransactionFromProxy);
+            }
         } catch (RemoteException re) {
             Log.e(TAG, "Failed to onTransitionConsumed", re);
         }

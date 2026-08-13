@@ -25,6 +25,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 
 import android.app.ActivityManager.RunningTaskInfo;
 import android.content.Context;
@@ -77,15 +78,37 @@ public class CarWmShellProxyTest {
 
     private CarWmShellProxy mProxy;
 
+    private org.mockito.MockitoSession mSession;
+
     @Before
     public void setUp() {
-        MockitoAnnotations.initMocks(this);
+        mSession = com.android.dx.mockito.inline.extended.ExtendedMockito.mockitoSession()
+                .initMocks(this)
+                .spyStatic(com.android.wm.shell.automotive.mumd.common.ShellSyncRunner.class)
+                .spyStatic(com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.class)
+                .strictness(org.mockito.quality.Strictness.LENIENT)
+                .startMocking();
 
-        Lazy<AutoTaskStackController> lazyController = () -> mMockStackController;
+        com.android.dx.mockito.inline.extended.ExtendedMockito.doAnswer(invocation -> {
+            java.util.function.Supplier<?> supplier = invocation.getArgument(1);
+            return supplier.get();
+        }).when(() -> com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils.getSyncResult(
+                eq(mMainHandler),
+                any(java.util.function.Supplier.class),
+                anyString()));
+
+        dagger.Lazy<AutoTaskStackController> lazyController = () -> mMockStackController;
 
         mProxy = new CarWmShellProxy(mContext, lazyController, mMainHandler);
         mProxy.setHost(mMockHost);
         when(mMockHost.asBinder()).thenReturn(mMockBinder);
+    }
+
+    @org.junit.After
+    public void tearDown() {
+        if (mSession != null) {
+            mSession.finishMocking();
+        }
     }
 
     @Test
@@ -107,7 +130,28 @@ public class CarWmShellProxyTest {
         // Arrange
         WindowContainerTransaction wct = new WindowContainerTransaction();
         IBinder transitionBinder = mock(IBinder.class);
-        when(mMockHost.startTransition(eq(1), eq(wct))).thenReturn(transitionBinder);
+
+        com.android.dx.mockito.inline.extended.ExtendedMockito.doAnswer(invocation -> {
+            com.android.wm.shell.automotive.mumd.common.ShellSyncRunner.RemoteCall<?> call = invocation.getArgument(1);
+            IStartTransitionResult resultCallback = new IStartTransitionResult.Stub() {
+                @Override
+                public void onResult(android.os.Bundle data) {
+                }
+            };
+            doAnswer(hostInv -> {
+                IStartTransitionResult cb = hostInv.getArgument(2);
+                android.os.Bundle bundle = new android.os.Bundle();
+                bundle.putBinder(IStartTransitionResult.KEY_CALLBACK_RESULT, transitionBinder);
+                cb.onResult(bundle);
+                return null;
+            }).when(mMockHost).startTransition(eq(1), eq(wct), any());
+            
+            call.invoke(resultCallback);
+            return transitionBinder;
+        }).when(() -> com.android.wm.shell.automotive.mumd.common.ShellSyncRunner.sync(
+                eq(mMainHandler),
+                any(com.android.wm.shell.automotive.mumd.common.ShellSyncRunner.RemoteCall.class),
+                anyString()));
 
         // Act
         IBinder result = mProxy.startTransition(1, wct);
@@ -145,9 +189,6 @@ public class CarWmShellProxyTest {
         capturedStub.startAnimation(transition, info, startT, finishT, mock(IBinder.class));
 
         // Assert
-        ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
-        verify(mMainHandler).post(runnableCaptor.capture());
-        runnableCaptor.getValue().run();
         verify(mockTHandler).startAnimation(eq(transition), eq(info), eq(startT), eq(finishT),
                 any());
     }
@@ -165,9 +206,6 @@ public class CarWmShellProxyTest {
         capturedStub.startAnimation(mock(IBinder.class), mock(TransitionInfo.class),
                 mock(SurfaceControl.Transaction.class), mock(SurfaceControl.Transaction.class),
                 mockFinishBinder);
-        ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
-        verify(mMainHandler).post(runnableCaptor.capture());
-        runnableCaptor.getValue().run();
         ArgumentCaptor<Transitions.TransitionFinishCallback> finishCbCaptor =
                 ArgumentCaptor.forClass(Transitions.TransitionFinishCallback.class);
         verify(mockTHandler).startAnimation(any(), any(), any(), any(), finishCbCaptor.capture());
@@ -177,7 +215,24 @@ public class CarWmShellProxyTest {
         finishCbCaptor.getValue().onTransitionFinished(mockWct);
 
         // Assert
-        verify(mockFinishInterface).onTransitionFinished(mockWct);
+        verify(mockFinishInterface).onTransitionFinished(eq(mockWct), any());
+    }
+
+    @Test
+    public void addHandler_onTransitionConsumed_delegatesToHandler() throws RemoteException {
+        // Arrange
+        RemoteAutoTaskStackControllerImpl mockTHandler =
+                mock(RemoteAutoTaskStackControllerImpl.class);
+        mProxy.addHandler(mockTHandler);
+        ITransitionHandler.Stub capturedStub = captureRegisteredStub();
+        IBinder transition = mock(IBinder.class);
+        SurfaceControl.Transaction finishT = mock(SurfaceControl.Transaction.class);
+
+        // Act
+        capturedStub.onTransitionConsumed(transition, true, finishT);
+
+        // Assert
+        verify(mockTHandler).onTransitionConsumed(eq(transition), eq(true), eq(finishT));
     }
 
     @Test

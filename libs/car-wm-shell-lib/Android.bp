@@ -93,6 +93,7 @@ java_library {
     name: "car_wm_shell-aidls",
     srcs: [
         "src/**/*.aidl",
+        "src/com/android/wm/shell/automotive/mumd/remote/internal/StartAnimationResultForProxy.java",
     ],
     aidl: {
         local_include_dirs: ["src/com/android/wm/shell/automotive/mumd/aidl"],
