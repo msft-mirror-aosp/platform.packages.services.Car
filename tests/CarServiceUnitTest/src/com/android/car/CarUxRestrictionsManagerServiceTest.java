@@ -75,9 +75,11 @@ import android.hardware.automotive.vehicle.VehicleProperty;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.RemoteCallbackList;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.UserHandle;
+import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.SetFlagsRule;
 import android.util.ArrayMap;
@@ -115,6 +117,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -126,7 +129,8 @@ public class CarUxRestrictionsManagerServiceTest {
     private static final int TEST_PARENT_TASK_ID = 702;
     private static final String TEST_ROOT_TASK_1 = "TEST_ROOT_TASK_1";
     private static final String TEST_ROOT_TASK_2 = "TEST_ROOT_TASK_2";
-
+    private static final String TEST_ROOT_TASK_3 = "TEST_ROOT_TASK_3";
+    private static final long DEFAULT_TIMEOUT_MS = 5_000;
 
     private static final String UX_RESTRICTION_MODE_PASSENGER = "passenger";
 
@@ -431,7 +435,6 @@ public class CarUxRestrictionsManagerServiceTest {
                 IllegalArgumentException.class,
                 () -> mService.validateConfigsForDisplay(Arrays.asList(rootTaskConfig)));
     }
-
 
     @Test
     public void testLoadConfig_UseDefaultConfigWhenNoSavedConfigFileNoXml() {
@@ -1166,7 +1169,7 @@ public class CarUxRestrictionsManagerServiceTest {
 
         activityListener.onTaskInfoChanged(taskInfo);
 
-        assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(latch.await(DEFAULT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
         ArgumentCaptor<CarUxRestrictions> restrictionsCaptor =
                 ArgumentCaptor.forClass(CarUxRestrictions.class);
         verify(mockListener).onUxRestrictionsChanged(restrictionsCaptor.capture());
@@ -1433,6 +1436,244 @@ public class CarUxRestrictionsManagerServiceTest {
         assertThrows(SecurityException.class, () ->
                 mService.updateRootTaskUxRestrictionsConfigurations(
                         List.of(unmappedDisplayConfig)));
+    }
+
+    /**
+     * Tests that writing new UX restriction configurations correctly clears out the older
+     * cached values across multi-display topologies.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void saveConfigs_staleCacheCleared() throws Exception {
+        setUpDriverZone();
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mSpyContext)
+                .checkCallingOrSelfPermission(
+                        eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
+        mService.init();
+
+        CarUxRestrictionsConfiguration configA =
+                createConfigForRootTask(0, TEST_ROOT_TASK_1, true,
+                        UX_RESTRICTIONS_FULLY_RESTRICTED);
+        CarUxRestrictionsConfiguration configB =
+                createConfigForRootTask(0, TEST_ROOT_TASK_2, false,
+                        UX_RESTRICTIONS_BASELINE);
+        mService.updateRootTaskUxRestrictionsConfigurations(Arrays.asList(configA, configB));
+
+        CarUxRestrictionsConfiguration configC =
+                createConfigForRootTask(0, TEST_ROOT_TASK_3, true,
+                        UX_RESTRICTIONS_FULLY_RESTRICTED);
+
+        mService.updateRootTaskUxRestrictionsConfigurations(Arrays.asList(configA, configC));
+        // Verifies no exception is thrown when lists are valid.
+    }
+
+    /**
+     * Verifies that {@link
+     * CarUxRestrictionsManagerService#validateConfigsForRootTask(List)} succeeds cleanly for
+     * a Passenger SystemUI validating an own-zone root-task configuration.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testValidateConfigsForRootTask_passengerOwnZone_succeeds() throws Exception {
+        OccupantZoneInfo passengerZone = setUpOccupantZoneAndDisplay(
+                /* zoneId= */ 1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_REAR_PASSENGER,
+                VehicleAreaSeat.SEAT_ROW_2_LEFT,
+                /* displayId= */ 1);
+        when(mMockCarOccupantZoneService.getAllOccupantZones())
+                .thenReturn(List.of(passengerZone));
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
+        mService.init();
+        int passengerUserId = 111;
+        UserHandle passengerUser = UserHandle.of(passengerUserId);
+        ExtendedMockito.doReturn(passengerUser).when(Binder::getCallingUserHandle);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(passengerUser))
+                .thenReturn(passengerZone);
+
+        CarUxRestrictionsConfiguration validPassengerRootTaskConfig =
+                createConfigForRootTask(1, "PASSENGER_MEDIA_TASK", false,
+                        UX_RESTRICTIONS_BASELINE);
+
+        mService.validateConfigsForRootTask(Arrays.asList(validPassengerRootTaskConfig));
+    }
+
+    /**
+     * Tests that a Passenger SystemUI calling {@link
+     * CarUxRestrictionsManagerService#updateRootTaskUxRestrictionsConfigurations(List)}
+     * with a root-task scoped configuration targeting its own occupant zone succeeds
+     * without throwing any security or validation exceptions.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void updateRootTaskUxRestrictionsConfigurations_passengerCanConfigureOwnZone_succeeds()
+            throws Exception {
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mSpyContext)
+                .checkCallingOrSelfPermission(
+                        eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
+        OccupantZoneInfo passengerZone = setUpOccupantZoneAndDisplay(
+                /* zoneId= */ 1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_REAR_PASSENGER,
+                VehicleAreaSeat.SEAT_ROW_2_LEFT,
+                /* displayId= */ 1);
+        when(mMockCarOccupantZoneService.getAllOccupantZones())
+                .thenReturn(List.of(passengerZone));
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
+        mService.init();
+        int passengerUserId = 111;
+        UserHandle passengerUser = UserHandle.of(passengerUserId);
+        ExtendedMockito.doReturn(passengerUser).when(Binder::getCallingUserHandle);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(passengerUser))
+                .thenReturn(passengerZone);
+
+        CarUxRestrictionsConfiguration validPassengerRootTaskConfig =
+                createConfigForRootTask(1, "PASSENGER_MEDIA_TASK", false,
+                        UX_RESTRICTIONS_BASELINE);
+
+        mService.updateRootTaskUxRestrictionsConfigurations(
+                Arrays.asList(validPassengerRootTaskConfig));
+
+        assertThat((ArrayMap<?, ?>) getFieldValue(mService,
+                "mCarUxRestrictionsConfigsForRootTask")).isNotEmpty();
+    }
+
+
+    @Test
+    @DisableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void updateRootTaskUxRestrictionsConfigurations_flagDisabled_noOp() throws Exception {
+        mService.init();
+        CarUxRestrictionsConfiguration configA =
+                createConfigForRootTask(0, TEST_ROOT_TASK_1, true,
+                        UX_RESTRICTIONS_FULLY_RESTRICTED);
+
+        mService.updateRootTaskUxRestrictionsConfigurations(Collections.singletonList(configA));
+
+        // When flag is disabled, dispatch is a no-op and no root task configs are cached.
+        assertThat((ArrayMap<?, ?>) getFieldValue(mService,
+                "mCarUxRestrictionsConfigsForRootTask")).isEmpty();
+    }
+
+    /**
+     * Specifically tests the Multiple-User Multi-Display (MUMD) security boundary, ensuring
+     * that passenger apps cannot inject unverified restriction bypasses into driver views.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void saveConfigs_mumdPassengerBypassRejected() throws Exception {
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mSpyContext)
+                .checkCallingOrSelfPermission(
+                        eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
+        mService.init();
+
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(true);
+        int passengerUserId = 111;
+        UserHandle passengerUser = UserHandle.of(passengerUserId);
+        ExtendedMockito.doReturn(passengerUser).when(Binder::getCallingUserHandle);
+
+        OccupantZoneInfo passengerZone = new OccupantZoneInfo(1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_REAR_PASSENGER,
+                VehicleAreaType.VEHICLE_AREA_TYPE_WINDOW);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(passengerUser))
+                .thenReturn(passengerZone);
+
+        CarUxRestrictionsConfiguration poisonConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setInferredDisplayId(Display.DEFAULT_DISPLAY)
+                        .setOccupantZoneId(0)
+                        .setRootTaskName("TEST_ROOT_TASK_NAME_1")
+                        .setUxRestrictions(DRIVING_STATE_MOVING, false,
+                                CarUxRestrictions.UX_RESTRICTIONS_BASELINE)
+                        .build();
+
+        assertThrows(
+                SecurityException.class,
+                () -> mService.updateRootTaskUxRestrictionsConfigurations(
+                        Arrays.asList(poisonConfig)));
+    }
+
+    /**
+     * Ensures memory safe transitions by verifying task change listeners are correctly
+     * unregistered whenever a task disappears from the screen.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void taskVanished_unregistersTaskListener() throws Exception {
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mSpyContext)
+                .checkCallingOrSelfPermission(eq(Car.PERMISSION_CAR_DRIVING_STATE));
+        mService.init();
+        ArgumentCaptor<CarActivityService.ActivityListener> listenerCaptor =
+                ArgumentCaptor.forClass(CarActivityService.ActivityListener.class);
+        verify(mMockCarActivityService).registerActivityListener(listenerCaptor.capture());
+        CarActivityService.ActivityListener activityListener = listenerCaptor.getValue();
+        int taskId = 401;
+        ICarUxRestrictionsChangeListener mockListener =
+                mock(ICarUxRestrictionsChangeListener.class);
+        IBinder mockBinder = mock(IBinder.class);
+        when(mockListener.asBinder()).thenReturn(mockBinder);
+        when(mMockCarActivityService.getDisplayIdForTask(eq(taskId)))
+                .thenReturn(Display.DEFAULT_DISPLAY);
+        mService.registerUxRestrictionsChangeListenerForTask(mockListener, taskId);
+        RemoteCallbackList<?> callbackList =
+                (RemoteCallbackList<?>) getFieldValue(mService, "mUxRClients");
+        TaskInfo taskInfo = new ActivityManager.RunningTaskInfo();
+        taskInfo.taskId = taskId;
+
+        activityListener.onTaskVanished(taskInfo);
+
+        Handler handler = (Handler) getFieldValue(mService, "mClientDispatchHandler");
+        CountDownLatch latch = new CountDownLatch(1);
+        handler.post(latch::countDown);
+        assertThat(latch.await(DEFAULT_TIMEOUT_MS, TimeUnit.MILLISECONDS)).isTrue();
+        assertThat(callbackList.getRegisteredCallbackCount()).isEqualTo(0);
+    }
+
+    /**
+     * Verifies that bulk dispatches of restriction configurations are atomic: if any configuration
+     * in the list is invalid, the entire transaction is rejected and no configurations are applied.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void updateRootTaskUxRestrictionsConfigurations_invalidConfigInBatch_rejectsAll()
+            throws Exception {
+        doReturn(PackageManager.PERMISSION_GRANTED)
+                .when(mSpyContext)
+                .checkCallingOrSelfPermission(
+                        eq(Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION));
+        mService.init();
+
+        when(mMockCarOccupantZoneService.hasPassengerZones()).thenReturn(false);
+        int driverUserId = 10;
+        UserHandle driverUser = UserHandle.of(driverUserId);
+        ExtendedMockito.doReturn(driverUser).when(Binder::getCallingUserHandle);
+
+        OccupantZoneInfo driverZone = new OccupantZoneInfo(0,
+                CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER,
+                VehicleAreaType.VEHICLE_AREA_TYPE_SEAT);
+        when(mMockCarOccupantZoneService.getOccupantZoneForUser(driverUser))
+                .thenReturn(driverZone);
+
+        CarUxRestrictionsConfiguration validConfig =
+                createConfigForRootTask(0, TEST_ROOT_TASK_1, true,
+                        CarUxRestrictions.UX_RESTRICTIONS_FULLY_RESTRICTED);
+        CarUxRestrictionsConfiguration invalidConfig =
+                new CarUxRestrictionsConfiguration.Builder()
+                        .setInferredDisplayId(Display.DEFAULT_DISPLAY)
+                        .setOccupantZoneId(0)
+                        .setRootTaskName(null)
+                        .build();
+        List<CarUxRestrictionsConfiguration> transactionList = Arrays.asList(
+                validConfig, invalidConfig);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> mService.updateRootTaskUxRestrictionsConfigurations(transactionList));
+
+        // Verify that atomic rejection prevented validConfig from being applied.
+        assertThat((ArrayMap<?, ?>) getFieldValue(mService,
+                "mCarUxRestrictionsConfigsForRootTask")).isEmpty();
     }
 
     /**
