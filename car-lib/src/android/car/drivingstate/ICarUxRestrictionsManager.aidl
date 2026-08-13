@@ -43,4 +43,6 @@ interface ICarUxRestrictionsManager {
     String getRestrictionMode() = 11;
     void registerUxRestrictionsChangeListenerForTask(in ICarUxRestrictionsChangeListener listener, int taskId) = 12;
     CarUxRestrictions getCurrentUxRestrictionsForTask(int taskId) = 13;
+    void updateRootTaskUxRestrictionsConfigurations(
+            in List<CarUxRestrictionsConfiguration> configs) = 14;
 }

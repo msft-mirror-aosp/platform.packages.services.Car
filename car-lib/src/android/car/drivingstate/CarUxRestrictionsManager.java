@@ -377,6 +377,37 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
     }
 
     /**
+     * Updates UX restrictions configurations for specific root tasks dynamically at runtime.
+     *
+     * <p>UX restrictions configs for root tasks are loaded externally from Scalable UI.
+     *
+     * <p>All configurations in {@code configs} must be root-task-scoped (i.e., contain a valid
+     * root task name). Display-scoped configurations are not permitted and will be rejected.
+     *
+     * @param configs list of root-task-scoped UX restrictions configurations to apply.
+     * @throws IllegalArgumentException if {@code configs} is null, empty, contains null entries,
+     *                                  contains display-scoped configurations, or targets an
+     *                                  unmapped display.
+     * @throws IllegalStateException    if duplicate configurations target the same root task on
+     *                                  a display.
+     * @throws SecurityException        if the caller lacks required permissions or targets a
+     *                                  different occupant zone.
+     */
+    @Hide
+    @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
+    @FlaggedApi(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void updateRootTaskUxRestrictionsConfigurations(
+            @NonNull List<CarUxRestrictionsConfiguration> configs) {
+        Preconditions.checkArgument(configs != null, "configs must not be null");
+
+        try {
+            mUxRService.updateRootTaskUxRestrictionsConfigurations(configs);
+        } catch (RemoteException e) {
+            handleRemoteExceptionFromCarService(e);
+        }
+    }
+
+    /**
      * Gets the current UX restrictions ({@link CarUxRestrictions}) in place.
      *
      * @return current UX restrictions that is in effect.

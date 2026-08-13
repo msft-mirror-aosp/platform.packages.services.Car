@@ -348,7 +348,6 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
      * android.view.Display#INVALID_DISPLAY} if not set.
      */
     @Hide
-    @VisibleForTesting
     @FlaggedApi(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
     public int getInferredDisplayId() {
         return mInferredFields.mDisplayId;
@@ -359,7 +358,6 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
      * null} if the configuration is display scoped.
      */
     @Hide
-    @VisibleForTesting
     @Nullable
     @FlaggedApi(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
     public String getRootTaskName() {
@@ -370,7 +368,6 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
      * Returns the semantic restriction scope for this configuration.
      */
     @Hide
-    @VisibleForTesting
     @RestrictionScope
     @FlaggedApi(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
     public int getRestrictionScope() {
@@ -379,7 +376,6 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
 
     /** Returns whether the restrictions apply to the entire display. */
     @Hide
-    @VisibleForTesting
     @FlaggedApi(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
     public boolean isDisplayScoped() {
         return mRestrictionScope == RESTRICTION_SCOPE_DISPLAY;
@@ -387,7 +383,6 @@ public final class CarUxRestrictionsConfiguration implements Parcelable {
 
     /** Returns whether the restrictions apply exclusively to a specific root task. */
     @Hide
-    @VisibleForTesting
     @FlaggedApi(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
     public boolean isRootTaskScoped() {
         return mRestrictionScope == RESTRICTION_SCOPE_ROOT_TASK;
