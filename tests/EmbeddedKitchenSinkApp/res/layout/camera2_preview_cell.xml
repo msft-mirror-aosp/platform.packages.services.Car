@@ -34,7 +34,8 @@
             android:layout_width="wrap_content"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="@string/camera2_selection_checkbox"/>
+            android:text="@string/camera2_selection_checkbox"
+            android:textSize="32sp" />
         <Space
             android:layout_width="80dp"
             android:layout_height="match_parent"
