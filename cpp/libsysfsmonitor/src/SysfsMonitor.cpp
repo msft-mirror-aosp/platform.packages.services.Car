@@ -25,6 +25,7 @@
 
 namespace {
 
+using ::android::base::ErrnoError;
 using ::android::base::Error;
 using ::android::base::Result;
 
@@ -41,7 +42,7 @@ Result<void> SysfsMonitor::init(CallbackFunc callback) {
         return Error() << "Epoll instance was already created";
     }
     if (mEpollFd.reset(epoll_create1(EPOLL_CLOEXEC)); mEpollFd < 0) {
-        return Error() << "Cannot create epoll instance: errno = " << errno;
+        return ErrnoError() << "Cannot create epoll instance";
     }
     mCallback = callback;
 
@@ -86,7 +87,7 @@ Result<void> SysfsMonitor::registerFd(int32_t fd) {
     eventItem.events = EPOLLIN | EPOLLPRI | EPOLLET;
     eventItem.data.fd = fd;
     if (int result = epoll_ctl(mEpollFd.get(), EPOLL_CTL_ADD, fd, &eventItem); result != 0) {
-        return Error() << "Failed to add fd(" << fd << ") to epoll instance: errno = " << errno;
+        return ErrnoError() << "Failed to add fd(" << fd << ") to epoll instance";
     }
     mMonitoringFds.insert(fd);
     return {};
