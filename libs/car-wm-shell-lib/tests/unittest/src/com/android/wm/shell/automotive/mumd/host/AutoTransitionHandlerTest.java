@@ -81,7 +81,7 @@ public class AutoTransitionHandlerTest {
     public void startAnimation_success() throws RemoteException {
         // Arrange
         when(mRemoteTransitionHandler.startAnimation(any(), any(), any(), any(), any()))
-                .thenReturn(true);
+                .thenReturn(new com.android.wm.shell.automotive.mumd.remote.internal.StartAnimationResultForProxy(true, new android.view.SurfaceControl.Transaction(), new android.view.SurfaceControl.Transaction()));
 
         // Act
         boolean result = mAutoTransitionHandler.startAnimation(
@@ -115,7 +115,7 @@ public class AutoTransitionHandlerTest {
         doAnswer(invocation -> {
             capturedBinder[0] =
                     ITransitionFinishCallback.Stub.asInterface(invocation.getArgument(4));
-            return true;
+            return new com.android.wm.shell.automotive.mumd.remote.internal.StartAnimationResultForProxy(true, new android.view.SurfaceControl.Transaction(), new android.view.SurfaceControl.Transaction());
         }).when(mRemoteTransitionHandler).startAnimation(any(), any(), any(), any(), any());
 
         // Act
@@ -123,7 +123,7 @@ public class AutoTransitionHandlerTest {
                 mFinishTransaction, mFinishCallback);
 
         WindowContainerTransaction wct = new WindowContainerTransaction();
-        capturedBinder[0].onTransitionFinished(wct);
+        capturedBinder[0].onTransitionFinished(wct, null);
 
         // Assert
         verify(mMainHandler).postAtFrontOfQueue(any(Runnable.class));
@@ -149,7 +149,7 @@ public class AutoTransitionHandlerTest {
                 ITransitionFinishCallback.Stub.asInterface(binderCaptor.getValue());
 
         WindowContainerTransaction wct = new WindowContainerTransaction();
-        remoteCallback.onTransitionFinished(wct);
+        remoteCallback.onTransitionFinished(wct, null);
 
         verify(mFinishCallback).onTransitionFinished(wct);
     }

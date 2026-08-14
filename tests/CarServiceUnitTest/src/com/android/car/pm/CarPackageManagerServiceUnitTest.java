@@ -36,6 +36,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,10 +51,13 @@ import android.car.CarVersion;
 import android.car.builtin.app.ActivityManagerHelper;
 import android.car.builtin.os.UserManagerHelper;
 import android.car.content.pm.ICarBlockingUiCommandListener;
+import android.car.drivingstate.CarUxRestrictions;
+import android.car.feature.Flags;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
 import android.car.test.mocks.AbstractExtendedMockitoTestCase;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -67,6 +71,9 @@ import android.os.RemoteException;
 import android.os.ServiceSpecificException;
 import android.os.UserHandle;
 import android.os.UserManager;
+import android.platform.test.annotations.DisableFlags;
+import android.platform.test.annotations.EnableFlags;
+import android.platform.test.flag.junit.SetFlagsRule;
 import android.view.Display;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -107,6 +114,8 @@ public class CarPackageManagerServiceUnitTest extends AbstractExtendedMockitoTes
     @Rule
     public NoActiveHandlerThreadCheckerRule mNoActiveHandlerThreadCheckerRule =
             new NoActiveHandlerThreadCheckerRule();
+
+    @Rule public final SetFlagsRule mSetFlagsRule = new SetFlagsRule();
 
     @Mock
     private Context mUserContext;
@@ -759,6 +768,147 @@ public class CarPackageManagerServiceUnitTest extends AbstractExtendedMockitoTes
 
         // Verify a re-evaluation was scheduled in the map
         assertThat(mService.mActivityBlockingControlRunnable).isNotNull();
+    }
+
+    /**
+     * Verifies that if a task-level UX restriction explicitly opts out of DO requirements, it takes
+     * precedence over the restricted display state, preventing activity blocking.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testTaskLevelRestrictionPreventsBlockingWhenDisplayRestricted() throws Exception {
+        int testTaskId = 42;
+        ActivityManager.RunningTaskInfo taskInfo = createNdoTask(testTaskId, USER_ID_99);
+        applyActiveUsers(Set.of(USER_ID_99));
+        when(mCarActivityService.getVisibleTasks(USER_ID_99)).thenReturn(List.of(taskInfo));
+        CarUxRestrictions mockTaskUxRestrictions =
+                new CarUxRestrictions.Builder(
+                                /* reqOpt= */ false, CarUxRestrictions.UX_RESTRICTIONS_BASELINE, 0)
+                        .build();
+        when(mCarUxRestrictionsManagerService.getCurrentUxRestrictionsForTask(testTaskId))
+                .thenReturn(mockTaskUxRestrictions);
+        mockFullyRestrictedDisplay(DEFAULT_DISPLAY);
+        mService.handleTaskAppeared(taskInfo);
+
+        mService.mActivityBlockingControlRunnable.run();
+
+        verify(mCarActivityService, never())
+                .blockActivity(any(ActivityManager.RunningTaskInfo.class), any(Intent.class));
+    }
+
+    /**
+     * Verifies that when a task provides no explicit specialized restriction config, the system
+     * correctly falls back to evaluate the overarching display-level state.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testFallbackToDisplayRestrictionWhenTaskRestrictionNull() throws Exception {
+        int testTaskId = 43;
+        ActivityManager.RunningTaskInfo taskInfo = createNdoTask(testTaskId, USER_ID_99);
+        applyActiveUsers(Set.of(USER_ID_99));
+        when(mCarActivityService.getVisibleTasks(USER_ID_99)).thenReturn(List.of(taskInfo));
+        when(mCarUxRestrictionsManagerService.getCurrentUxRestrictionsForTask(testTaskId))
+                .thenReturn(null);
+        mockFullyRestrictedDisplay(DEFAULT_DISPLAY);
+        mService.handleTaskAppeared(taskInfo);
+
+        mService.mActivityBlockingControlRunnable.run();
+
+        verify(mCarActivityService)
+                .blockActivity(any(ActivityManager.RunningTaskInfo.class), any(Intent.class));
+    }
+
+    /**
+     * Verifies that when Per-Root Task UX Restrictions are disabled, the system evaluates
+     * display-scoped UX restrictions to determine whether top activities should be blocked.
+     */
+    @Test
+    @DisableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testDisplayScopedBlocking_whenPerRootTaskFlagDisabled() throws Exception {
+        int testTaskId = 44;
+        ActivityManager.RunningTaskInfo taskInfo = createNdoTask(testTaskId, USER_ID_99);
+        applyActiveUsers(Set.of(USER_ID_99));
+        when(mCarActivityService.getVisibleTasks(USER_ID_99)).thenReturn(List.of(taskInfo));
+        mockFullyRestrictedDisplay(DEFAULT_DISPLAY);
+        mService.registerUxRestrictionsListenerForDisplay(DEFAULT_DISPLAY);
+        mService.handleTaskAppeared(taskInfo);
+
+        mService.mActivityBlockingControlRunnable.run();
+
+        verify(mCarActivityService)
+                .blockActivity(any(ActivityManager.RunningTaskInfo.class), any(Intent.class));
+    }
+
+    /**
+     * Verifies that when a task appears and Per-Root Task UX Restrictions are enabled,
+     * a corresponding task-level UX restrictions listener is registered with
+     * {@link CarUxRestrictionsManagerService}.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testHandleTaskAppeared_registersTaskUxRestrictionsListener() throws Exception {
+        int testTaskId = 42;
+        ActivityManager.RunningTaskInfo taskInfo = createTask(testTaskId);
+
+        mService.handleTaskAppeared(taskInfo);
+
+        verify(mCarUxRestrictionsManagerService)
+                .registerUxRestrictionsChangeListenerForTask(any(), eq(testTaskId));
+        assertThat(mService.hasUxRestrictionsListenerForTasks(testTaskId)).isTrue();
+    }
+
+    /**
+     * Verifies that when a task vanishes without having previously registered a task-level
+     * UX restrictions listener, the system gracefully handles the unregistration without errors
+     * or interactions with {@link CarUxRestrictionsManagerService}.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testHandleTaskVanished_whenNotRegistered_doesNotUnregister() throws Exception {
+        int testTaskId = 99;
+        ActivityManager.RunningTaskInfo taskInfo = createTask(testTaskId);
+
+        mService.handleTaskVanished(taskInfo);
+
+        verify(mCarUxRestrictionsManagerService, never())
+                .unregisterUxRestrictionsChangeListener(any());
+        assertThat(mService.hasUxRestrictionsListenerForTasks(testTaskId)).isFalse();
+    }
+
+    /**
+     * Verifies that when a task vanishes, its corresponding task-level UX restrictions listener
+     * is unregistered and removed from memory.
+     */
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
+    public void testHandleTaskVanished_unregistersTaskUxRestrictionsListener() throws Exception {
+        int testTaskId = 42;
+        ActivityManager.RunningTaskInfo taskInfo = createTask(testTaskId);
+        mService.handleTaskAppeared(taskInfo);
+
+        mService.handleTaskVanished(taskInfo);
+
+        verify(mCarUxRestrictionsManagerService)
+                .unregisterUxRestrictionsChangeListener(any());
+        assertThat(mService.hasUxRestrictionsListenerForTasks(testTaskId)).isFalse();
+    }
+
+    private ActivityManager.RunningTaskInfo createNdoTask(int taskId, int userId) {
+        ActivityManager.RunningTaskInfo taskInfo = createTask(taskId);
+        taskInfo.topActivity = new ComponentName("ndo.pkg", "NdoActivity");
+        taskInfo.baseActivity = taskInfo.topActivity;
+        taskInfo.userId = userId;
+        return taskInfo;
+    }
+
+    private void mockFullyRestrictedDisplay(int displayId) {
+        when(mCarUxRestrictionsManagerService.getCurrentUxRestrictions(displayId))
+                .thenReturn(
+                        new CarUxRestrictions.Builder(
+                                        /* reqOpt= */ true,
+                                        CarUxRestrictions.UX_RESTRICTIONS_FULLY_RESTRICTED,
+                                        0)
+                                .build());
     }
 
     private ActivityManager.RunningTaskInfo createTask(int taskId) {

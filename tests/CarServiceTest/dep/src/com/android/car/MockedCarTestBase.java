@@ -36,6 +36,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.res.Resources;
+import android.hardware.automotive.vehicle.VehicleProperty;
 import android.hardware.automotive.vehicle.VehiclePropertyAccess;
 import android.hardware.automotive.vehicle.VehiclePropertyChangeMode;
 import android.os.Bundle;
@@ -43,6 +44,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.IInterface;
 import android.os.Process;
+import android.os.SystemClock;
 import android.os.UserHandle;
 import android.util.ArrayMap;
 import android.util.ArraySet;
@@ -56,6 +58,7 @@ import com.android.car.ICarImpl.Builder.CarRemoteAccessServiceConstructor;
 import com.android.car.garagemode.GarageModeService;
 import com.android.car.hal.test.AidlMockedVehicleHal;
 import com.android.car.hal.test.AidlVehiclePropConfigBuilder;
+import com.android.car.hal.test.AidlVehiclePropValueBuilder;
 import com.android.car.hal.test.HidlMockedVehicleHal;
 import com.android.car.hal.test.HidlVehiclePropConfigBuilder;
 import com.android.car.internal.ICarServiceHelper;
@@ -584,8 +587,35 @@ public class MockedCarTestBase {
         }
     }
 
-    protected android.car.Car getCar() {
+    protected Car getCar() {
         return mCar;
+    }
+
+    protected void aidlInjectIntEvent(int propertyId, int value, int status) {
+        getAidlMockedVehicleHal().injectEvent(
+                AidlVehiclePropValueBuilder.newBuilder(propertyId)
+                        .addIntValues(value)
+                        .setTimestamp(SystemClock.elapsedRealtimeNanos())
+                        .setStatus(status)
+                        .build());
+    }
+
+    protected void aidlInjectVehicleSpeedEvent(float value, int status) {
+        getAidlMockedVehicleHal().injectEvent(
+                AidlVehiclePropValueBuilder.newBuilder(VehicleProperty.PERF_VEHICLE_SPEED)
+                        .addFloatValues(value)
+                        .setTimestamp(SystemClock.elapsedRealtimeNanos())
+                        .setStatus(status)
+                        .build());
+    }
+
+    protected void aidlInjectParkingBrakeEvent(boolean value, int status) {
+        getAidlMockedVehicleHal().injectEvent(
+                AidlVehiclePropValueBuilder.newBuilder(VehicleProperty.PARKING_BRAKE_ON)
+                        .setBooleanValue(value)
+                        .setTimestamp(SystemClock.elapsedRealtimeNanos())
+                        .setStatus(status)
+                        .build());
     }
 
     static final class MockActivityManagerInterface implements ActivityManagerInterface {

@@ -16,11 +16,13 @@
 package com.android.wm.shell.automotive.mumd.host;
 
 import static com.android.wm.shell.automotive.Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL;
+import static com.android.wm.shell.automotive.mumd.remote.internal.IStartTransitionResult.KEY_CALLBACK_RESULT;
 
 import android.annotation.FlaggedApi;
 import android.app.ActivityManager.RunningTaskInfo;
 import android.content.Context;
 import android.os.Binder;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.RemoteCallbackList;
@@ -46,6 +48,7 @@ import static com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SH
 import static com.android.wm.shell.automotive.CarWmShellProtoLogGroups.CAR_WM_SHELL_DECOR;
 import com.android.wm.shell.automotive.mumd.common.AutoWmShellUtils;
 import com.android.wm.shell.automotive.mumd.remote.internal.ICarWmShellProxy;
+import com.android.wm.shell.automotive.mumd.remote.internal.IStartTransitionResult;
 import com.android.wm.shell.automotive.mumd.remote.internal.ITaskListener;
 import com.android.wm.shell.automotive.mumd.remote.internal.ITransitionHandler;
 import com.android.wm.shell.shared.annotations.ShellMainThread;
@@ -290,19 +293,22 @@ public class CarWmShellHost extends ICarWmShellHost.Stub {
      * completed it.
      */
     @Override
-    public IBinder startTransition(int type, WindowContainerTransaction wct) {
+    public void startTransition(int type, WindowContainerTransaction wct,
+            IStartTransitionResult callback) {
         ProtoLog.d(CAR_WM_SHELL, "startTransition: type=%d wct=%s callingUid=%d", type, wct,
                 Binder.getCallingUid());
-        try {
-            return AutoWmShellUtils.getSyncResult(mMainHandler,
-                     () -> mTransitions.startTransition(type, wct, mTransitionHandlerMediator),
-                    "startTransition");
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to startTransition.", e);
-            // TODO: Should we return an empty binder to prevent a SysUI crash that could occur when
-            //  returning null?
-            return null;
-        }
+
+        mMainHandler.post(() -> {
+            IBinder transition = mTransitions.startTransition(type, wct,
+                    mTransitionHandlerMediator);
+            Bundle result = new Bundle();
+            result.putBinder(KEY_CALLBACK_RESULT, transition);
+            try {
+                callback.onResult(result);
+            } catch (RemoteException re) {
+                Log.e(TAG, "Failed to startTransition.", re);
+            }
+        });
     }
 
     /**

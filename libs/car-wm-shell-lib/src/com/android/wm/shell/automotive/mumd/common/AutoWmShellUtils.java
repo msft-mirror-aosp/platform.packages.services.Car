@@ -22,10 +22,12 @@ import android.app.ActivityManager;
 import android.car.SyncResultCallback;
 import android.content.Context;
 import android.os.Handler;
+import android.os.Parcel;
 import android.os.Process;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.util.Log;
+import android.view.SurfaceControl;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -90,7 +92,7 @@ public class AutoWmShellUtils {
         if (handler.getLooper().isCurrentThread()) {
             resultCallback.onResult(callback.get());
         } else {
-            handler.postAtFrontOfQueue(() -> resultCallback.onResult(callback.get()));
+            handler.post(() -> resultCallback.onResult(callback.get()));
         }
         try {
             return (T) resultCallback.get(GET_RESULT_TIMEOUT, TimeUnit.MILLISECONDS);
@@ -111,7 +113,7 @@ public class AutoWmShellUtils {
             callback.run();
             resultCallback.onResult(null);
         } else {
-            handler.postAtFrontOfQueue(() -> {
+            handler.post(() -> {
                 callback.run();
                 resultCallback.onResult(null);
             });
@@ -120,6 +122,21 @@ public class AutoWmShellUtils {
             resultCallback.get(GET_RESULT_TIMEOUT, TimeUnit.MILLISECONDS);
         } catch (TimeoutException | InterruptedException ie) {
             Log.e(TAG, "Failed to get result for callback: " + name, ie);
+        }
+    }
+
+    public static SurfaceControl.Transaction copyTransaction(SurfaceControl.Transaction orig) {
+        if (orig == null) {
+            return null;
+        }
+
+        Parcel parcel = Parcel.obtain();
+        try {
+            orig.writeToParcel(parcel, 0);
+            parcel.setDataPosition(0);
+            return SurfaceControl.Transaction.CREATOR.createFromParcel(parcel);
+        } finally {
+            parcel.recycle();
         }
     }
 }

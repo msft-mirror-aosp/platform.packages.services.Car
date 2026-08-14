@@ -20,6 +20,8 @@ import android.window.TransitionInfo;
 import android.window.WindowContainerTransaction;
 import android.window.TransitionRequestInfo;
 
+import com.android.wm.shell.automotive.mumd.remote.internal.StartAnimationResultForProxy;
+
 /**
 * Remote interface for TransitionHandler.
 * See {@link com.android.wm.shell.transition.Transitions.TransitionHandler}
@@ -27,7 +29,7 @@ import android.window.TransitionRequestInfo;
 interface ITransitionHandler {
     WindowContainerTransaction handleRequest(IBinder transition, in TransitionRequestInfo request);
 
-    boolean startAnimation(IBinder transition, in TransitionInfo info,
+    StartAnimationResultForProxy startAnimation(IBinder transition, in TransitionInfo info,
             in SurfaceControl.Transaction startTransaction,
             in SurfaceControl.Transaction finishTransaction,
             IBinder finishCallback);
@@ -36,6 +38,6 @@ interface ITransitionHandler {
             in SurfaceControl.Transaction startTransaction, IBinder mergeTarget,
             IBinder finishCallback);
 
-    void onTransitionConsumed(IBinder transition, boolean aborted,
+    SurfaceControl.Transaction onTransitionConsumed(IBinder transition, boolean aborted,
             in SurfaceControl.Transaction finishTransaction);
 }
