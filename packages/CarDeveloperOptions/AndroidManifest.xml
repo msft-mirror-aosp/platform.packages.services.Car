@@ -580,6 +580,15 @@
         </activity>
 
         <activity
+            android:name="com.android.settings.Settings$StatusBarSettingsActivity"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll"/>
+        </activity>
+
+        <activity
             android:name="com.android.settings.Settings$RegionSettingsActivity"
             android:enabled="false"
             android:exported="false"
@@ -3773,6 +3782,15 @@
             tools:replace="android:exported,android:enabled">
             <intent-filter tools:node="removeAll"/>
         </receiver>
+
+        <service
+            android:name="com.android.settings.bluetooth.quicksettings.audiostream.AuracastTileService"
+            android:enabled="false"
+            android:exported="false"
+            android:featureFlag="com.android.settings.flags.leaudio_auracast_eap_qstile"
+            tools:node="merge"
+            tools:replace="android:exported,android:enabled">
+        </service>
 
         <receiver
             android:name="com.android.settings.network.telephony.NetworkChangeNotification"

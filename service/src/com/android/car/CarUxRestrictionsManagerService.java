@@ -53,6 +53,9 @@ import android.car.feature.Flags;
 import android.car.hardware.CarPropertyValue;
 import android.car.hardware.property.CarPropertyEvent;
 import android.car.hardware.property.ICarPropertyEventListener;
+import android.car.user.CarUserManager;
+import android.car.user.CarUserManager.UserLifecycleListener;
+import android.car.user.UserLifecycleEventFilter;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.hardware.automotive.vehicle.VehicleProperty;
@@ -60,10 +63,12 @@ import android.hardware.display.DisplayManager;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.IBinder;
 import android.os.Process;
 import android.os.RemoteCallbackList;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.os.UserHandle;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.AtomicFile;
@@ -82,6 +87,7 @@ import com.android.car.internal.util.DebugUtils;
 import com.android.car.internal.util.IndentingPrintWriter;
 import com.android.car.internal.util.IntArray;
 import com.android.car.systeminterface.SystemInterface;
+import com.android.car.user.CarUserService;
 import com.android.car.util.TransitionLog;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
@@ -110,6 +116,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /**
  * A service that listens to current driving state of the vehicle and maps it to the
@@ -126,6 +134,8 @@ import java.util.Set;
  * Only physical displays that are available at service initialization are recognized.
  * This service does not support pluggable displays.
  */
+// TODO(b/546661195): Disintegrate CarUxRestrictionsManagerService into sub-classes/delegates
+// to improve modularity and maintainability.
 public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.Stub implements
         CarServiceBase {
     private static final String TAG = CarLog.tagFor(CarUxRestrictionsManagerService.class);
@@ -200,19 +210,28 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             mCarUxRestrictionsConfigsForDisplay;
 
     /**
-     * In-memory cache mapping active root tasks to their corresponding localized UX restrictions
-     * configurations that take precedence over display-scoped Ux restrictions configurations.
+     * Maps active root-task slot identifiers to their configuration and registering caller token.
+     * Needed to apply per-root-task UX restrictions and check slot ownership during process death.
      */
     @GuardedBy("mLock")
-    private final ArrayMap<RootTaskSlotIdentifier, CarUxRestrictionsConfiguration>
+    private final ArrayMap<RootTaskSlotIdentifier, RootTaskConfigEntry>
             mCarUxRestrictionsConfigsForRootTask = new ArrayMap<>();
 
     /**
-     * Buffer of root task UX restriction configurations waiting for displays to be mapped to
-     * occupant zones.
+     * Maps active caller IBinder tokens to their root-task configuration owner registrations.
+     * Tracks registered slots and manages death recipients to purge configs if a process
+     * terminates.
      */
     @GuardedBy("mLock")
-    private final List<CarUxRestrictionsConfiguration> mPendingRootTaskUxRestrictionsConfigs =
+    private final ArrayMap<IBinder, UxRestrictionsConfigOwnerRegistration>
+            mConfigOwnerRegistrations = new ArrayMap<>();
+
+    /**
+     * Buffers root-task configurations registered before their target displays map to zones.
+     * Needed to defer configuration activation until boot displays receive occupant zone IDs.
+     */
+    @GuardedBy("mLock")
+    private final List<RootTaskConfigEntry> mPendingRootTaskUxRestrictionsConfigs =
             new ArrayList<>();
 
     // Current Ux Restrictions, key'ed by logical display id.
@@ -256,6 +275,26 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     // For dumpsys logging
     @GuardedBy("mLock")
     private final LinkedList<TransitionLog> mTransitionLogs = new LinkedList<>();
+
+    /**
+     * Callback registered with {@link CarUserService} to detect when users become invisible in MUMD
+     * scenarios so we can cleanly evict dead root task caches.
+     */
+    private final UserLifecycleListener mUserLifecycleListener =
+            event -> {
+                if (event.getEventType() == CarUserManager.USER_LIFECYCLE_EVENT_TYPE_INVISIBLE) {
+                    int userId = event.getUserId();
+                    if (DBG) {
+                        Slogf.d(
+                                TAG,
+                                "User invisible: %d. Evicting root task configurations.",
+                                userId);
+                    }
+                    synchronized (mLock) {
+                        handleUserInvisibleLocked(userId);
+                    }
+                }
+            };
 
     /**
      * Callback registered with {@link CarOccupantZoneService} for getting display change
@@ -350,6 +389,8 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
      * target valid mapped displays, and match the caller's occupant zone. If validation fails,
      * an exception is thrown and no configuration changes are applied.
      *
+     * @param configOwner caller's lifecycle binder token used to automatically evict
+     *                    configurations if the caller dies.
      * @param configs List of UX restrictions configurations containing root task mappings.
      * @throws IllegalArgumentException if {@code configs} is null, empty, contains
      *                                  display-scoped configurations, or targets an unmapped
@@ -361,9 +402,11 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
      */
     @Override
     public void updateRootTaskUxRestrictionsConfigurations(
-            List<CarUxRestrictionsConfiguration> configs) {
+            @NonNull IBinder configOwner, @NonNull List<CarUxRestrictionsConfiguration> configs) {
         CarServiceUtils.assertPermission(mContext,
                 Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION);
+        Preconditions.checkArgument(configOwner != null, "configOwner must not be null");
+        Preconditions.checkArgument(configs != null, "configs must not be null");
 
         if (!mEnableCarUxrePerRootTask) {
             Slogf.w(TAG, "updateRootTaskUxRestrictionsConfigurations called while flag "
@@ -373,6 +416,19 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         validateConfigsForRootTask(configs);
 
         synchronized (mLock) {
+            UxRestrictionsConfigOwnerRegistration callerRegistration =
+                    mConfigOwnerRegistrations.get(configOwner);
+            if (callerRegistration == null) {
+                callerRegistration = new UxRestrictionsConfigOwnerRegistration(configOwner);
+                try {
+                    configOwner.linkToDeath(callerRegistration, /* flags= */ 0);
+                    mConfigOwnerRegistrations.put(configOwner, callerRegistration);
+                } catch (RemoteException e) {
+                    Slogf.e(TAG, "Caller token already dead", e);
+                    return;
+                }
+            }
+
             // Track the unique display IDs affected by this config dispatch so we can
             // selectively reevaluate active tasks on those displays later.
             ArraySet<Integer> targetedDisplayIds = new ArraySet<>();
@@ -381,6 +437,7 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 CarUxRestrictionsConfiguration config = configs.get(i);
                 int displayId = config.getInferredDisplayId();
                 DisplayIdentifier displayIdentifier = resolveDisplayIdentifier(config);
+                RootTaskConfigEntry entry = new RootTaskConfigEntry(config, configOwner);
 
                 if (displayIdentifier == null) {
                     // In MUMD / multi-display setups, secondary or virtual displays may not yet
@@ -390,13 +447,14 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                     Slogf.i(TAG, "updateRootTaskUxRestrictionsConfigurations: display %d not yet"
                             + " mapped to occupant zone; buffering config for root task %s",
                             displayId, config.getRootTaskName());
-                    addOrReplacePendingConfigurationLocked(config);
+                    addOrReplacePendingConfigurationLocked(entry);
                     continue;
                 }
 
                 RootTaskSlotIdentifier rootTaskSlotIdentifier =
                         new RootTaskSlotIdentifier(displayIdentifier, config.getRootTaskName());
-                mCarUxRestrictionsConfigsForRootTask.put(rootTaskSlotIdentifier, config);
+                mCarUxRestrictionsConfigsForRootTask.put(rootTaskSlotIdentifier, entry);
+                callerRegistration.mRegisteredSlots.add(rootTaskSlotIdentifier);
                 if (displayId != Display.INVALID_DISPLAY) {
                     targetedDisplayIds.add(displayId);
                 }
@@ -409,25 +467,46 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
     }
 
     /**
+     * Evicts all root-task configurations registered by a config owner when its hosting process
+     * terminates (e.g. SystemUI crash or RRO swap), guarding against out-of-order race conditions
+     * where a newer caller token has already taken ownership of a slot.
+     *
+     * <p>Must be called under {@link #mLock}.
+     */
+    @GuardedBy("mLock")
+    private void handleConfigOwnerDiedLocked(IBinder configOwner) {
+        UxRestrictionsConfigOwnerRegistration registration =
+                mConfigOwnerRegistrations.remove(configOwner);
+        if (registration == null) {
+            return;
+        }
+        configOwner.unlinkToDeath(registration, /* flags= */ 0);
+
+        ArraySet<Integer> affectedZones = new ArraySet<>();
+        evictRootTaskConfigurationsAndReevaluateLocked(
+                (slotId, entry) -> configOwner.equals(entry.mOwner),
+                entry -> configOwner.equals(entry.mOwner),
+                affectedZones);
+    }
+
+    /**
      * Adds or replaces a pending root-task configuration in-place.
      *
      * <p>Must be called under {@code mLock}.
      */
     @GuardedBy("mLock")
-    private void addOrReplacePendingConfigurationLocked(
-            CarUxRestrictionsConfiguration config) {
-        int displayId = config.getInferredDisplayId();
-        String rootTaskName = config.getRootTaskName();
+    private void addOrReplacePendingConfigurationLocked(RootTaskConfigEntry entry) {
+        int displayId = entry.mConfig.getInferredDisplayId();
+        String rootTaskName = entry.mConfig.getRootTaskName();
         for (int i = 0; i < mPendingRootTaskUxRestrictionsConfigs.size(); i++) {
-            CarUxRestrictionsConfiguration existing =
-                    mPendingRootTaskUxRestrictionsConfigs.get(i);
-            if (existing.getInferredDisplayId() == displayId
-                    && Objects.equals(existing.getRootTaskName(), rootTaskName)) {
-                mPendingRootTaskUxRestrictionsConfigs.set(i, config);
+            RootTaskConfigEntry existing = mPendingRootTaskUxRestrictionsConfigs.get(i);
+            if (existing.mConfig.getInferredDisplayId() == displayId
+                    && Objects.equals(existing.mConfig.getRootTaskName(), rootTaskName)) {
+                mPendingRootTaskUxRestrictionsConfigs.set(i, entry);
                 return;
             }
         }
-        mPendingRootTaskUxRestrictionsConfigs.add(config);
+        mPendingRootTaskUxRestrictionsConfigs.add(entry);
     }
 
     /**
@@ -443,23 +522,29 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             return;
         }
 
-        List<CarUxRestrictionsConfiguration> stillPending = new ArrayList<>();
+        List<RootTaskConfigEntry> stillPending = new ArrayList<>();
         ArraySet<Integer> promotedDisplayIds = new ArraySet<>();
 
         for (int i = 0; i < mPendingRootTaskUxRestrictionsConfigs.size(); i++) {
-            CarUxRestrictionsConfiguration config = mPendingRootTaskUxRestrictionsConfigs.get(i);
+            RootTaskConfigEntry entry = mPendingRootTaskUxRestrictionsConfigs.get(i);
+            CarUxRestrictionsConfiguration config = entry.mConfig;
             int displayId = config.getInferredDisplayId();
             DisplayIdentifier displayIdentifier = resolveDisplayIdentifier(config);
 
             if (displayIdentifier == null) {
                 // Target display is still not mapped to an occupant zone; retain in pending queue.
-                stillPending.add(config);
+                stillPending.add(entry);
                 continue;
             }
 
             RootTaskSlotIdentifier rootTaskSlotIdentifier =
                     new RootTaskSlotIdentifier(displayIdentifier, config.getRootTaskName());
-            mCarUxRestrictionsConfigsForRootTask.put(rootTaskSlotIdentifier, config);
+            mCarUxRestrictionsConfigsForRootTask.put(rootTaskSlotIdentifier, entry);
+            UxRestrictionsConfigOwnerRegistration callerRegistration =
+                    mConfigOwnerRegistrations.get(entry.mOwner);
+            if (callerRegistration != null) {
+                callerRegistration.mRegisteredSlots.add(rootTaskSlotIdentifier);
+            }
             if (displayId != Display.INVALID_DISPLAY) {
                 promotedDisplayIds.add(displayId);
             }
@@ -476,8 +561,6 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             reevaluateActiveTasksRestrictionsLocked(promotedDisplayIds.valueAt(i));
         }
     }
-
-
 
     @Override
     public void destroy() {
@@ -538,6 +621,16 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
         mCarOccupantZoneService.registerCallback(mOccupantZoneCallback);
 
         if (mEnableCarUxrePerRootTask) {
+            UserLifecycleEventFilter userEventFilter =
+                    new UserLifecycleEventFilter.Builder()
+                            .addEventType(CarUserManager.USER_LIFECYCLE_EVENT_TYPE_INVISIBLE)
+                            .build();
+            CarUserService carUserService = CarLocalServices.getService(CarUserService.class);
+            if (carUserService != null) {
+                carUserService.addUserLifecycleListener(userEventFilter, mUserLifecycleListener);
+            } else {
+                Slogf.w(TAG, "CarUserService not available during init; cannot register listener.");
+            }
             CarActivityService carActivityService = getCarActivityService();
             if (carActivityService != null) {
                 // Register an ActivityListener to track root task transitions for
@@ -699,6 +792,95 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
             }
             synchronized (mLock) {
                 mTasks.clear();
+                for (int i = 0; i < mConfigOwnerRegistrations.size(); i++) {
+                    UxRestrictionsConfigOwnerRegistration reg =
+                            mConfigOwnerRegistrations.valueAt(i);
+                    reg.mOwner.unlinkToDeath(reg, /* flags= */ 0);
+                }
+                mConfigOwnerRegistrations.clear();
+                mCarUxRestrictionsConfigsForRootTask.clear();
+                mPendingRootTaskUxRestrictionsConfigs.clear();
+            }
+            CarUserService carUserService = CarLocalServices.getService(CarUserService.class);
+            if (carUserService != null) {
+                carUserService.removeUserLifecycleListener(mUserLifecycleListener);
+            }
+        }
+    }
+
+    /**
+     * Evicts root-task UX restriction configurations associated with an occupant zone when its
+     * assigned user becomes invisible.
+     *
+     * <p>Must be called under {@link #mLock}.
+     *
+     * @param userId the user ID that transitioned to invisible.
+     */
+    @GuardedBy("mLock")
+    private void handleUserInvisibleLocked(int userId) {
+        OccupantZoneInfo zoneInfo =
+                mCarOccupantZoneService.getOccupantZoneForUser(UserHandle.of(userId));
+
+        if (zoneInfo == null) {
+            Slogf.w(TAG, "Invisible user %d has no mapped OccupantZone.", userId);
+            return;
+        }
+
+        int targetZoneId = zoneInfo.zoneId;
+        ArraySet<Integer> affectedZones = new ArraySet<>(1);
+        affectedZones.add(targetZoneId);
+        evictRootTaskConfigurationsAndReevaluateLocked(
+                (slotId, entry) -> slotId.displayIdentifier.occupantZoneId == targetZoneId,
+                entry -> entry.mConfig.getOccupantZoneId() == targetZoneId,
+                affectedZones);
+    }
+
+    /**
+     * Evicts active and pending root-task configurations matching the given filters and
+     * reevaluates active task restrictions across all affected occupant zones.
+     *
+     * <p>Must be called under {@link #mLock}.
+     */
+    @GuardedBy("mLock")
+    private void evictRootTaskConfigurationsAndReevaluateLocked(
+            @NonNull BiPredicate<RootTaskSlotIdentifier, RootTaskConfigEntry> activeSlotFilter,
+            @NonNull Predicate<RootTaskConfigEntry> pendingEntryFilter,
+            @NonNull ArraySet<Integer> affectedZones) {
+        for (int i = mCarUxRestrictionsConfigsForRootTask.size() - 1; i >= 0; i--) {
+            RootTaskSlotIdentifier slotId = mCarUxRestrictionsConfigsForRootTask.keyAt(i);
+            RootTaskConfigEntry entry = mCarUxRestrictionsConfigsForRootTask.valueAt(i);
+            if (activeSlotFilter.test(slotId, entry)) {
+                mCarUxRestrictionsConfigsForRootTask.removeAt(i);
+                affectedZones.add(slotId.displayIdentifier.occupantZoneId);
+            }
+        }
+
+        for (int i = mPendingRootTaskUxRestrictionsConfigs.size() - 1; i >= 0; i--) {
+            RootTaskConfigEntry entry = mPendingRootTaskUxRestrictionsConfigs.get(i);
+            if (pendingEntryFilter.test(entry)) {
+                mPendingRootTaskUxRestrictionsConfigs.remove(i);
+            }
+        }
+
+        reevaluateDisplaysForOccupantZonesLocked(affectedZones);
+    }
+
+    /**
+     * Reevaluates active task restrictions across all displays mapped to the specified occupant
+     * zones.
+     *
+     * <p>Must be called under {@link #mLock}.
+     */
+    @GuardedBy("mLock")
+    private void reevaluateDisplaysForOccupantZonesLocked(ArraySet<Integer> zoneIds) {
+        for (int i = 0; i < zoneIds.size(); i++) {
+            int[] displayIds =
+                    mCarOccupantZoneService.getAllDisplaysForOccupantZone(zoneIds.valueAt(i));
+            if (displayIds == null) {
+                continue;
+            }
+            for (int d = 0; d < displayIds.length; d++) {
+                reevaluateActiveTasksRestrictionsLocked(displayIds[d]);
             }
         }
     }
@@ -1085,9 +1267,29 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                     writer.printf("Root task Ux restrictions configuration %s:\n",
                             mCarUxRestrictionsConfigsForRootTask.keyAt(i));
                     writer.increaseIndent();
-                    mCarUxRestrictionsConfigsForRootTask.valueAt(i).dump(writer);
+                    mCarUxRestrictionsConfigsForRootTask.valueAt(i).mConfig.dump(writer);
                     writer.decreaseIndent();
                 }
+                writer.printf("Config owner registrations count: %d\n",
+                        mConfigOwnerRegistrations.size());
+                writer.increaseIndent();
+                for (int i = 0; i < mConfigOwnerRegistrations.size(); i++) {
+                    UxRestrictionsConfigOwnerRegistration reg =
+                            mConfigOwnerRegistrations.valueAt(i);
+                    writer.printf("Owner %s: registered slots %s\n", reg.mOwner,
+                            reg.mRegisteredSlots);
+                }
+                writer.decreaseIndent();
+                writer.printf("Pending root task configurations count: %d\n",
+                        mPendingRootTaskUxRestrictionsConfigs.size());
+                writer.increaseIndent();
+                for (int i = 0; i < mPendingRootTaskUxRestrictionsConfigs.size(); i++) {
+                    RootTaskConfigEntry entry = mPendingRootTaskUxRestrictionsConfigs.get(i);
+                    writer.printf("Pending root task config (display %d, task %s, owner %s):\n",
+                            entry.mConfig.getInferredDisplayId(),
+                            entry.mConfig.getRootTaskName(), entry.mOwner);
+                }
+                writer.decreaseIndent();
             }
             writer.println("UX Restriction change log:");
             for (TransitionLog tlog : mTransitionLogs) {
@@ -1869,11 +2071,11 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
 
         RootTaskSlotIdentifier rootTaskSlotIdentifier =
                 new RootTaskSlotIdentifier(displayIdentifier, rootTaskName);
-        CarUxRestrictionsConfiguration config =
+        RootTaskConfigEntry entry =
                 mCarUxRestrictionsConfigsForRootTask.get(rootTaskSlotIdentifier);
         CarUxRestrictions restrictions = null;
-        if (config != null) {
-            restrictions = calculateUxRestrictionsLocked(config);
+        if (entry != null && entry.mConfig != null) {
+            restrictions = calculateUxRestrictionsLocked(entry.mConfig);
         }
 
         if (restrictions == null) {
@@ -2077,6 +2279,57 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
                 mUxRClients.finishBroadcast();
             }
         });
+    }
+
+    /**
+     * Implements IBinder.DeathRecipient to monitor an active client process hosting task panels.
+     * Needed to trigger automatic cache eviction and task reevaluation when the client dies.
+     */
+    private final class UxRestrictionsConfigOwnerRegistration implements IBinder.DeathRecipient {
+        final IBinder mOwner;
+        final ArraySet<RootTaskSlotIdentifier> mRegisteredSlots = new ArraySet<>();
+
+        UxRestrictionsConfigOwnerRegistration(@NonNull IBinder owner) {
+            mOwner = owner;
+        }
+
+        @Override
+        public void binderDied() {
+            synchronized (mLock) {
+                handleConfigOwnerDiedLocked(mOwner);
+            }
+        }
+    }
+
+    /**
+     * Associates a root-task UX restriction configuration with its registering config owner.
+     * Needed to enforce slot ownership and prevent out-of-order race conditions during RRO swaps.
+     */
+    private static final class RootTaskConfigEntry {
+        final CarUxRestrictionsConfiguration mConfig;
+        final IBinder mOwner;
+
+        RootTaskConfigEntry(CarUxRestrictionsConfiguration config, IBinder owner) {
+            mConfig = config;
+            mOwner = owner;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof RootTaskConfigEntry)) {
+                return false;
+            }
+            RootTaskConfigEntry that = (RootTaskConfigEntry) o;
+            return Objects.equals(mConfig, that.mConfig) && Objects.equals(mOwner, that.mOwner);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(mConfig, mOwner);
+        }
     }
 
 }

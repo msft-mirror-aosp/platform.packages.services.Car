@@ -384,6 +384,8 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
      * <p>All configurations in {@code configs} must be root-task-scoped (i.e., contain a valid
      * root task name). Display-scoped configurations are not permitted and will be rejected.
      *
+     * @param token caller's lifecycle binder token used to automatically evict configurations
+     *              if the caller dies.
      * @param configs list of root-task-scoped UX restrictions configurations to apply.
      * @throws IllegalArgumentException if {@code configs} is null, empty, contains null entries,
      *                                  contains display-scoped configurations, or targets an
@@ -397,11 +399,12 @@ public final class CarUxRestrictionsManager extends CarManagerBase {
     @RequiresPermission(value = Car.PERMISSION_CAR_UX_RESTRICTIONS_CONFIGURATION)
     @FlaggedApi(Flags.FLAG_ENABLE_CAR_UXRE_PER_ROOT_TASK)
     public void updateRootTaskUxRestrictionsConfigurations(
-            @NonNull List<CarUxRestrictionsConfiguration> configs) {
+            @NonNull IBinder token, @NonNull List<CarUxRestrictionsConfiguration> configs) {
+        Preconditions.checkArgument(token != null, "token must not be null");
         Preconditions.checkArgument(configs != null, "configs must not be null");
 
         try {
-            mUxRService.updateRootTaskUxRestrictionsConfigurations(configs);
+            mUxRService.updateRootTaskUxRestrictionsConfigurations(token, configs);
         } catch (RemoteException e) {
             handleRemoteExceptionFromCarService(e);
         }
