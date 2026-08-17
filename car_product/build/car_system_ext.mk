@@ -27,9 +27,7 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/window_extensions.mk)
 
 PRODUCT_PACKAGES += \
     CarDeveloperOptions \
-    CarLauncher \
     CarSystemUI \
-    SystemUpdater \
     CarSettings \
     Settings \
     StatementService \
