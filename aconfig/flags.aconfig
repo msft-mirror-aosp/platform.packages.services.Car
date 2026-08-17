@@ -149,14 +149,6 @@ flag {
 }
 
 flag {
-    name: "car_audio_mute_ambiguity"
-    is_exported: true
-    namespace: "car_framework"
-    description: "Controls whether mute ambiguity API works on car audio system"
-    bug: "321063661"
-}
-
-flag {
     name: "car_audio_fade_manager_configuration"
     is_exported: true
     namespace: "car_framework"
