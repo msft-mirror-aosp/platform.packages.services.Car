@@ -1777,29 +1777,27 @@ public class CarUxRestrictionsManagerService extends ICarUxRestrictionsManager.S
      * @param restrictions the new restrictions to dispatch.
      */
     private void dispatchRestrictionsToClients(int taskId, CarUxRestrictions restrictions) {
-        mClientDispatchHandler.post(() -> {
-            int numClients = mUxRClients.beginBroadcast();
-            try {
-                for (int i = 0; i < numClients; i++) {
-                    ICarUxRestrictionsChangeListener callback = mUxRClients.getBroadcastItem(i);
-                    RemoteCallbackListCookie cookie =
-                            (RemoteCallbackListCookie) mUxRClients.getBroadcastCookie(i);
-                    if (cookie.mTaskId == taskId) {
-                        if (DBG) {
-                            Slogf.d(TAG, "Dispatching task-specific UxR update: task=%d "
-                                    + "restrictions=%s", taskId, restrictions);
-                        }
-                        try {
-                            callback.onUxRestrictionsChanged(restrictions);
-                        } catch (RemoteException e) {
-                            Slogf.e(TAG, "Failed to dispatch update to task listener %d", taskId);
-                        }
+        int numClients = mUxRClients.beginBroadcast();
+        try {
+            for (int i = 0; i < numClients; i++) {
+                ICarUxRestrictionsChangeListener callback = mUxRClients.getBroadcastItem(i);
+                RemoteCallbackListCookie cookie =
+                        (RemoteCallbackListCookie) mUxRClients.getBroadcastCookie(i);
+                if (cookie.mTaskId == taskId) {
+                    if (DBG) {
+                        Slogf.d(TAG, "Dispatching task-specific UxR update: task=%d "
+                                + "restrictions=%s", taskId, restrictions);
+                    }
+                    try {
+                        callback.onUxRestrictionsChanged(restrictions);
+                    } catch (RemoteException e) {
+                        Slogf.e(TAG, "Failed to dispatch update to task listener %d", taskId);
                     }
                 }
-            } finally {
-                mUxRClients.finishBroadcast();
             }
-        });
+        } finally {
+            mUxRClients.finishBroadcast();
+        }
     }
 
 }
