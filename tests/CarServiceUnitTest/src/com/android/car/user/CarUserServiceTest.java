@@ -2489,7 +2489,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
     }
 
     @Test
-    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    @EnableFlags({Flags.FLAG_MANAGE_SLIM_PROFILE,
+            android.multiuser.Flags.FLAG_ADD_USER_PROPERTY_ACCEPT_SHARED_TOKENS})
     // Test that creating a non-ephemeral guest user (which behaves as a slim profile)
     // successfully removes app install/uninstall restrictions.
     public void testCreateUser_guest_success() throws Exception {
