@@ -74,6 +74,7 @@ import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.content.pm.ResolveInfo;
@@ -231,6 +232,7 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
 
     private final CarUxRestrictionsManagerService mCarUxRestrictionsService;
     private final CarOccupantZoneService mCarOccupantZoneService;
+    private CarUserService mCarUserService;
     private final boolean mEnableActivityBlocking;
     private final boolean mIsUsingAutoTaskStackWindowing;
 
@@ -289,7 +291,8 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
             Intent.ACTION_PACKAGE_REMOVED,
             Intent.ACTION_PACKAGE_REPLACED);
 
-    private final PackageParsingEventReceiver mPackageParsingEventReceiver =
+    @VisibleForTesting
+    final PackageParsingEventReceiver mPackageParsingEventReceiver =
             new PackageParsingEventReceiver();
     /**
      * Mapping between the task ID and the last known display ID.
@@ -817,7 +820,8 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 .addEventType(USER_LIFECYCLE_EVENT_TYPE_STOPPING)
                 .addEventType(USER_LIFECYCLE_EVENT_TYPE_STOPPED)
                 .build();
-        CarLocalServices.getService(CarUserService.class).addUserLifecycleListener(
+        mCarUserService = CarLocalServices.getService(CarUserService.class);
+        mCarUserService.addUserLifecycleListener(
                 userEventFilter, mUserLifecycleListener);
         CarLocalServices.getService(CarPowerManagementService.class).addPowerPolicyListener(
                 new CarPowerPolicyFilter.Builder().setComponents(PowerComponent.DISPLAY).build(),
@@ -828,8 +832,9 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
     public void release() {
         CarLocalServices.getService(CarPowerManagementService.class).removePowerPolicyListener(
                 mDisplayPowerPolicyListener);
-        CarLocalServices.getService(CarUserService.class).removeUserLifecycleListener(
-                mUserLifecycleListener);
+        if (mCarUserService != null) {
+            mCarUserService.removeUserLifecycleListener(mUserLifecycleListener);
+        }
         synchronized (mLock) {
             mHandler.requestRelease();
             // wait for release do be done. This guarantees that init is done.
@@ -863,6 +868,11 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 mCarUxRestrictionsService.unregisterUxRestrictionsChangeListener(listener);
             }
         }
+    }
+
+    @VisibleForTesting
+    void setCarUserService(CarUserService carUserService) {
+        mCarUserService = carUserService;
     }
 
     @GuardedBy("mLock")
@@ -2698,11 +2708,79 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
         }
     }
 
+    private void syncUninstallationFromDriver(String packageName, int triggeringUserId) {
+        if (!Flags.manageSlimProfile()) {
+            return;
+        }
+        if (mCarOccupantZoneService == null) {
+            Slogf.w(TAG, "CarOccupantZoneService not found, cannot sync uninstallation");
+            return;
+        }
+
+        // triggeringUserId represents the user who initiated the uninstallation.
+        // We only sync uninstallation if it was triggered by the driver.
+        // Since this method is called for all user uninstallations, we return silently for
+        // passengers.
+        if (triggeringUserId != mCarOccupantZoneService.getDriverUserId()) {
+            return;
+        }
+
+        List<CarOccupantZoneManager.OccupantZoneInfo> zones =
+                mCarOccupantZoneService.getAllOccupantZones();
+        for (CarOccupantZoneManager.OccupantZoneInfo zone : zones) {
+            int userId = mCarOccupantZoneService.getUserForOccupant(zone.zoneId);
+            if (userId == CarOccupantZoneManager.INVALID_USER_ID
+                    || userId == triggeringUserId) {
+                continue;
+            }
+
+            if (mCarUserService.isSlimProfile(userId)) {
+                uninstallPackageFromSlimProfile(packageName, userId);
+            }
+        }
+    }
+
+    private void uninstallPackageFromSlimProfile(String packageName, int slimProfileUserId) {
+        try {
+            PackageManagerHelper.getPackageInfoAsUser(mPackageManager, packageName,
+                    0, slimProfileUserId);
+
+            Slogf.i(TAG, "Syncing uninstallation of %s to slim profile %d",
+                    packageName, slimProfileUserId);
+
+            Context userContext = mContext.createContextAsUser(
+                    UserHandle.of(slimProfileUserId), 0);
+            PackageInstaller packageInstaller =
+                    userContext.getPackageManager().getPackageInstaller();
+
+            // PackageInstaller.uninstall requires an IntentSender to report the status of the
+            // operation. Since we perform a silent, fire-and-forget uninstallation sync, we pass
+            // a dummy pending intent.
+            // TODO(b/529130584): Handle uninstallation failure (e.g., by registering a real
+            // BroadcastReceiver to monitor the status and retry, or performing boot-time
+            // package reconciliation).
+            Intent dummyIntent = new Intent();
+            PendingIntent dummyPendingIntent = PendingIntent.getBroadcast(
+                    mContext, /* requestCode= */ 0, dummyIntent, PendingIntent.FLAG_IMMUTABLE);
+
+            packageInstaller.uninstall(packageName,
+                    dummyPendingIntent.getIntentSender());
+        } catch (PackageManager.NameNotFoundException e) {
+            if (DBG) {
+                Slogf.d(TAG, "Package %s not installed on slim profile %d, skipping sync",
+                        packageName, slimProfileUserId);
+            }
+        } catch (Exception e) {
+            Slogf.e(TAG, e, "Failed to trigger uninstallation for slim profile %d",
+                    slimProfileUserId);
+        }
+    }
+
     /**
      * Listens to the package install/uninstall events to know when to initiate parsing
      * installed packages.
      */
-    private class PackageParsingEventReceiver extends BroadcastReceiver {
+    class PackageParsingEventReceiver extends BroadcastReceiver {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (intent == null || intent.getAction() == null) {
@@ -2718,6 +2796,17 @@ public final class CarPackageManagerService extends ICarPackageManager.Stub
                 logEventChange(intent);
                 String packageName = getPackageName(intent);
                 mHandler.requestParsingInstalledPkg(packageName);
+
+                if (Flags.manageSlimProfile() && Intent.ACTION_PACKAGE_REMOVED.equals(action)) {
+                    int userId = intent.getIntExtra(Intent.EXTRA_USER_HANDLE,
+                            UserManagerHelper.USER_NULL);
+                    boolean isReplacing = intent.getBooleanExtra(
+                            Intent.EXTRA_REPLACING, false);
+                    if (!isReplacing && userId != UserManagerHelper.USER_NULL
+                            && packageName != null) {
+                        mHandler.post(() -> syncUninstallationFromDriver(packageName, userId));
+                    }
+                }
             }
         }
 

@@ -47,6 +47,8 @@ import android.app.ActivityManager;
 import android.app.PendingIntent;
 import android.app.TaskInfo;
 import android.car.Car;
+import android.car.CarOccupantZoneManager;
+import android.car.CarOccupantZoneManager.OccupantZoneInfo;
 import android.car.CarVersion;
 import android.car.builtin.app.ActivityManagerHelper;
 import android.car.builtin.os.UserManagerHelper;
@@ -55,16 +57,19 @@ import android.car.drivingstate.CarUxRestrictions;
 import android.car.feature.Flags;
 import android.car.test.NoActiveHandlerThreadCheckerRule;
 import android.car.test.mocks.AbstractExtendedMockitoTestCase;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.hardware.display.DisplayManager;
 import android.os.Binder;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
 import android.os.Process;
 import android.os.RemoteException;
@@ -79,10 +84,12 @@ import android.view.Display;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.android.car.CarLocalServices;
 import com.android.car.CarOccupantZoneService;
 import com.android.car.CarServiceHelperWrapper;
 import com.android.car.CarUxRestrictionsManagerService;
 import com.android.car.am.CarActivityService;
+import com.android.car.user.CarUserService;
 
 import org.junit.After;
 import org.junit.Before;
@@ -106,6 +113,7 @@ public class CarPackageManagerServiceUnitTest extends AbstractExtendedMockitoTes
     private static final int DISPLAY_ID_20 = 20;
     private static final int USER_ID_99 = 99;
     private static final UserHandle USER_HANDLE_99 = UserHandle.of(USER_ID_99);
+    private static final long WAIT_FOR_HANDLER_TIMEOUT_MS = 5000;
 
     private CarPackageManagerService mService;
     private Context mSpiedContext;
@@ -130,6 +138,12 @@ public class CarPackageManagerServiceUnitTest extends AbstractExtendedMockitoTes
     @Mock
     private CarServiceHelperWrapper mCarServiceHelperWrapper;
     @Mock
+    private CarUserService mCarUserService;
+    @Mock
+    private PackageManager mPassengerPackageManager;
+    @Mock
+    private PackageInstaller mPassengerPackageInstaller;
+    @Mock
     private ActivityManager mActivityManager;
     @Mock
     private UserManager mUserManager;
@@ -148,6 +162,7 @@ public class CarPackageManagerServiceUnitTest extends AbstractExtendedMockitoTes
                 .spyStatic(ActivityManagerHelper.class)
                 .spyStatic(UserManagerHelper.class)
                 .spyStatic(Binder.class)
+                .spyStatic(CarLocalServices.class)
                 // Need to mock service itself because of getTargetCarVersion() - it doesn't make
                 // sense to test all variations of the methods that call it
                 .spyStatic(CarPackageManagerService.class);
@@ -173,12 +188,15 @@ public class CarPackageManagerServiceUnitTest extends AbstractExtendedMockitoTes
         doReturn(List.of(USER_HANDLE_99)).when(
                 () -> UserManagerHelper.getUserHandles(any(UserManager.class), anyBoolean()));
         when(mDisplayManager.getDisplay(eq(DISPLAY_ID_20))).thenReturn(mDisplay20);
+        doReturn(mCarUserService).when(() -> CarLocalServices.getService(CarUserService.class));
+        when(mUserContext.getPackageManager()).thenReturn(mPassengerPackageManager);
+        when(mPassengerPackageManager.getPackageInstaller()).thenReturn(mPassengerPackageInstaller);
 
         mService = new CarPackageManagerService(mSpiedContext,
                 mCarUxRestrictionsManagerService, mCarActivityService, mCarOccupantZoneService,
                 mCarServiceHelperWrapper, mSpiedPackageManager, mActivityManager, mUserManager,
                 mDisplayManager);
-
+        mService.setCarUserService(mCarUserService);
     }
 
     @After
@@ -945,5 +963,162 @@ public class CarPackageManagerServiceUnitTest extends AbstractExtendedMockitoTes
     private void applyPermission(int permissionValue) {
         doReturn(permissionValue).when(mSpiedContext).checkCallingOrSelfPermission(
                 PERMISSION_REGISTER_CAR_SYSTEM_UI_PROXY);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testDriverPackageRemoved_syncsToSlimProfile() throws Exception {
+        int driverUserId = 10;
+        int passengerUserId = USER_ID_99; // 99
+        String packageName = TEST_PKG_NAME;
+
+        // Mock occupant zones
+        OccupantZoneInfo driverZone = new OccupantZoneInfo(0,
+                CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER, 0);
+        OccupantZoneInfo passengerZone = new OccupantZoneInfo(1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_FRONT_PASSENGER, 0);
+        when(mCarOccupantZoneService.getAllOccupantZones()).thenReturn(
+                List.of(driverZone, passengerZone));
+
+        // Mock user mappings in zones
+        when(mCarOccupantZoneService.getDriverUserId()).thenReturn(driverUserId);
+        when(mCarOccupantZoneService.getUserForOccupant(driverZone.zoneId))
+                .thenReturn(driverUserId);
+        when(mCarOccupantZoneService.getUserForOccupant(passengerZone.zoneId)).thenReturn(
+                passengerUserId);
+
+        // Mock passenger user is slim profile
+        when(mCarUserService.isSlimProfile(passengerUserId)).thenReturn(true);
+
+        // Access receiver directly (package-private)
+        BroadcastReceiver receiver = mService.mPackageParsingEventReceiver;
+
+        // Trigger ACTION_PACKAGE_REMOVED
+        Intent intent = new Intent(Intent.ACTION_PACKAGE_REMOVED);
+        intent.setData(android.net.Uri.parse("package:" + packageName));
+        intent.putExtra(Intent.EXTRA_USER_HANDLE, driverUserId);
+        intent.putExtra(Intent.EXTRA_REPLACING, false);
+
+        receiver.onReceive(mSpiedContext, intent);
+
+        // Wait for handler to process the posted runnable
+        waitForHandler(mService.getHandler());
+
+        // Verify uninstall was triggered for passenger
+        verify(mPassengerPackageInstaller).uninstall(eq(packageName), any());
+    }
+
+    @Test
+    @DisableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testDriverPackageRemoved_noSyncIfFeatureDisabled() throws Exception {
+        int driverUserId = 10;
+        int passengerUserId = USER_ID_99;
+        String packageName = TEST_PKG_NAME;
+
+        // Access receiver directly (package-private)
+        BroadcastReceiver receiver = mService.mPackageParsingEventReceiver;
+
+        // Trigger ACTION_PACKAGE_REMOVED
+        Intent intent = new Intent(Intent.ACTION_PACKAGE_REMOVED);
+        intent.setData(android.net.Uri.parse("package:" + packageName));
+        intent.putExtra(Intent.EXTRA_USER_HANDLE, driverUserId);
+        intent.putExtra(Intent.EXTRA_REPLACING, false);
+
+        receiver.onReceive(mSpiedContext, intent);
+
+        // Wait for handler
+        waitForHandler(mService.getHandler());
+
+        // Verify uninstall was NOT triggered
+        verify(mPassengerPackageInstaller, never()).uninstall(any(String.class), any());
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testDriverPackageRemoved_noSyncForNonSlimProfile() throws Exception {
+        int driverUserId = 10;
+        int passengerUserId = USER_ID_99;
+        String packageName = TEST_PKG_NAME;
+
+        // Mock occupant zones
+        OccupantZoneInfo driverZone = new OccupantZoneInfo(0,
+                CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER, 0);
+        OccupantZoneInfo passengerZone = new OccupantZoneInfo(1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_FRONT_PASSENGER, 0);
+        when(mCarOccupantZoneService.getAllOccupantZones()).thenReturn(
+                List.of(driverZone, passengerZone));
+
+        // Mock user mappings in zones
+        when(mCarOccupantZoneService.getDriverUserId()).thenReturn(driverUserId);
+        when(mCarOccupantZoneService.getUserForOccupant(driverZone.zoneId))
+                .thenReturn(driverUserId);
+        when(mCarOccupantZoneService.getUserForOccupant(passengerZone.zoneId)).thenReturn(
+                passengerUserId);
+
+        // Mock passenger user is NOT slim profile
+        when(mCarUserService.isSlimProfile(passengerUserId)).thenReturn(false);
+
+        // Access receiver directly (package-private)
+        BroadcastReceiver receiver = mService.mPackageParsingEventReceiver;
+
+        // Trigger ACTION_PACKAGE_REMOVED
+        Intent intent = new Intent(Intent.ACTION_PACKAGE_REMOVED);
+        intent.setData(android.net.Uri.parse("package:" + packageName));
+        intent.putExtra(Intent.EXTRA_USER_HANDLE, driverUserId);
+        intent.putExtra(Intent.EXTRA_REPLACING, false);
+
+        receiver.onReceive(mSpiedContext, intent);
+
+        waitForHandler(mService.getHandler());
+
+        // Verify uninstall was NOT triggered
+        verify(mPassengerPackageInstaller, never()).uninstall(any(String.class), any());
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testNonDriverPackageRemoved_noSyncToSlimProfile() throws Exception {
+        int driverUserId = 10;
+        int nonDriverUserId = 11;
+        int passengerUserId = USER_ID_99;
+        String packageName = TEST_PKG_NAME;
+
+        // Mock occupant zones
+        OccupantZoneInfo driverZone = new OccupantZoneInfo(0,
+                CarOccupantZoneManager.OCCUPANT_TYPE_DRIVER, 0);
+        OccupantZoneInfo passengerZone = new OccupantZoneInfo(1,
+                CarOccupantZoneManager.OCCUPANT_TYPE_FRONT_PASSENGER, 0);
+        when(mCarOccupantZoneService.getAllOccupantZones()).thenReturn(
+                List.of(driverZone, passengerZone));
+
+        // Mock user mappings in zones
+        when(mCarOccupantZoneService.getDriverUserId()).thenReturn(driverUserId);
+        when(mCarOccupantZoneService.getUserForOccupant(driverZone.zoneId))
+                .thenReturn(driverUserId);
+        when(mCarOccupantZoneService.getUserForOccupant(passengerZone.zoneId)).thenReturn(
+                passengerUserId);
+
+        // Mock passenger user is slim profile
+        when(mCarUserService.isSlimProfile(passengerUserId)).thenReturn(true);
+
+        // Access receiver directly (package-private)
+        BroadcastReceiver receiver = mService.mPackageParsingEventReceiver;
+
+        // Trigger ACTION_PACKAGE_REMOVED from nonDriverUserId
+        Intent intent = new Intent(Intent.ACTION_PACKAGE_REMOVED);
+        intent.setData(android.net.Uri.parse("package:" + packageName));
+        intent.putExtra(Intent.EXTRA_USER_HANDLE, nonDriverUserId);
+        intent.putExtra(Intent.EXTRA_REPLACING, false);
+
+        receiver.onReceive(mSpiedContext, intent);
+
+        waitForHandler(mService.getHandler());
+
+        // Verify uninstall was NOT triggered
+        verify(mPassengerPackageInstaller, never()).uninstall(any(String.class), any());
+    }
+
+    private void waitForHandler(Handler handler) {
+        assertThat(handler.runWithScissors(() -> {}, WAIT_FOR_HANDLER_TIMEOUT_MS)).isTrue();
     }
 }
