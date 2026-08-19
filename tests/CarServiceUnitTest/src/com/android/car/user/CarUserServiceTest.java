@@ -107,6 +107,7 @@ import android.hardware.automotive.vehicle.InitialUserInfoResponseAction;
 import android.hardware.automotive.vehicle.SwitchUserResponse;
 import android.hardware.automotive.vehicle.SwitchUserStatus;
 import android.os.Binder;
+import android.os.NewUserRequest;
 import android.os.NewUserResponse;
 import android.os.Process;
 import android.os.RemoteException;
@@ -3815,5 +3816,108 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         mockCarOccupantZoneServiceGetUserForDisplay(displayId,
                 CarOccupantZoneManager.INVALID_USER_ID);
         mockCarServiceHelperGetMainDisplayAssignedToUser(userId, Display.INVALID_DISPLAY);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testStartUserPickerOnOtherDisplays_provisionsSlimProfile_whenNoMappingExists()
+            throws Exception {
+        mockUmIsVisibleBackgroundUsersSupported(mMockedUserManager, true);
+
+        List<CarOccupantZoneManager.OccupantZoneInfo> zones = new ArrayList<>();
+        CarOccupantZoneManager.OccupantZoneInfo passengerZone =
+                new CarOccupantZoneManager.OccupantZoneInfo(
+                        TEST_OCCUPANT_ZONE_ID, CarOccupantZoneManager.OCCUPANT_TYPE_FRONT_PASSENGER,
+                        VehicleAreaSeat.SEAT_ROW_1_RIGHT);
+        zones.add(passengerZone);
+        when(mCarOccupantZoneService.getAllOccupantZones()).thenReturn(zones);
+        when(mCarOccupantZoneService.getUserForOccupant(TEST_OCCUPANT_ZONE_ID))
+                .thenReturn(CarOccupantZoneManager.INVALID_USER_ID);
+
+        int passengerDisplayId = TEST_DISPLAY_ID;
+        when(mCarOccupantZoneService.getDisplayForOccupant(TEST_OCCUPANT_ZONE_ID,
+                CarOccupantZoneManager.DISPLAY_TYPE_MAIN)).thenReturn(passengerDisplayId);
+
+        mMockSettings.putString(CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING, "");
+
+        int newUserId = 11;
+        UserHandle newUser = expectGuestUserExists(mMockedUserHandleHelper, newUserId,
+                /* isEphemeral= */ false);
+        mockUmCreateUser(mMockedUserManager, "SlimProfile_for_zone " + TEST_OCCUPANT_ZONE_ID,
+                UserManager.USER_TYPE_FULL_GUEST, /* flags= */ 0, newUser);
+
+        mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
+
+        when(mCarActivityService.getVisibleTasksInternal(passengerDisplayId))
+                .thenReturn(new ArrayList<>());
+
+        mCarUserService.startUserPickerOnOtherDisplays(mAdminUser.getIdentifier());
+        waitForHandlerThreadToFinish();
+
+        ArgumentCaptor<NewUserRequest> requestCaptor =
+                ArgumentCaptor.forClass(NewUserRequest.class);
+        verify(mMockedUserManager).createUser(requestCaptor.capture());
+        NewUserRequest request = requestCaptor.getValue();
+        assertThat(request.getName()).isEqualTo("SlimProfile_for_zone " + TEST_OCCUPANT_ZONE_ID);
+        assertThat(request.getUserType()).isEqualTo(UserManager.USER_TYPE_FULL_GUEST);
+        assertThat(request.isEphemeral()).isFalse();
+        assertThat(request.isAdmin()).isFalse();
+
+        String mapping = mMockSettings.getString(
+                CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING);
+        assertThat(mapping).isEqualTo(TEST_OCCUPANT_ZONE_ID + ":" + newUserId);
+
+        verify(mCarActivityService).startUserPickerOnDisplay(passengerDisplayId);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testStartUserPickerOnOtherDisplays_doesNotProvision_whenMappingExists()
+            throws Exception {
+        mockUmIsVisibleBackgroundUsersSupported(mMockedUserManager, true);
+
+        List<CarOccupantZoneManager.OccupantZoneInfo> zones = new ArrayList<>();
+        CarOccupantZoneManager.OccupantZoneInfo passengerZone =
+                new CarOccupantZoneManager.OccupantZoneInfo(
+                        TEST_OCCUPANT_ZONE_ID, CarOccupantZoneManager.OCCUPANT_TYPE_FRONT_PASSENGER,
+                        VehicleAreaSeat.SEAT_ROW_1_RIGHT);
+        zones.add(passengerZone);
+        when(mCarOccupantZoneService.getAllOccupantZones()).thenReturn(zones);
+        when(mCarOccupantZoneService.getUserForOccupant(TEST_OCCUPANT_ZONE_ID))
+                .thenReturn(CarOccupantZoneManager.INVALID_USER_ID);
+
+        int passengerDisplayId = TEST_DISPLAY_ID;
+        when(mCarOccupantZoneService.getDisplayForOccupant(TEST_OCCUPANT_ZONE_ID,
+                CarOccupantZoneManager.DISPLAY_TYPE_MAIN)).thenReturn(passengerDisplayId);
+
+        int existingUserId = 11;
+        mMockSettings.putString(CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING,
+                TEST_OCCUPANT_ZONE_ID + ":" + existingUserId);
+
+        // Mock existing user
+        expectGuestUserExists(mMockedUserHandleHelper, existingUserId,
+                /* isEphemeral= */ false);
+
+        when(mCarActivityService.getVisibleTasksInternal(passengerDisplayId))
+                .thenReturn(new ArrayList<>());
+
+        mCarUserService.startUserPickerOnOtherDisplays(mAdminUser.getIdentifier());
+        waitForHandlerThreadToFinish();
+
+        verify(mMockedUserManager, never()).createUser(any());
+        verify(mCarActivityService).startUserPickerOnDisplay(passengerDisplayId);
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
+    public void testOnUserRemoved_removesMappedUser() {
+        mMockSettings.putString(CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING,
+                "1:11,2:12");
+
+        mCarUserService.onUserRemoved(UserHandle.of(11));
+
+        String mapping = mMockSettings.getString(
+                CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING);
+        assertThat(mapping).isEqualTo("2:12");
     }
 }

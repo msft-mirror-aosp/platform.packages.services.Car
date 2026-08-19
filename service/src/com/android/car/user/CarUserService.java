@@ -152,6 +152,7 @@ import java.io.PrintWriter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -278,6 +279,12 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
      */
     @GuardedBy("mLockUser")
     private final ArrayList<Integer> mNotVisibleAtStartingUsers = new ArrayList<>();
+
+    private final Object mLockSlimProfiles = new Object();
+    @GuardedBy("mLockSlimProfiles")
+    // Tracks occupant zones that are currently in the process of creating a Slim Profile.
+    // This is used to prevent duplicate user creation requests for the same zone.
+    private final Set<Integer> mCreatingSlimProfileZones = new HashSet<>();
 
     private final UserHalService mHal;
 
@@ -1303,6 +1310,11 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             Slogf.d(TAG, "onUserRemoved: %s", user);
         }
         notifyHalUserRemoved(user);
+        if (Flags.manageSlimProfile()) {
+            removeUserFromZoneMapping(
+                    CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING,
+                    user.getIdentifier());
+        }
     }
 
     private void notifyHalUserRemoved(@NonNull UserHandle user) {
@@ -2911,11 +2923,103 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                 Slogf.e(TAG, "No main display for occupant zone:%d", zoneId);
                 continue;
             }
-            // TODO(b/368612643): Add unit tests for this behavior
-            if (!isUserPickerVisible(displayId)) {
-                CarLocalServices.getService(CarActivityService.class).startUserPickerOnDisplay(
-                        displayId);
+            if (Flags.manageSlimProfile()) {
+                ensureSlimProfileProvisioned(zoneId, displayId);
+            } else {
+                // TODO(b/368612643): Add unit tests for this behavior
+                if (!isUserPickerVisible(displayId)) {
+                    CarLocalServices.getService(CarActivityService.class).startUserPickerOnDisplay(
+                            displayId);
+                }
             }
+        }
+    }
+
+    /**
+     * Ensures a Slim Profile is provisioned for the given passenger occupant zone.
+     *
+     * This is evaluated in two main scenarios when the user picker would normally be started:
+     * 1. Driver Unlock (Boot/User Switch): To pre-provision profiles for all active passenger
+     *    zones so they are ready at startup.
+     * 2. Occupant Zone Changes (Hot-plug): To auto-provision a Slim Profile when a new passenger
+     *    display is dynamically connected during the session.
+     *
+     * If the zone already has a running user (e.g., during driver switch if the passenger session
+     * is active), this method is skipped in {@link #startUserPicker()}.
+     */
+    private void ensureSlimProfileProvisioned(int zoneId, int displayId) {
+        String mappingStr = android.provider.Settings.Global.getString(
+                mContext.getContentResolver(),
+                CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING);
+        android.util.SparseIntArray zoneToUserMap = parseZoneMapping(mappingStr);
+        int userId = zoneToUserMap.get(zoneId, USER_NULL);
+
+        if (userId != USER_NULL) {
+            UserHandle userHandle = mUserHandleHelper.getExistingUserHandle(userId);
+            if (userHandle != null) {
+                Slogf.i(TAG, "Slim profile " + userId + " already exists for zone " + zoneId + ".");
+                // TODO(b/529130584): Auto starting slim profile will be in the
+                // next CL for performance comparison.
+                if (!isUserPickerVisible(displayId)) {
+                    CarLocalServices.getService(CarActivityService.class)
+                            .startUserPickerOnDisplay(displayId);
+                }
+                return;
+            } else {
+                Slogf.w(TAG, "User " + userId + " for zone " + zoneId
+                        + " does not exist. Removing mapping.");
+                zoneToUserMap.delete(zoneId);
+                saveZoneMapping(CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING,
+                        zoneToUserMap);
+            }
+        }
+
+        Slogf.i(TAG, "Creating new slim profile for zone " + zoneId);
+        createSlimProfileInternal(zoneId);
+        // TODO(b/529130584): Auto starting slim profile will be in the next
+        // CL for performance comparison.
+        if (!isUserPickerVisible(displayId)) {
+            CarLocalServices.getService(CarActivityService.class)
+                    .startUserPickerOnDisplay(displayId);
+        }
+    }
+
+    private void createSlimProfileInternal(int zoneId) {
+        synchronized (mLockSlimProfiles) {
+            // Since user creation is asynchronous, we guard against multiple concurrent
+            // creation requests for the same zone (e.g., if multiple display events
+            // trigger startUserPicker before the first creation completes).
+            if (mCreatingSlimProfileZones.contains(zoneId)) {
+                Slogf.d(TAG, "Slim profile creation already in progress for zone " + zoneId);
+                return;
+            }
+            mCreatingSlimProfileZones.add(zoneId);
+        }
+
+        String name = "SlimProfile_for_zone " + zoneId;
+
+        ResultCallbackImpl<UserCreationResult> interceptorCallback = new ResultCallbackImpl<>(
+                Runnable::run,
+                result -> handleSlimProfileCreationResult(zoneId, result)
+        );
+
+        createSlimProfile(name, interceptorCallback);
+    }
+
+    private void handleSlimProfileCreationResult(int zoneId, UserCreationResult result) {
+        synchronized (mLockSlimProfiles) {
+            mCreatingSlimProfileZones.remove(zoneId);
+        }
+        if (result.isSuccess() && result.getUser() != null) {
+            UserHandle user = result.getUser();
+            int userId = user.getIdentifier();
+            updateZoneMapping(
+                    CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING,
+                    zoneId, userId);
+            Slogf.i(TAG, "Created slim profile %d for zone %d.",
+                    userId, zoneId);
+        } else {
+            Slogf.e(TAG, "Failed to create slim profile for zone " + zoneId);
         }
     }
 
@@ -3332,4 +3436,64 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
     private static String userOperationErrorToString(int error) {
         return DebugUtils.constantToString(UserManager.class, "USER_OPERATION_", error);
     }
+
+    private android.util.SparseIntArray parseZoneMapping(String mappingStr) {
+        android.util.SparseIntArray map = new android.util.SparseIntArray();
+        if (TextUtils.isEmpty(mappingStr)) {
+            return map;
+        }
+        String[] pairs = mappingStr.split(",");
+        for (String pair : pairs) {
+            String[] parts = pair.split(":");
+            if (parts.length == 2) {
+                try {
+                    int zoneId = Integer.parseInt(parts[0]);
+                    int userId = Integer.parseInt(parts[1]);
+                    map.put(zoneId, userId);
+                } catch (NumberFormatException e) {
+                    Slogf.w(TAG, "Failed to parse zone mapping: " + pair, e);
+                }
+            }
+        }
+        return map;
+    }
+
+    private void saveZoneMapping(String key, android.util.SparseIntArray map) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < map.size(); i++) {
+            if (i > 0) {
+                sb.append(",");
+            }
+            sb.append(map.keyAt(i)).append(":").append(map.valueAt(i));
+        }
+        android.provider.Settings.Global.putString(
+                mContext.getContentResolver(),
+                key,
+                sb.toString());
+    }
+
+    private void updateZoneMapping(String key, int zoneId, int userId) {
+        String mappingStr = android.provider.Settings.Global.getString(
+                mContext.getContentResolver(),
+                key);
+        android.util.SparseIntArray map = parseZoneMapping(mappingStr);
+        map.put(zoneId, userId);
+        saveZoneMapping(key, map);
+    }
+
+    private void removeUserFromZoneMapping(String key, int userId) {
+        String mappingStr = android.provider.Settings.Global.getString(
+                mContext.getContentResolver(),
+                key);
+        android.util.SparseIntArray map = parseZoneMapping(mappingStr);
+        int index = map.indexOfValue(userId);
+        if (index >= 0) {
+            int zoneId = map.keyAt(index);
+            map.removeAt(index);
+            saveZoneMapping(key, map);
+            Slogf.i(TAG, "Removed user " + userId + " (zone " + zoneId + ") from zone mapping");
+        }
+    }
+
+
 }
