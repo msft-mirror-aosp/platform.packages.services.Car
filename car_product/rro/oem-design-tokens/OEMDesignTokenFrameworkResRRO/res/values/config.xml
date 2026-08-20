@@ -252,6 +252,9 @@
          This is disabled on Automotive because it does not support this feature. -->
     <bool name="config_fullscreenRequestSupported">false</bool>
 
+    <!-- Whether the agent task status icon feature is supported by this device configuration. -->
+    <bool name="config_isAgentTaskFeatureSupported">false</bool>
+
     <!-- Allows the usage of the SleepLock API to prevent screen wakeups -->
     <bool name="config_allowPartialSleepWakeLocks">true</bool>
 
