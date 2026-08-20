@@ -1538,7 +1538,6 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
     }
 
     @Test
-    @FlakyTest(bugId = 323603043)
     public void testApplyPowerPolicy() throws Exception {
         grantPowerPolicyPermission();
         MockedPowerPolicyListener listenerToWait = setUpPowerPolicyAudioInvert();
@@ -1546,6 +1545,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.applyPowerPolicy(POWER_POLICY_AUDIO_INVERT);
 
         assertPowerPolicyApplied(POWER_POLICY_AUDIO_INVERT, listenerToWait);
+        waitForPowerPolicyRequestsToEmpty();
         assertPowerPolicyRequestRemoved();
     }
 
@@ -2773,14 +2773,18 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
                 .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
                 .setBootReason(NORMAL_BOOT).build();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
         CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
         CarLocalServices.addService(CarPowerManagementService.class, mService);
 
         mService.init();
 
         // 1. Trigger power actions while daemon is "disconnected" (policy callback not ready)
+        // This should trigger notifyPowerStateChange(STATE_ON) which is buffered
         mPowerHal.setCurrentPowerState(new PowerState(VehicleApPowerStateReq.ON, 0));
         CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+        CarServiceUtils.runOnLooperSync(
+                mService.mStateNotificationHandler.getLooper(), () -> { });
 
         // 2. Verify it's NOT in the daemon yet
         assertThat(mCarPowerManagementDaemon.getNotifiedPowerStates()).isEmpty();
@@ -2789,10 +2793,141 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
         mService.initializePowerPolicy();
 
         // 4. Verify it's replayed to the daemon
+        CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+
         assertWithMessage("ON state notified to daemon").that(
                 mCarPowerManagementDaemon.waitForStateNotified(
                         ICarPowerManagementDelegate.PowerState.ON, WAIT_TIMEOUT_MS))
                 .isTrue();
+        waitForPowerPolicyRequestsToEmpty();
+        flushPowerPolicyHandlers();
+        grantPowerPolicyPermission();
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(SYSTEM_POWER_POLICY_ALL_ON);
+    }
+
+    @Test
+    public void testInitializePowerPolicy_reconnectionRestoresCurrentPolicy() throws Exception {
+        grantPowerPolicyPermission();
+        mService.initializePowerPolicy();
+
+        IndentingPrintWriter writer =
+                new IndentingPrintWriter(new java.io.StringWriter(), " ");
+        mService.applyPowerPolicyFromCommand(
+                new String[]{"apply", SYSTEM_POWER_POLICY_ALL_ON}, writer);
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(SYSTEM_POWER_POLICY_ALL_ON);
+
+        // Disconnect daemon and trigger reconnection logic
+        mService.mBinderHandler.binderDied();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
+        mService.initializePowerPolicy();
+        waitForPowerPolicyRequestsToEmpty();
+        flushPowerPolicyHandlers();
+
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(SYSTEM_POWER_POLICY_ALL_ON);
+    }
+
+    @Test
+    public void testInitializePowerPolicy_reconnection_preservesPolicy()
+            throws Exception {
+        grantPowerPolicyPermission();
+        mService.initializePowerPolicy();
+
+        CarPowerPolicy manualPolicy = new CarPowerPolicy(
+                SYSTEM_POWER_POLICY_ALL_ON, new int[0], new int[0]);
+        mService.updateCurrentPowerPolicy(manualPolicy);
+
+        // Disconnect daemon and trigger reconnection logic
+        mService.mBinderHandler.binderDied();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
+        mService.initializePowerPolicy();
+        waitForPowerPolicyRequestsToEmpty();
+        flushPowerPolicyHandlers();
+
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(SYSTEM_POWER_POLICY_ALL_ON);
+    }
+
+    @Test
+    public void testInitializePowerPolicy_reconnectionRestoresFallbackPolicyWhenIdIsEmpty()
+            throws Exception {
+        grantPowerPolicyPermission();
+        mService.initializePowerPolicy();
+
+        // Simulate an empty policy ID by setting a dummy policy
+        CarPowerPolicy dummyPolicy = new CarPowerPolicy("", new int[0], new int[0]);
+        mService.updateCurrentPowerPolicy(dummyPolicy);
+
+        // Disconnect daemon and trigger reconnection logic
+        mService.mBinderHandler.binderDied();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
+        mService.initializePowerPolicy();
+        waitForPowerPolicyRequestsToEmpty();
+        flushPowerPolicyHandlers();
+
+        // The fallback mechanism should override the empty policy with INITIAL_ON
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(PolicyReader.POWER_POLICY_ID_INITIAL_ON);
+    }
+
+    @Test
+    public void testInitializePowerPolicy_reconnectionApplyFails_fallbackToInitialOn()
+            throws Exception {
+        grantPowerPolicyPermission();
+        mService.initializePowerPolicy();
+
+        // Simulate a bogus policy ID that the daemon does not know about.
+        // During reconnection, the daemon will throw an Exception when applying it.
+        CarPowerPolicy dummyPolicy = new CarPowerPolicy("bogus_policy_id", new int[0], new int[0]);
+        mService.updateCurrentPowerPolicy(dummyPolicy);
+
+        // Disconnect daemon and trigger reconnection logic
+        mService.mBinderHandler.binderDied();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
+        mService.initializePowerPolicy();
+        waitForPowerPolicyRequestsToEmpty();
+        flushPowerPolicyHandlers();
+
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(PolicyReader.POWER_POLICY_ID_INITIAL_ON);
+    }
+
+    @Test
+    public void testInitializePowerPolicy_pendingNonPolicyActions_preservesPolicy()
+            throws Exception {
+        grantPowerPolicyPermission();
+        recreateServiceWithoutInitPowerPolicy();
+
+        // Queue a pending action to simulate race condition before policy is initialized
+        mService.mPolicyCallbackHelper.runOrSchedule(mService.getHandler(), (daemon) -> { });
+
+        // Update the accumulated policy to a specific policy just before init
+        CarPowerPolicy manualPolicy = new CarPowerPolicy(
+                SYSTEM_POWER_POLICY_ALL_ON, new int[0], new int[0]);
+        mService.updateCurrentPowerPolicy(manualPolicy);
+
+        mService.initializePowerPolicy();
+        waitForPowerPolicyRequestsToEmpty();
+        flushPowerPolicyHandlers();
+
+        // Ensure that because there were pending actions, it preserved the accumulated policy
+        // instead of overwriting it with the daemon's initial policy (which would be INITIAL_ON).
+        assertThat(mService.getCurrentPowerPolicy().getPolicyId())
+                .isEqualTo(SYSTEM_POWER_POLICY_ALL_ON);
+    }
+
+
+    private void flushPowerPolicyHandlers() {
+        if (mService != null) {
+            CarServiceUtils.runOnLooperSync(
+                    mService.mStateNotificationHandler.getLooper(), () -> { });
+            CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+            CarServiceUtils.runOnLooperSync(mService.mPowerPolicyHandler.getLooper(), () -> { });
+            CarServiceUtils.runOnLooperSync(mService.acquireHandlerThread().getLooper(), () -> { });
+            CarServiceUtils.runOnLooperSync(mService.mPowerPolicyHandler.getLooper(), () -> { });
+        }
     }
 
     private void setServerlessRemoteAccessFlag(boolean flagValue) {
@@ -2873,6 +3008,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
                 .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
                 .setBootReason(NORMAL_BOOT).build();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
         CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
         CarLocalServices.addService(CarPowerManagementService.class, mService);
         mService.init();
@@ -2909,6 +3045,7 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
                 .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
                 .setBootReason(NORMAL_BOOT).build();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
         CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
         CarLocalServices.addService(CarPowerManagementService.class, mService);
         mService.init();
@@ -2942,8 +3079,10 @@ public final class CarPowerManagementServiceUnitTest extends AbstractExtendedMoc
                 .setSilentModeHwStatePath(mFileHwStateMonitoring.getPath())
                 .setSilentModeKernelStatePath(mFileKernelSilentMode.getPath())
                 .setBootReason(NORMAL_BOOT).build();
+        mService.setPowerManagementDaemonForTesting(mCarPowerManagementDaemon);
         CarLocalServices.removeServiceForTest(CarPowerManagementService.class);
         CarLocalServices.addService(CarPowerManagementService.class, mService);
+        mService.getPolicyReader().init();
     }
 
     private void writeToTempFile(File file, String content) throws IOException {
