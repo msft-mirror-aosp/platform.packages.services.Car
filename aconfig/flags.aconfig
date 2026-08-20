@@ -29,6 +29,16 @@ flag {
   bug: "465831481"
 }
 
+flag {
+  name: "init_users_pending_unlock"
+  namespace: "car_framework"
+  description: "Wait until user 0 is unlocked before initializing other users in CarMediaService"
+  bug: "548574660"
+  metadata {
+    purpose: PURPOSE_BUGFIX
+  }
+}
+
 # CarPackageManager
 flag {
   name: "display_compatibility"

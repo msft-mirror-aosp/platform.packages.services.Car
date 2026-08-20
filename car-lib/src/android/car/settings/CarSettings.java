@@ -110,6 +110,15 @@ public class CarSettings {
                 "android.car.GLOBAL_VISIBLE_USER_ALLOCATION_PER_ZONE";
 
         /**
+         * Mapping of occupant zone to slim profile user ID.
+         *
+         * <p>The value is a comma-separated list of zoneId:userId.
+         */
+        @Hide
+        public static final String GLOBAL_SLIM_PROFILE_ZONE_MAPPING =
+                "android.car.GLOBAL_SLIM_PROFILE_ZONE_MAPPING";
+
+        /**
          * Defines passenger displays to lock their touch input.
          *
          * <p> The value of this will be a ',' separated list of display's unique id. For example,
