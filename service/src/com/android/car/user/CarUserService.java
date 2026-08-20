@@ -2951,18 +2951,15 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         String mappingStr = android.provider.Settings.Global.getString(
                 mContext.getContentResolver(),
                 CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING);
-        android.util.SparseIntArray zoneToUserMap = parseZoneMapping(mappingStr);
+        SparseIntArray zoneToUserMap = parseZoneMapping(mappingStr);
         int userId = zoneToUserMap.get(zoneId, USER_NULL);
 
         if (userId != USER_NULL) {
             UserHandle userHandle = mUserHandleHelper.getExistingUserHandle(userId);
             if (userHandle != null) {
                 Slogf.i(TAG, "Slim profile " + userId + " already exists for zone " + zoneId + ".");
-                // TODO(b/529130584): Auto starting slim profile will be in the
-                // next CL for performance comparison.
-                if (!isUserPickerVisible(displayId)) {
-                    CarLocalServices.getService(CarActivityService.class)
-                            .startUserPickerOnDisplay(displayId);
+                if (!startSlimProfile(userId, zoneId, displayId)) {
+                    fallbackToUserPicker(displayId);
                 }
                 return;
             } else {
@@ -2975,13 +2972,9 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         }
 
         Slogf.i(TAG, "Creating new slim profile for zone " + zoneId);
+        // The slim profile will be started asynchronously in the callback
+        // handleSlimProfileCreationResult upon successful user creation.
         createSlimProfileInternal(zoneId);
-        // TODO(b/529130584): Auto starting slim profile will be in the next
-        // CL for performance comparison.
-        if (!isUserPickerVisible(displayId)) {
-            CarLocalServices.getService(CarActivityService.class)
-                    .startUserPickerOnDisplay(displayId);
-        }
     }
 
     private void createSlimProfileInternal(int zoneId) {
@@ -3010,9 +3003,19 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         synchronized (mLockSlimProfiles) {
             mCreatingSlimProfileZones.remove(zoneId);
         }
-        if (result.isSuccess() && result.getUser() != null) {
-            UserHandle user = result.getUser();
-            int userId = user.getIdentifier();
+        int displayId = mCarOccupantZoneService.getDisplayForOccupant(zoneId,
+                CarOccupantZoneManager.DISPLAY_TYPE_MAIN);
+
+        if (displayId == Display.INVALID_DISPLAY) {
+            Slogf.e(TAG, "No main display for occupant zone:%d during creation callback. "
+                    + "Cannot proceed with display actions.", zoneId);
+            return;
+        }
+
+        boolean success = result.isSuccess() && result.getUser() != null;
+        int userId = success ? result.getUser().getIdentifier() : USER_NULL;
+
+        if (success) {
             updateZoneMapping(
                     CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING,
                     zoneId, userId);
@@ -3020,6 +3023,32 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
                     userId, zoneId);
         } else {
             Slogf.e(TAG, "Failed to create slim profile for zone " + zoneId);
+        }
+
+        if (success && startSlimProfile(userId, zoneId, displayId)) {
+            return;
+        } else {
+            fallbackToUserPicker(displayId);
+        }
+    }
+
+    private boolean startSlimProfile(int userId, int zoneId, int displayId) {
+        Slogf.i(TAG, "Starting slim profile %d for zone %d on display %d",
+                userId, zoneId, displayId);
+        int result = startUserInternal(userId, displayId);
+        if (result != UserStartResponse.STATUS_SUCCESSFUL
+                && result != UserStartResponse.STATUS_SUCCESSFUL_USER_ALREADY_VISIBLE_ON_DISPLAY) {
+            Slogf.e(TAG, "Failed to start slim profile %d for zone %d on display %d, "
+                    + "status: %d.", userId, zoneId, displayId, result);
+            return false;
+        }
+        return true;
+    }
+
+    private void fallbackToUserPicker(int displayId) {
+        if (!isUserPickerVisible(displayId)) {
+            CarLocalServices.getService(CarActivityService.class)
+                    .startUserPickerOnDisplay(displayId);
         }
     }
 
@@ -3437,8 +3466,8 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         return DebugUtils.constantToString(UserManager.class, "USER_OPERATION_", error);
     }
 
-    private android.util.SparseIntArray parseZoneMapping(String mappingStr) {
-        android.util.SparseIntArray map = new android.util.SparseIntArray();
+    private SparseIntArray parseZoneMapping(String mappingStr) {
+        SparseIntArray map = new SparseIntArray();
         if (TextUtils.isEmpty(mappingStr)) {
             return map;
         }
@@ -3458,7 +3487,7 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         return map;
     }
 
-    private void saveZoneMapping(String key, android.util.SparseIntArray map) {
+    private void saveZoneMapping(String key, SparseIntArray map) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < map.size(); i++) {
             if (i > 0) {
@@ -3476,7 +3505,7 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         String mappingStr = android.provider.Settings.Global.getString(
                 mContext.getContentResolver(),
                 key);
-        android.util.SparseIntArray map = parseZoneMapping(mappingStr);
+        SparseIntArray map = parseZoneMapping(mappingStr);
         map.put(zoneId, userId);
         saveZoneMapping(key, map);
     }
@@ -3485,7 +3514,7 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
         String mappingStr = android.provider.Settings.Global.getString(
                 mContext.getContentResolver(),
                 key);
-        android.util.SparseIntArray map = parseZoneMapping(mappingStr);
+        SparseIntArray map = parseZoneMapping(mappingStr);
         int index = map.indexOfValue(userId);
         if (index >= 0) {
             int zoneId = map.keyAt(index);
@@ -3494,6 +3523,4 @@ public final class CarUserService extends ICarUserService.Stub implements CarSer
             Slogf.i(TAG, "Removed user " + userId + " (zone " + zoneId + ") from zone mapping");
         }
     }
-
-
 }

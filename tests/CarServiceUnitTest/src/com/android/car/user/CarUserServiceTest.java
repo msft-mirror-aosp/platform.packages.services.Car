@@ -3820,7 +3820,7 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
 
     @Test
     @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
-    public void testStartUserPickerOnOtherDisplays_provisionsSlimProfile_whenNoMappingExists()
+    public void testStartUserPickerOnOtherDisplays_provisionsAndStartsSlimProfile_noMapping()
             throws Exception {
         mockUmIsVisibleBackgroundUsersSupported(mMockedUserManager, true);
 
@@ -3837,6 +3837,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         int passengerDisplayId = TEST_DISPLAY_ID;
         when(mCarOccupantZoneService.getDisplayForOccupant(TEST_OCCUPANT_ZONE_ID,
                 CarOccupantZoneManager.DISPLAY_TYPE_MAIN)).thenReturn(passengerDisplayId);
+        when(mCarOccupantZoneService.getUserForDisplayId(passengerDisplayId))
+                .thenReturn(CarOccupantZoneManager.INVALID_USER_ID);
 
         mMockSettings.putString(CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING, "");
 
@@ -3847,6 +3849,11 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
                 UserManager.USER_TYPE_FULL_GUEST, /* flags= */ 0, newUser);
 
         mockHalCreateUser(HalCallback.STATUS_OK, CreateUserStatus.SUCCESS);
+
+        mockCarServiceHelperGetMainDisplayAssignedToUser(newUserId, Display.INVALID_DISPLAY);
+
+        doReturn(true).when(() -> ActivityManagerHelper.startUserInBackgroundVisibleOnDisplay(
+                newUserId, passengerDisplayId));
 
         when(mCarActivityService.getVisibleTasksInternal(passengerDisplayId))
                 .thenReturn(new ArrayList<>());
@@ -3867,12 +3874,14 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
                 CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING);
         assertThat(mapping).isEqualTo(TEST_OCCUPANT_ZONE_ID + ":" + newUserId);
 
-        verify(mCarActivityService).startUserPickerOnDisplay(passengerDisplayId);
+        ExtendedMockito.verify(() -> ActivityManagerHelper.startUserInBackgroundVisibleOnDisplay(
+                newUserId, passengerDisplayId));
+        verify(mCarActivityService, never()).startUserPickerOnDisplay(passengerDisplayId);
     }
 
     @Test
     @EnableFlags(Flags.FLAG_MANAGE_SLIM_PROFILE)
-    public void testStartUserPickerOnOtherDisplays_doesNotProvision_whenMappingExists()
+    public void testStartUserPickerOnOtherDisplays_startsSlimProfile_mappingExists()
             throws Exception {
         mockUmIsVisibleBackgroundUsersSupported(mMockedUserManager, true);
 
@@ -3889,6 +3898,8 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         int passengerDisplayId = TEST_DISPLAY_ID;
         when(mCarOccupantZoneService.getDisplayForOccupant(TEST_OCCUPANT_ZONE_ID,
                 CarOccupantZoneManager.DISPLAY_TYPE_MAIN)).thenReturn(passengerDisplayId);
+        when(mCarOccupantZoneService.getUserForDisplayId(passengerDisplayId))
+                .thenReturn(CarOccupantZoneManager.INVALID_USER_ID);
 
         int existingUserId = 11;
         mMockSettings.putString(CarSettings.Global.GLOBAL_SLIM_PROFILE_ZONE_MAPPING,
@@ -3898,6 +3909,11 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         expectGuestUserExists(mMockedUserHandleHelper, existingUserId,
                 /* isEphemeral= */ false);
 
+        mockCarServiceHelperGetMainDisplayAssignedToUser(existingUserId, Display.INVALID_DISPLAY);
+
+        doReturn(true).when(() -> ActivityManagerHelper.startUserInBackgroundVisibleOnDisplay(
+                existingUserId, passengerDisplayId));
+
         when(mCarActivityService.getVisibleTasksInternal(passengerDisplayId))
                 .thenReturn(new ArrayList<>());
 
@@ -3905,7 +3921,9 @@ public final class CarUserServiceTest extends BaseCarUserServiceTestCase {
         waitForHandlerThreadToFinish();
 
         verify(mMockedUserManager, never()).createUser(any());
-        verify(mCarActivityService).startUserPickerOnDisplay(passengerDisplayId);
+        ExtendedMockito.verify(() -> ActivityManagerHelper.startUserInBackgroundVisibleOnDisplay(
+                existingUserId, passengerDisplayId));
+        verify(mCarActivityService, never()).startUserPickerOnDisplay(passengerDisplayId);
     }
 
     @Test
