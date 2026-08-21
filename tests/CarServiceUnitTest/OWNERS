@@ -52,6 +52,9 @@ per-file src/com/android/car/storagemonitoring/* = jahdiel@google.com
 # SystemInterface
 per-file src/com/android/car/systeminterface/* = pdunaj@google.com,alysaleh@google.com,hubertmis@google.com
 
+# Telemetry
+per-file src/com/android/car/telemetry/* = file:platform/system/software_defined_vehicle/telemetry:/OWNERS
+
 # Watchdog
 per-file assets/os/* = jahdiel@google.com
 per-file src/android/car/os/* = jahdiel@google.com
