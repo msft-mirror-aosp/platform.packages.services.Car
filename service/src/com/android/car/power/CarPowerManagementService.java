@@ -326,11 +326,26 @@ public class CarPowerManagementService extends ICarPower.Stub implements
     private boolean mRebootAfterGarageMode;
     @GuardedBy("mLock")
     private boolean mGarageModeShouldExitImmediately;
+    @VisibleForTesting
     @GuardedBy("mLock")
-    private ICarPowerManagementDelegate mCarPowerManagementDaemon;
+    ICarPowerManagementDelegate mCarPowerManagementDaemon;
+
+    @VisibleForTesting
+    void setPowerManagementDaemonForTesting(ICarPowerManagementDelegate daemon) {
+        synchronized (mLock) {
+            mCarPowerManagementDaemon = daemon;
+        }
+        if (daemon != null) {
+            // Ensure mBinderHandler wraps the newly injected test daemon so that tests
+            // simulating binder death (via mBinderHandler.binderDied()) work correctly.
+            // Note: linkToDeath() is omitted because test fakes are not real Binder processes.
+            mBinderHandler = new BinderHandler(daemon);
+        }
+    }
     @GuardedBy("mLock")
     private boolean mConnectionInProgress;
-    private BinderHandler mBinderHandler;
+    @VisibleForTesting
+    BinderHandler mBinderHandler;
     private boolean mPowerPoliciesInitialized;
     private final CountDownLatch mPowerPolicyInitializationLatch = new CountDownLatch(1);
     @GuardedBy("mLock")
@@ -2573,6 +2588,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
 
     @VisibleForTesting
     public void initializePowerPolicy() {
+        boolean powerPoliciesInitialized = mPowerPoliciesInitialized;
         ICarPowerManagementDelegate daemon;
         synchronized (mLock) {
             daemon = mCarPowerManagementDaemon;
@@ -2592,7 +2608,7 @@ public class CarPowerManagementService extends ICarPower.Stub implements
                             + "daemon is not available");
             return;
         }
-        mPolicyCallbackHelper.setPolicyCallbackReady(daemon);
+        boolean hadPendingActions = mPolicyCallbackHelper.setPolicyCallbackReady(daemon);
         int[] registeredCustomComponents = powerPolicyInitData.registeredCustomComponents;
         Integer[] customComponents = new Integer[registeredCustomComponents.length];
         for (int i = 0; i < customComponents.length; i++) {
@@ -2604,24 +2620,34 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         synchronized (mLock) {
             currentPolicy = mCurrentAccumulatedPowerPolicy;
         }
-        if (mIsReconnectionToPowerDaemon.get() && currentPolicy != null) {
+        if (mIsReconnectionToPowerDaemon.getAndSet(false)) {
+            String policyId = currentPolicy != null && !currentPolicy.getPolicyId().isEmpty()
+                    ? currentPolicy.getPolicyId() : PolicyReader.POWER_POLICY_ID_INITIAL_ON;
             // If we've already connected to the power daemon and have reconnected, the daemon
             // most likely crashed and lost the power policy state, so use CPMS' current policy
             // instead.
-            int status = applyPowerPolicy(currentPolicy.getPolicyId(),
+            int status = applyPowerPolicy(policyId,
                     /* delayNotification= */ true, /* force= */ false);
             if (status != PolicyOperationStatus.OK) {
                 Slogf.e(TAG, "Failed to restore power policy (%s) on reconnection: %s",
-                        currentPolicy.getPolicyId(),
+                        policyId,
                         PolicyOperationStatus.errorCodeToString(status));
-                status = applyPowerPolicy(PolicyReader.POWER_POLICY_ID_INITIAL_ON,
-                        /* delayNotification= */ true, /* force= */ false);
-                if (status != PolicyOperationStatus.OK) {
-                    Slogf.e(TAG, "Failed to apply fallback power policy (%s): %s",
-                            PolicyReader.POWER_POLICY_ID_INITIAL_ON,
-                            PolicyOperationStatus.errorCodeToString(status));
+                if (!policyId.equals(PolicyReader.POWER_POLICY_ID_INITIAL_ON)) {
+                    status = applyPowerPolicy(PolicyReader.POWER_POLICY_ID_INITIAL_ON,
+                            /* delayNotification= */ true, /* force= */ false);
+                    if (status != PolicyOperationStatus.OK) {
+                        Slogf.e(TAG, "Failed to apply fallback power policy (%s): %s",
+                                PolicyReader.POWER_POLICY_ID_INITIAL_ON,
+                                PolicyOperationStatus.errorCodeToString(status));
+                    }
                 }
             }
+        } else if (hadPendingActions || powerPoliciesInitialized) {
+            // If power policy was already initialized or pending power state actions were
+            // replayed during setPolicyCallbackReady, do not overwrite the active policy
+            // with the initial daemon policy.
+            Slogf.i(TAG, "Power policy already initialized or pending actions replayed; "
+                    + "preserving active policy");
         } else {
             CarPowerPolicy currentPowerPolicy = convertPowerPolicyFromDaemon(
                     powerPolicyInitData.currentPowerPolicy);
@@ -2975,7 +3001,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         return true;
     }
 
-    private void updateCurrentPowerPolicy(CarPowerPolicy accumulatedPolicy) {
+    @VisibleForTesting
+    void updateCurrentPowerPolicy(CarPowerPolicy accumulatedPolicy) {
         synchronized (mLock) {
             mCurrentAccumulatedPowerPolicy = accumulatedPolicy;
         }
@@ -2998,14 +3025,23 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         @GuardedBy("mReadyLock")
         private final ArrayDeque<PendingPowerAction> mPendingPowerActions = new ArrayDeque<>();
 
-        public void setPolicyCallbackReady(ICarPowerManagementDelegate daemon) {
+        /**
+         * Sets the policy callback ready and executes any pending power actions.
+         *
+         * @param daemon The car power management delegate.
+         * @return {@code true} if there were pending power actions that were executed,
+         *         and {@code false} otherwise.
+         */
+        public boolean setPolicyCallbackReady(ICarPowerManagementDelegate daemon) {
             synchronized (mReadyLock) {
                 mDaemon = daemon;
                 mCallbackReady = true;
+                boolean hadPendingActions = !mPendingPowerActions.isEmpty();
                 while (!mPendingPowerActions.isEmpty()) {
                     mPendingPowerActions.poll().run(daemon);
                 }
                 mReadyLock.notifyAll();
+                return hadPendingActions;
             }
         }
 
@@ -3098,7 +3134,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
     }
 
-    private final class BinderHandler implements IBinder.DeathRecipient {
+    @VisibleForTesting
+    final class BinderHandler implements IBinder.DeathRecipient {
         private ICarPowerManagementDelegate mDaemon;
 
         private BinderHandler(ICarPowerManagementDelegate daemon) {
@@ -3247,7 +3284,8 @@ public class CarPowerManagementService extends ICarPower.Stub implements
         }
     }
 
-    private final class PowerStateNotificationHandler extends Handler {
+    @VisibleForTesting
+    class PowerStateNotificationHandler extends Handler {
         private static final String TAG = PowerStateNotificationHandler.class.getSimpleName();
         private static final int MSG_POWER_STATE_CHANGE = 0;
         private static final List<Integer> WAIT_FOR_VHAL_LISTENER_STATES = List.of(
