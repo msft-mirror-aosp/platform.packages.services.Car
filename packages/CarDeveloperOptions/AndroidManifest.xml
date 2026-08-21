@@ -4311,5 +4311,14 @@
             tools:replace="android:exported,android:enabled">
             <intent-filter tools:node="removeAll"/>
         </receiver>
+
+        <receiver
+            android:name="com.android.settings.development.VerboseVendorLoggingBootReceiver"
+            android:enabled="false"
+            android:exported="false"
+            tools:node="merge"
+            tools:replace="android:exported,android:enabled">
+            <intent-filter tools:node="removeAll"/>
+        </receiver>
     </application>
 </manifest>
