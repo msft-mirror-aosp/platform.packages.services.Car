@@ -45,7 +45,7 @@ public class AutoWmShellUtils {
     public static boolean isMUMDScalableUIEnabled() {
         return enableAutoTaskStackController()
                 && enableMumdCarWmShell()
-                && UserManager.isVisibleBackgroundUsersEnabled();
+                && UserManager.isVisibleBackgroundFullUsersEnabled();
     }
 
     /**
@@ -54,7 +54,7 @@ public class AutoWmShellUtils {
     public static boolean isDriverMUMDScalableUIEnabled() {
         UserHandle userHandle = Process.myUserHandle();
         return isMUMDScalableUIEnabled()
-                && !UserManager.isVisibleBackgroundUsersOnDefaultDisplayEnabled()
+                && !UserManager.isVisibleBackgroundFullUsersOnDefaultDisplayEnabled()
                 && userHandle.isSystem();
     }
 

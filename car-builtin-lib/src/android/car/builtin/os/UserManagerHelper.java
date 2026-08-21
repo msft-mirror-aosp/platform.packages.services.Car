@@ -154,15 +154,15 @@ public final class UserManagerHelper {
         return UserHandle.getUserId(uid);
     }
 
-    /** Check {@link UserManager#isVisibleBackgroundUsersSupported()}. */
+    /** Check {@link UserManager#isVisibleBackgroundFullUsersSupported()}. */
     public static boolean isVisibleBackgroundUsersSupported(@NonNull UserManager userManager) {
-        return userManager.isVisibleBackgroundUsersSupported();
+        return userManager.isVisibleBackgroundFullUsersSupported();
     }
 
-    /** Check {@link UserManager#isVisibleBackgroundUsersOnDefaultDisplaySupported()}. */
+    /** Check {@link UserManager#isVisibleBackgroundFullUsersOnDefaultDisplaySupported()}. */
     public static boolean isVisibleBackgroundUsersOnDefaultDisplaySupported(
             @NonNull UserManager userManager) {
-        return userManager.isVisibleBackgroundUsersOnDefaultDisplaySupported();
+        return userManager.isVisibleBackgroundFullUsersOnDefaultDisplaySupported();
     }
 
     /** Check {@link UserManager#getMainDisplayIdAssignedToUser()}. */
