@@ -485,17 +485,6 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
             }
             return;
         }
-        if (Flags.initUsersPendingUnlock()
-                && !mUserManager.isUserUnlocked(UserHandle.SYSTEM)) {
-            if (DEBUG) {
-                Slogf.d(TAG, "maybeInitUser(%d): User 0 is not unlocked yet, pending init", userId);
-            }
-            // Mark PendingInit and wait for user 0 to be unlocked.
-            synchronized (mLock) {
-                getOrCreateUserMediaPlayContextLocked(userId).mPendingInit = true;
-            }
-            return;
-        }
         if (mUserManager.isUserUnlocked(UserHandle.of(userId))) {
             initUser(userId);
         } else {
@@ -517,7 +506,6 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
         ComponentName playbackSource;
         synchronized (mLock) {
             UserMediaPlayContext userMediaContext = getOrCreateUserMediaPlayContextLocked(userId);
-            userMediaContext.mPendingInit = false;
             if (userMediaContext.mContext != null) {
                 userMediaContext.mContext.unregisterReceiver(mPackageUpdateReceiver);
             }
@@ -1099,44 +1087,10 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
             Slogf.d(TAG, "onUserUnlocked(): userId=%d", userId);
         }
         mCommonThreadHandler.post(() -> {
+            // No need to handle system user, but still need to handle background users.
             if (userId == UserHandle.SYSTEM.getIdentifier()) {
-                if (!Flags.initUsersPendingUnlock()) {
-                    return;
-                }
-                // User 0 is now unlocked. Initialize unlocked users that were pending.
-                List<Integer> usersToInit = new ArrayList<>();
-                synchronized (mLock) {
-                    int userArraySize = mUserMediaPlayContexts.size();
-                    for (int i = 0; i < userArraySize; i++) {
-                        int id = mUserMediaPlayContexts.keyAt(i);
-                        UserMediaPlayContext context = mUserMediaPlayContexts.valueAt(i);
-                        if (context.mPendingInit
-                                && mUserManager.isUserUnlocked(UserHandle.of(id))) {
-                            usersToInit.add(id);
-                        }
-                    }
-                }
-                if (DEBUG) {
-                    Slogf.d(TAG, "Users that were pending to be initialized after user 0: "
-                            + usersToInit);
-                }
-                for (int id : usersToInit) {
-                    initUser(id);
-                }
                 return;
             }
-            if (Flags.initUsersPendingUnlock() && !mUserManager.isUserUnlocked(UserHandle.SYSTEM)) {
-                // Mark pendingInit and wait for user 0 to be unlocked.
-                synchronized (mLock) {
-                    getOrCreateUserMediaPlayContextLocked(userId).mPendingInit = true;
-                }
-                if (DEBUG) {
-                    Slogf.d(TAG, "onUserUnlocked(): userId=%d unlocked, but user 0 is not yet"
-                            + " unlocked; keeping pendingInit=true", userId);
-                }
-                return;
-            }
-
             UserMediaPlayContext userMediaPlayContext;
             boolean isPendingInit;
             synchronized (mLock) {
@@ -1149,8 +1103,11 @@ public final class CarMediaService extends ICarMedia.Stub implements CarServiceB
             }
             if (isPendingInit) {
                 initUser(userId);
+                synchronized (mLock) {
+                    userMediaPlayContext.mPendingInit = false;
+                }
                 if (DEBUG) {
-                    Slogf.d(TAG, "User %d is now unlocked and initialized", userId);
+                    Slogf.d(TAG, "User %d is now unlocked", userId);
                 }
             }
         });

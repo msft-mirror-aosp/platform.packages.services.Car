@@ -19,11 +19,9 @@ package com.android.car;
 import static android.car.CarOccupantZoneManager.INVALID_USER_ID;
 import static android.car.CarOccupantZoneManager.OccupantZoneInfo.INVALID_ZONE_ID;
 import static android.car.feature.Flags.FLAG_BACKGROUND_AUDIO_WHILE_DRIVING_REFACTOR;
-import static android.car.feature.Flags.FLAG_INIT_USERS_PENDING_UNLOCK;
 import static android.car.media.CarMediaManager.MEDIA_SOURCE_MODE_BROWSE;
 import static android.car.media.CarMediaManager.MEDIA_SOURCE_MODE_PLAYBACK;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_STOPPED;
-import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_UNLOCKED;
 import static android.car.user.CarUserManager.USER_LIFECYCLE_EVENT_TYPE_VISIBLE;
 
 import static com.android.dx.mockito.inline.extended.ExtendedMockito.doNothing;
@@ -78,11 +76,9 @@ import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
-import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.UserHandle;
 import android.os.UserManager;
-import android.platform.test.annotations.DisableFlags;
 import android.platform.test.annotations.EnableFlags;
 import android.platform.test.flag.junit.CheckFlagsRule;
 import android.platform.test.flag.junit.DeviceFlagsValueProvider;
@@ -1284,117 +1280,5 @@ public final class CarMediaServiceTest extends AbstractExtendedMockitoTestCase {
         mPackageUpdateReceiver.onReceive(mContext, intent);
 
         assertThat(mCarMediaService.isAudioMediaSource(component, TEST_USER_ID)).isFalse();
-    }
-
-    @Test
-    @EnableFlags(FLAG_INIT_USERS_PENDING_UNLOCK)
-    public void testInit_systemUserLocked_doesNotInitUserUntilSystemUserUnlocked() {
-        initializeMockPackageManager(MEDIA_CLASS);
-        when(mUserManager.isUserUnlocked(UserHandle.SYSTEM)).thenReturn(false);
-        when(mUserManager.isUserUnlocked(UserHandle.of(TEST_USER_ID))).thenReturn(true);
-
-        mCarMediaService.init();
-
-        // User should not be initialized yet because user 0 is locked
-        verify(mContext, never()).startForegroundService(any());
-
-        // Now user 0 is unlocked
-        when(mUserManager.isUserUnlocked(UserHandle.SYSTEM)).thenReturn(true);
-        sendUserLifecycleEvent(new UserLifecycleEvent(
-                USER_LIFECYCLE_EVENT_TYPE_UNLOCKED, UserHandle.SYSTEM.getIdentifier()));
-        flushCommonHandlerThread();
-
-        // Now the user should be initialized
-        verify(mContext).startForegroundService(any());
-    }
-
-    @Test
-    @DisableFlags(FLAG_INIT_USERS_PENDING_UNLOCK)
-    public void testInit_flagDisabled_initsUserWhenTargetUserUnlocked() {
-        initializeMockPackageManager(MEDIA_CLASS);
-        when(mUserManager.isUserUnlocked(UserHandle.SYSTEM)).thenReturn(false);
-        when(mUserManager.isUserUnlocked(UserHandle.of(TEST_USER_ID))).thenReturn(true);
-
-        mCarMediaService.init();
-
-        // When flag is disabled, target user is initialized immediately when unlocked
-        verify(mContext).startForegroundService(any());
-    }
-
-    @Test
-    @EnableFlags(FLAG_INIT_USERS_PENDING_UNLOCK)
-    public void testUserUnlocked_systemUserLocked_doesNotInitUserUntilSystemUserUnlocked() {
-        initializeMockPackageManager(MEDIA_CLASS);
-        when(mUserManager.isUserUnlocked(UserHandle.SYSTEM)).thenReturn(false);
-        when(mUserManager.isUserUnlocked(UserHandle.of(ANOTHER_TEST_USER_ID))).thenReturn(false);
-
-        mCarMediaService.init();
-        sendUserLifecycleEvent(new UserLifecycleEvent(
-                USER_LIFECYCLE_EVENT_TYPE_VISIBLE, ANOTHER_TEST_USER_ID));
-
-        // Unlock ANOTHER_TEST_USER_ID while user 0 is still locked
-        when(mUserManager.isUserUnlocked(UserHandle.of(ANOTHER_TEST_USER_ID))).thenReturn(true);
-        sendUserLifecycleEvent(new UserLifecycleEvent(
-                USER_LIFECYCLE_EVENT_TYPE_UNLOCKED, ANOTHER_TEST_USER_ID));
-        flushCommonHandlerThread();
-
-        // Should not be initialized because user 0 is still locked
-        verify(mContext, never()).createContextAsUser(
-                eq(UserHandle.of(ANOTHER_TEST_USER_ID)), anyInt());
-
-        // Now user 0 is unlocked
-        when(mUserManager.isUserUnlocked(UserHandle.SYSTEM)).thenReturn(true);
-        sendUserLifecycleEvent(new UserLifecycleEvent(
-                USER_LIFECYCLE_EVENT_TYPE_UNLOCKED, UserHandle.SYSTEM.getIdentifier()));
-        flushCommonHandlerThread();
-
-        // Now ANOTHER_TEST_USER_ID should be initialized
-        verify(mContext).createContextAsUser(
-                eq(UserHandle.of(ANOTHER_TEST_USER_ID)), anyInt());
-    }
-
-    @Test
-    @EnableFlags(FLAG_INIT_USERS_PENDING_UNLOCK)
-    public void testSystemUserUnlocked_userNotUnlocked_doesNotInitUser() {
-        initializeMockPackageManager(MEDIA_CLASS);
-        when(mUserManager.isUserUnlocked(UserHandle.SYSTEM)).thenReturn(false);
-        when(mUserManager.isUserUnlocked(UserHandle.of(ANOTHER_TEST_USER_ID))).thenReturn(false);
-
-        mCarMediaService.init();
-        sendUserLifecycleEvent(new UserLifecycleEvent(
-                USER_LIFECYCLE_EVENT_TYPE_VISIBLE, ANOTHER_TEST_USER_ID));
-
-        // User 0 unlocks, but ANOTHER_TEST_USER_ID is still locked
-        when(mUserManager.isUserUnlocked(UserHandle.SYSTEM)).thenReturn(true);
-        sendUserLifecycleEvent(new UserLifecycleEvent(
-                USER_LIFECYCLE_EVENT_TYPE_UNLOCKED, UserHandle.SYSTEM.getIdentifier()));
-        flushCommonHandlerThread();
-
-        // ANOTHER_TEST_USER_ID should still not be initialized
-        verify(mContext, never()).createContextAsUser(
-                eq(UserHandle.of(ANOTHER_TEST_USER_ID)), anyInt());
-
-        // Now ANOTHER_TEST_USER_ID unlocks
-        when(mUserManager.isUserUnlocked(UserHandle.of(ANOTHER_TEST_USER_ID))).thenReturn(true);
-        sendUserLifecycleEvent(new UserLifecycleEvent(
-                USER_LIFECYCLE_EVENT_TYPE_UNLOCKED, ANOTHER_TEST_USER_ID));
-        flushCommonHandlerThread();
-
-        // Now ANOTHER_TEST_USER_ID should be initialized
-        verify(mContext).createContextAsUser(
-                eq(UserHandle.of(ANOTHER_TEST_USER_ID)), anyInt());
-    }
-
-    private void flushCommonHandlerThread() {
-        HandlerThread thread = CarServiceUtils.getCommonHandlerThread();
-        try {
-            CarServiceUtils.runOnLooperSync(thread.getLooper(), () -> {});
-        } finally {
-            try {
-                CarServiceUtils.releaseCommonHandlerThread();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
     }
 }
