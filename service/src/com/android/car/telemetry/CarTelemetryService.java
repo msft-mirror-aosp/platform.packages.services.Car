@@ -48,6 +48,7 @@ import android.os.PersistableBundle;
 import android.os.RemoteException;
 import android.os.ResultReceiver;
 import android.util.ArrayMap;
+import android.util.ArraySet;
 import android.util.Log;
 import android.util.proto.ProtoOutputStream;
 
@@ -374,6 +375,7 @@ public class CarTelemetryService extends ICarTelemetryService.Stub implements Ca
 
         boolean checkedConnectivity = false;
         boolean checkedStats = false;
+        ArraySet<String> checkedPropertyPermissions = new ArraySet<>();
         for (TelemetryProto.Subscriber subscriber : metricsConfig.getSubscribersList()) {
             if (subscriber.hasPublisher()) {
                 TelemetryProto.Publisher publisher = subscriber.getPublisher();
@@ -394,9 +396,14 @@ public class CarTelemetryService extends ICarTelemetryService.Stub implements Ca
                             "addMetricsConfig with StatsPublisher");
                     checkedStats = true;
                 }
-            }
-            if (checkedConnectivity && checkedStats) {
-                break;
+                if (publisher.hasVehicleProperty()) {
+                    int propertyId = publisher.getVehicleProperty().getVehiclePropertyId();
+                    String readPermission = mCarPropertyService.getReadPermission(propertyId);
+                    if (readPermission != null && checkedPropertyPermissions.add(readPermission)) {
+                        mContext.enforceCallingOrSelfPermission(
+                                readPermission, "addMetricsConfig with VehiclePropertyPublisher");
+                    }
+                }
             }
         }
 
