@@ -257,7 +257,6 @@ public final class CarVolumeGroupInfo implements Parcelable {
      *
      * @return {@code true} if the volume is muted by the system
      */
-    @FlaggedApi(Flags.FLAG_CAR_AUDIO_MUTE_AMBIGUITY)
     public boolean isMutedBySystem() {
         return mIsMutedBySystem;
     }
