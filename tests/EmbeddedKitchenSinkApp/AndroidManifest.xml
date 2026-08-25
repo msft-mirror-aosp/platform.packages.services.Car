@@ -654,6 +654,12 @@
             android:excludeFromRecents="true"
             android:showForAllUsers="true"/>
 
+        <activity android:name=".keyguard.TestShowWhenLockedActivity"
+            android:label="@string/show_when_locked_activity"
+            android:exported="true"
+            android:showWhenLocked="true"
+            />
+
         <receiver
             android:name=".radio.AlertNotificationReceiver"
             android:exported="false">
@@ -875,6 +881,5 @@
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/widget_14_info" />
         </receiver>
-
-     </application>
+    </application>
 </manifest>

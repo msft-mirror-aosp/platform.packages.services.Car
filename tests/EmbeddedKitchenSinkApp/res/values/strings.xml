@@ -609,4 +609,8 @@
     <string name="select_car_property" translatable="false">Select Car Property:</string>
     <string name="select_vhal_target_zone" translatable="false">Select VHAL Target Zone/Area:</string>
     <string name="save_widget" translatable="false">Save Widget</string>
+
+    <!-- Keyguard related strings -->
+    <string name="show_when_locked_activity" translatable="false">Show when locked activity</string>
+    <string name="show_when_locked_activity_close" translatable="false">Close</string>
 </resources>
