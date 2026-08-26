@@ -16,6 +16,11 @@
 
 package com.google.android.car.kitchensink.camera2;
 
+import android.annotation.IntDef;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraDevice;
@@ -25,6 +30,8 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
+import android.media.Image;
+import android.media.ImageReader;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -37,18 +44,31 @@ import android.view.SurfaceView;
 
 import androidx.annotation.NonNull;
 
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 
 final class SharedModeCameraPreviewManager {
+    static final int PREVIEW_FLOW_TYPE_SURFACE_VIEW = 0;
+    static final int PREVIEW_FLOW_TYPE_IMAGE_READER = 1;
+
+    @Retention(RetentionPolicy.SOURCE)
+    @IntDef(
+            prefix = {"PREVIEW_FLOW_TYPE_"},
+            value = {PREVIEW_FLOW_TYPE_SURFACE_VIEW, PREVIEW_FLOW_TYPE_IMAGE_READER})
+    @interface SharedModePreviewFlowType {}
+
     private static final String TAG = SharedModeCameraPreviewManager.class.getSimpleName();
     private static final int MSG_SHARED_SURFACE_READY = 1;
     private static final int MSG_SHARED_CAMERA_OPENED = 2;
     private static final int MSG_SHARED_SESSION_REQUESTED = 3;
     private static final Size DEFAULT_SHARED_SESSION_VIDEO_SIZE =
             new Size(/* width= */ 1920, /* height= */ 1080);
+
     private final SessionStateListener mSessionStateListener;
     private final CameraDeviceStateListener mCameraDeviceStateListener;
     private final SurfacePreviewListener mSurfacePreviewListener;
@@ -66,6 +86,27 @@ final class SharedModeCameraPreviewManager {
     private volatile CameraDevice mCameraDevice;
     private volatile CaptureRequest mCaptureRequest;
     private volatile CameraCaptureSession mCaptureSession;
+
+    /**
+     * The surface type used for streaming.
+     *
+     * <p>Note: Marked as volatile here as it's part of the frame number propagation flow to keep
+     * track of surface type transitions. As a result, it's used in both the UI and background
+     * session threads.
+     */
+    @SharedModePreviewFlowType private volatile int mPreviewFlow = PREVIEW_FLOW_TYPE_SURFACE_VIEW;
+
+    private volatile CameraCaptureSession.CaptureCallback mExternalCaptureCallback;
+
+    private final Object mRenderLock = new Object();
+
+    // For the ImageReader preview flow.
+    private ImageReader mImageReader;
+    private HandlerThread mImageReaderFrameRenderThread;
+    private Handler mImageReaderFrameRenderHandler;
+    private Rect mBitmapDimensionsRect;
+    private final Rect mDestinationDimensionsRect = new Rect();
+    private Bitmap mCurrentBitmapToRender;
 
     /**
      * SharedModeCameraPreviewManager Class designed to create and manage a shared camera preview
@@ -100,6 +141,45 @@ final class SharedModeCameraPreviewManager {
 
         mSessionHandler = new Handler(sessionHandlerThread.getLooper());
         mConfigHandler = new Handler(Looper.getMainLooper(), new CameraSurfaceInitListener());
+    }
+
+    void setPreviewFlow(@SharedModePreviewFlowType int previewFlow) {
+        mPreviewFlow = previewFlow;
+    }
+
+    void setExternalCaptureCallback(CameraCaptureSession.CaptureCallback callback) {
+        mExternalCaptureCallback = callback;
+    }
+
+    private Surface getTargetSurface() {
+        if (mPreviewFlow == PREVIEW_FLOW_TYPE_IMAGE_READER) {
+            Log.i(TAG, "Using ImageReader target surface for camera " + mCameraId);
+            // For the ImageReader flow.
+            synchronized (mRenderLock) {
+                if (mImageReader == null) {
+                    if (mImageReaderFrameRenderThread == null) {
+                        mImageReaderFrameRenderThread =
+                                new HandlerThread(TAG + "_render_thread_" + mCameraId);
+                        mImageReaderFrameRenderThread.start();
+                        mImageReaderFrameRenderHandler =
+                                new Handler(mImageReaderFrameRenderThread.getLooper());
+                    }
+                    mImageReader =
+                            ImageReader.newInstance(
+                                    DEFAULT_SHARED_SESSION_VIDEO_SIZE.getWidth(),
+                                    DEFAULT_SHARED_SESSION_VIDEO_SIZE.getHeight(),
+                                    PixelFormat.RGBA_8888,
+                                    /* maxImages= */ 4);
+                    mImageReader.setOnImageAvailableListener(
+                            this::handleImageAvailable, mImageReaderFrameRenderHandler);
+                }
+                return mImageReader.getSurface();
+            }
+        }
+
+        // For the SurfaceView flow.
+        Log.i(TAG, "Using SurfaceView target surface for camera " + mCameraId);
+        return mSurfaceView.getHolder().getSurface();
     }
 
     boolean openSharedCamera() {
@@ -141,6 +221,8 @@ final class SharedModeCameraPreviewManager {
         if (mSurfaceView != null) {
             mSurfaceView.getHolder().removeCallback(mSurfacePreviewListener);
         }
+
+        mExternalCaptureCallback = null;
     }
 
     /*
@@ -186,6 +268,45 @@ final class SharedModeCameraPreviewManager {
                 }
 
                 mCaptureSession = null;
+            }
+
+            // For the Image Reader surface type, clean up the corresponding rendering thread for it
+            // as well.
+            HandlerThread imageReaderFrameRenderThreadToCleanUp = null;
+            synchronized (mRenderLock) {
+                if (mImageReader != null) {
+                    try {
+                        mImageReader.setOnImageAvailableListener(
+                                /* listener= */ null, /* handler= */ null);
+                        mImageReader.close();
+                    } catch (Exception e) {
+                        Log.e(TAG, "Failed to close the ImageReader", e);
+                    }
+                    mImageReader = null;
+                }
+
+                mBitmapDimensionsRect = null;
+                mCurrentBitmapToRender = null;
+
+                if (mImageReaderFrameRenderThread != null) {
+                    mImageReaderFrameRenderThread.quitSafely();
+                    imageReaderFrameRenderThreadToCleanUp = mImageReaderFrameRenderThread;
+                    mImageReaderFrameRenderThread = null;
+                    mImageReaderFrameRenderHandler = null;
+                }
+            }
+
+            if (imageReaderFrameRenderThreadToCleanUp != null) {
+                try {
+                    imageReaderFrameRenderThreadToCleanUp.join();
+                } catch (InterruptedException e) {
+                    Log.e(
+                            TAG,
+                            "Interrupted while waiting for the Image Reader frame rendering thread"
+                                    + " to terminate",
+                            e);
+                    Thread.currentThread().interrupt();
+                }
             }
             Log.d(TAG, "Stopped capture session " + mCameraId);
         } catch (Exception e) {
@@ -324,7 +445,8 @@ final class SharedModeCameraPreviewManager {
 
         try {
             List<OutputConfiguration> outputs = new ArrayList<>();
-            outputs.add(new OutputConfiguration(mSurfaceView.getHolder().getSurface()));
+            Surface targetSurface = getTargetSurface();
+            outputs.add(new OutputConfiguration(targetSurface));
             // Since the camera can be shared across processes, set up the config that way.
             SessionConfiguration sessionConfig =
                     new SessionConfiguration(
@@ -337,7 +459,7 @@ final class SharedModeCameraPreviewManager {
             if (mIsPrimaryClientConnected) {
                 CaptureRequest.Builder captureRequestBuilder =
                         mCameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-                captureRequestBuilder.addTarget(mSurfaceView.getHolder().getSurface());
+                captureRequestBuilder.addTarget(targetSurface);
                 mCaptureRequest = captureRequestBuilder.build();
                 sessionConfig.setSessionParameters(mCaptureRequest);
             }
@@ -347,6 +469,105 @@ final class SharedModeCameraPreviewManager {
         } catch (CameraAccessException | IllegalStateException e) {
             Log.e(TAG, "Failed to create preview capture session with camera " + mCameraId, e);
             mIsPreviewSessionInitiated = false;
+        }
+    }
+
+    private void handleImageAvailable(ImageReader reader) {
+        Bitmap bitmapToRender = null;
+        Rect srcDimensionsRect = null;
+
+        synchronized (mRenderLock) {
+            if (mImageReader == null) {
+                return;
+            }
+            Image image = null;
+            try {
+                image = reader.acquireLatestImage();
+                if (image == null) {
+                    return;
+                }
+
+                Image.Plane[] planes = image.getPlanes();
+                ByteBuffer buffer = planes[0].getBuffer();
+                int pixelStride = planes[0].getPixelStride();
+                int rowStride = planes[0].getRowStride();
+                int width = image.getWidth();
+                int height = image.getHeight();
+                int rowPadding = rowStride - (width * pixelStride);
+                int bitmapAllocatedPixelWidth = width + (rowPadding / pixelStride);
+
+                if (mCurrentBitmapToRender == null
+                        || mCurrentBitmapToRender.getWidth() != bitmapAllocatedPixelWidth
+                        || mCurrentBitmapToRender.getHeight() != height) {
+                    Log.i(
+                            TAG,
+                            "Processing ImageReader stream frames for camera "
+                                    + mCameraId
+                                    + " (frame dimensions: "
+                                    + width
+                                    + "x"
+                                    + height
+                                    + ")");
+
+                    mCurrentBitmapToRender =
+                            Bitmap.createBitmap(
+                                    bitmapAllocatedPixelWidth, height, Bitmap.Config.ARGB_8888);
+                    mBitmapDimensionsRect =
+                            new Rect(
+                                    /* left= */ 0,
+                                    /* top= */ 0,
+                                    /* right= */ width,
+                                    /* bottom= */ height);
+                }
+
+                buffer.rewind();
+                mCurrentBitmapToRender.copyPixelsFromBuffer(buffer);
+
+                // Create local references of the bitmap and its associated dimensions rect in order
+                // to pass for surface rendering (which is outside the current lock).
+                bitmapToRender = mCurrentBitmapToRender;
+                srcDimensionsRect = mBitmapDimensionsRect;
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "Failed to acquire or process image - the reader may be closed", e);
+                return;
+            } catch (Exception e) {
+                Log.e(TAG, "Error processing ImageReader frame", e);
+                return;
+            } finally {
+                if (image != null) {
+                    image.close();
+                }
+            }
+        }
+
+        if (bitmapToRender != null && srcDimensionsRect != null) {
+            renderToSurface(bitmapToRender, srcDimensionsRect);
+        }
+    }
+
+    private void renderToSurface(Bitmap bitmap, Rect srcDimensionsRect) {
+        Canvas canvas = mSurfaceView.getHolder().lockCanvas();
+        if (canvas == null) {
+            Log.w(TAG, "A canvas is not available to render the frame onto");
+            return;
+        }
+
+        try {
+            mDestinationDimensionsRect.set(
+                    /* left= */ 0,
+                    /* top= */ 0,
+                    /* right= */ canvas.getWidth(),
+                    /* bottom= */ canvas.getHeight());
+            canvas.drawBitmap(
+                    bitmap, srcDimensionsRect, mDestinationDimensionsRect, /* paint= */ null);
+        } catch (Exception e) {
+            Log.e(TAG, "Error drawing to the canvas", e);
+        } finally {
+            try {
+                mSurfaceView.getHolder().unlockCanvasAndPost(canvas);
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                Log.w(TAG, "Failed to post to the canvas", e);
+            }
         }
     }
 
@@ -366,14 +587,20 @@ final class SharedModeCameraPreviewManager {
                     // it via the shared capture session.
                     CameraSharedCaptureSession sharedCaptureSession =
                             (CameraSharedCaptureSession) session;
-                    List<Surface> surfaces = List.of(mSurfaceView.getHolder().getSurface());
+                    Surface targetSurface = getTargetSurface();
+                    List<Surface> surfaces = List.of(targetSurface);
                     Executor executor = new SessionExecutor(mSessionHandler);
                     sharedCaptureSession.startStreaming(
                             surfaces, executor, mSessionCaptureListener);
                 }
 
                 if (mIsPreviewSessionRequested) {
-                    Log.d(TAG, "Successfully started preview session with camera " + mCameraId);
+                    Log.i(
+                            TAG,
+                            "Successfully started preview session with camera "
+                                    + mCameraId
+                                    + " using preview flow: "
+                                    + mPreviewFlow);
                 }
             } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
                 Log.e(TAG, "Failed to start camera preview with camera " + mCameraId, e);
@@ -389,8 +616,30 @@ final class SharedModeCameraPreviewManager {
         }
     }
 
-    static final class SessionCaptureListener extends CameraCaptureSession.CaptureCallback {
+    final class SessionCaptureListener extends CameraCaptureSession.CaptureCallback {
         private final AtomicLong mFrameCount = new AtomicLong(0);
+
+        @Override
+        public void onCaptureStarted(
+                @NonNull CameraCaptureSession session,
+                @NonNull CaptureRequest request,
+                long timestamp,
+                long frameNumber) {
+            // The frame numbers are only meant to be propagated for the ImageReader flow.
+            if (mPreviewFlow != PREVIEW_FLOW_TYPE_IMAGE_READER) {
+                return;
+            }
+
+            if (mExternalCaptureCallback != null) {
+                mConfigHandler.post(
+                        () -> {
+                            if (mExternalCaptureCallback != null) {
+                                mExternalCaptureCallback.onCaptureStarted(
+                                        session, request, timestamp, frameNumber);
+                            }
+                        });
+            }
+        }
 
         @Override
         public void onCaptureCompleted(
