@@ -33,6 +33,7 @@ import android.view.SurfaceControl
 import android.view.SurfaceControl.Transaction
 import android.view.WindowManager
 import android.view.WindowManager.TRANSIT_CHANGE
+import android.window.DisplayAreaInfo
 import android.window.TaskCreationParams
 import android.window.TransitionInfo
 import android.window.TransitionRequestInfo
@@ -53,6 +54,8 @@ import com.android.wm.shell.transition.Transitions
 import com.android.wm.shell.transition.Transitions.TransitionFinishCallback
 import java.io.PrintWriter
 import java.util.concurrent.ConcurrentHashMap
+
+private const val MOVE_TASK_TO_DISPLAY_MILLIS = 2000L
 
 open class AutoTaskStackControllerImpl constructor(
     val taskOrganizer: ShellTaskOrganizer,
@@ -716,6 +719,103 @@ open class AutoTaskStackControllerImpl constructor(
 
                 taskOrganizer.applyTransaction(wct)
             })
+        }
+    }
+
+    override fun moveTaskToDisplay(taskId: Int, displayId: Int) {
+        shellMainThread.execute {
+            val taskInfo = taskOrganizer.getRunningTaskInfo(taskId) ?: run {
+                ProtoLog.e(
+                    CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                    "moveTaskToDisplay: Task not found: %d",
+                    taskId
+                )
+                return@execute
+            }
+
+            val displayAreaInfo = rootTdaOrganizer.getDisplayAreaInfo(displayId)
+            if (displayAreaInfo != null) {
+                ProtoLog.i(
+                    CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                    "moveTaskToDisplay: TDA already exists for display: %d, task: %d",
+                    displayId,
+                    taskId
+                )
+                reparentTaskToDisplayArea(taskInfo, displayAreaInfo)
+                return@execute
+            }
+
+            val listener = MoveTaskToDisplayTdaListener(taskId, displayId)
+            val timeoutRunnable = Runnable {
+                listener.cleanUp()
+                ProtoLog.w(
+                    CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                    "moveTaskToDisplay: Timeout waiting for TDA for display: %d, " +
+                        "task: %d. Canceling move.",
+                    displayId,
+                    taskId
+                )
+            }
+            listener.timeoutRunnable = timeoutRunnable
+            shellMainThread.executeDelayed(timeoutRunnable, MOVE_TASK_TO_DISPLAY_MILLIS)
+            rootTdaOrganizer.registerListener(displayId, listener)
+        }
+    }
+
+    private fun reparentTaskToDisplayArea(
+        taskInfo: ActivityManager.RunningTaskInfo,
+        displayAreaInfo: DisplayAreaInfo
+    ) {
+        // We move tasks directly to the target display TDA as FULLSCREEN and let
+        // createRecoveryReparentingTransaction handle reparenting the task into the correct
+        // app_panel for the target process/user. This allows us to trigger task movement from any
+        // process, and allow cross-user movement for FLAG_SHOW_FOR_ALL_USERS tasks
+        val wct = WindowContainerTransaction()
+        wct.reparent(taskInfo.token, displayAreaInfo.token, true)
+        val pending = PendingTransition(
+            TRANSIT_CHANGE,
+            wct,
+            AutoTaskStackTransaction()
+        )
+        startTransitionNow(pending)
+    }
+
+    /**
+     * When moving a task to a virtual display, the target TDA on the display may not be
+     * instantiated immediately if the virtual display is newly created. This listener lets the task
+     * move wait for the TDA to appear in this case.
+     */
+    // TODO(b/554172043): Remove this listener and let the app wait for the TDA to appear
+    private inner class MoveTaskToDisplayTdaListener(
+        private val taskId: Int,
+        private val displayId: Int
+    ) : RootTaskDisplayAreaOrganizer.RootTaskDisplayAreaListener {
+        var timeoutRunnable: Runnable? = null
+
+        override fun onDisplayAreaAppeared(displayAreaInfo: DisplayAreaInfo) {
+            val currentTaskInfo = taskOrganizer.getRunningTaskInfo(taskId) ?: run {
+                ProtoLog.w(
+                    CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                    "moveTaskToDisplay: Task %d vanished before TDA appeared on display %d",
+                    taskId,
+                    displayId
+                )
+                cleanUp()
+                return
+            }
+            ProtoLog.i(
+                CAR_WM_SHELL_TASK_STACK_CONTROLLER,
+                "moveTaskToDisplay: TDA appeared for display: %d, reparenting task: %d",
+                displayId,
+                taskId
+            )
+            reparentTaskToDisplayArea(currentTaskInfo, displayAreaInfo)
+            cleanUp()
+        }
+
+        fun cleanUp() {
+            rootTdaOrganizer.unregisterListener(displayId, this)
+            timeoutRunnable?.let { shellMainThread.removeCallbacks(it) }
         }
     }
 
