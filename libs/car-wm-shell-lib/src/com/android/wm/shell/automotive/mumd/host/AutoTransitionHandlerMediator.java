@@ -285,6 +285,16 @@ public class AutoTransitionHandlerMediator implements TransitionHandler {
                 }
             }
         }
+
+        for (int i = 0; i < info.getRootCount(); ++i) {
+            int displayId = info.getRoot(i).getDisplayId();
+            if (displayId != INVALID_DISPLAY && displayIds.contains(displayId)) {
+                if (DEBUG) {
+                    Log.d(TAG, "matched display via root: " + displayId);
+                }
+                return true;
+            }
+        }
         return false;
     }
 
