@@ -289,4 +289,48 @@ public class AutoTransitionHandlerMediatorTest {
         verify(mMockHandlerUser1).startAnimation(
                 mTransitionToken, info, mStartT, mFinishT, mFinishCallback);
     }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL)
+    public void startAnimation_withEmptyChanges_matchesDisplayViaRoot_delegatesToMatchedHandler() {
+        // Arrange
+        mMediator.addTransitionHandlerForUser(mMockHandlerUser1, TEST_USER_ID_1);
+        mMediator.addTransitionHandlerForUser(mMockHandlerUser2, TEST_USER_ID_2);
+
+        // info has no changes, but has a root for TEST_DISPLAY_ID_1
+        TransitionInfo info = new TransitionInfo(TRANSIT_OPEN, 0);
+        info.addRootLeash(TEST_DISPLAY_ID_1, mock(SurfaceControl.class), 0, 0);
+        assertThat(info.getChanges()).isEmpty();
+
+        // Act
+        mMediator.startAnimation(mTransitionToken, info, mStartT, mFinishT, mFinishCallback);
+
+        // Assert
+        verify(mMockHandlerUser1).startAnimation(
+                mTransitionToken, info, mStartT, mFinishT, mFinishCallback);
+        verify(mMockHandlerUser2, never()).startAnimation(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @EnableFlags(Flags.FLAG_ENABLE_MUMD_CAR_WM_SHELL)
+    public void mergeAnimation_withEmptyChanges_matchesDisplayViaRoot_delegatesToMatchedHandler() {
+        // Arrange
+        mMediator.addTransitionHandlerForUser(mMockHandlerUser1, TEST_USER_ID_1);
+        mMediator.addTransitionHandlerForUser(mMockHandlerUser2, TEST_USER_ID_2);
+
+        // info has no changes, but has a root for TEST_DISPLAY_ID_2
+        TransitionInfo info = new TransitionInfo(TRANSIT_OPEN, 0);
+        info.addRootLeash(TEST_DISPLAY_ID_2, mock(SurfaceControl.class), 0, 0);
+        assertThat(info.getChanges()).isEmpty();
+
+        IBinder mergeTarget = new Binder();
+
+        // Act
+        mMediator.mergeAnimation(mTransitionToken, info, mStartT, mergeTarget, mFinishCallback);
+
+        // Assert
+        verify(mMockHandlerUser2).mergeAnimation(
+                eq(mTransitionToken), eq(info), eq(mStartT), eq(mergeTarget), eq(mFinishCallback));
+        verify(mMockHandlerUser1, never()).mergeAnimation(any(), any(), any(), any(), any());
+    }
 }
