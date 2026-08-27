@@ -243,7 +243,7 @@ public class AutoTransitionHandlerMediator implements TransitionHandler {
                 }
             }
         }
-        return result.isEmpty() ? null : result;
+        return result;
     }
 
     /**
