@@ -17,6 +17,7 @@
     <!-- Style Overrides -->
     <item target="style/ProfileIcon" value="@style/ProfileIcon" />
     <item target="style/DescriptionTitle" value="@style/DescriptionTitle" />
+    <item target="style/DescriptionSummary" value="@style/DescriptionSummary" />
     <item target="style/ButtonContainer" value="@style/ButtonContainer" />
     <item target="style/PositiveButton" value="@style/PositiveButton" />
     <item target="style/NegativeButton" value="@style/NegativeButton" />
