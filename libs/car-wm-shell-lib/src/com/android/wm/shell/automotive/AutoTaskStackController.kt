@@ -197,6 +197,15 @@ interface AutoTaskStackController {
     }
 
     /**
+     * Moves a task to the specified display. The task and display should be owned by the same user,
+     * unless the task is FLAG_SHOW_FOR_ALL_USERS
+     *
+     * @param taskId The ID of the task to move.
+     * @param displayId The ID of the target display.
+     */
+    fun moveTaskToDisplay(taskId: Int, displayId: Int) {}
+
+    /**
      * Starts a transaction with the specified [transaction].
      * Returns the transition identifier.
      */

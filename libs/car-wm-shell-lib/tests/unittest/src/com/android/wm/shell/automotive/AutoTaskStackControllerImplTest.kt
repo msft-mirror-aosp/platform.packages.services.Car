@@ -40,6 +40,7 @@ import android.view.WindowManager.TRANSIT_CHANGE
 import android.view.WindowManager.TRANSIT_OPEN
 import android.view.WindowManager.TRANSIT_TO_BACK
 import android.window.ActivityTransitionInfo
+import android.window.DisplayAreaInfo
 import android.window.TaskAppearedInfo
 import android.window.TaskCreationParams
 import android.window.TransitionInfo
@@ -123,6 +124,11 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
     private lateinit var controller: AutoTaskStackControllerImpl
     private val displayId = 0
     private lateinit var delegate: TestAutoTaskStackTransitionHandlerDelegate
+
+    private companion object {
+        const val TASK_ID = 123
+        const val TARGET_DISPLAY_ID = 456
+    }
 
     class TestAutoTaskStackTransitionHandlerDelegate :
         AutoTaskStackTransitionHandlerDelegate {
@@ -2165,5 +2171,164 @@ class AutoTaskStackControllerImplTest : CarWmShellTestCase() {
         // Assert
         verify(startTransaction).show(tdaLeash)
         verify(finishTransaction).show(tdaLeash)
+    }
+
+    @Test
+    fun moveTaskToDisplay_taskNotFound_doesNothing() {
+        whenever(taskOrganizer.getRunningTaskInfo(TASK_ID)).thenReturn(null)
+
+        controller.moveTaskToDisplay(TASK_ID, TARGET_DISPLAY_ID)
+
+        verify(rootTdaOrganizer, never()).getDisplayAreaInfo(anyInt())
+        verify(rootTdaOrganizer, never()).registerListener(anyInt(), any())
+        verify(transitions, never()).startTransition(anyInt(), any(), anyOrNull())
+    }
+
+    @Test
+    @EnableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_AUTO_TASK_STACK_CONTROLLER)
+    fun moveTaskToDisplay_tdaAlreadyExists_reparentsImmediately() {
+        val taskToken = WindowContainerToken.createProxy("taskToken")
+        val taskInfo = TestRunningTaskInfoBuilder().setTaskId(TASK_ID).setToken(taskToken).build()
+        val tdaToken = WindowContainerToken.createProxy("tdaToken")
+        val daInfo = DisplayAreaInfo(tdaToken, TARGET_DISPLAY_ID, 1)
+
+        whenever(taskOrganizer.getRunningTaskInfo(TASK_ID)).thenReturn(taskInfo)
+        whenever(rootTdaOrganizer.getDisplayAreaInfo(TARGET_DISPLAY_ID)).thenReturn(daInfo)
+
+        controller.moveTaskToDisplay(TASK_ID, TARGET_DISPLAY_ID)
+
+        val wctCaptor = argumentCaptor<WindowContainerTransaction>()
+        verify(transitions).startTransition(eq(TRANSIT_CHANGE), wctCaptor.capture(), eq(controller))
+        verify(rootTdaOrganizer, never()).registerListener(anyInt(), any())
+    }
+
+    @Test
+    @EnableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_AUTO_TASK_STACK_CONTROLLER)
+    fun moveTaskToDisplay_tdaNotReady_reparentsOnAppeared() {
+        val customShellExecutor = mock(ShellExecutor::class.java)
+        whenever(
+            customShellExecutor.execute(any())
+        ).thenAnswer { (it.arguments[0] as Runnable).run() }
+        val controllerWithCustomExecutor =
+            AutoTaskStackControllerImpl(
+                taskOrganizer = taskOrganizer,
+                shellMainThread = customShellExecutor,
+                transitions = transitions,
+                rootTdaOrganizer = rootTdaOrganizer,
+                context = context,
+                autoTaskRepository = mAutoTaskRepository,
+                autoTransitionHandlerMediator = mAutoTransitionHandlerMediator,
+                unused = mAutoWmShellCommandHandler,
+            )
+        val taskToken = WindowContainerToken.createProxy("taskToken")
+        val taskInfo = TestRunningTaskInfoBuilder().setTaskId(TASK_ID).setToken(taskToken).build()
+        val tdaToken = WindowContainerToken.createProxy("tdaToken")
+        val daInfo = DisplayAreaInfo(tdaToken, TARGET_DISPLAY_ID, 1)
+
+        whenever(taskOrganizer.getRunningTaskInfo(TASK_ID)).thenReturn(taskInfo)
+        whenever(rootTdaOrganizer.getDisplayAreaInfo(TARGET_DISPLAY_ID)).thenReturn(null)
+
+        controllerWithCustomExecutor.moveTaskToDisplay(TASK_ID, TARGET_DISPLAY_ID)
+
+        val listenerCaptor =
+            argumentCaptor<RootTaskDisplayAreaOrganizer.RootTaskDisplayAreaListener>()
+        verify(rootTdaOrganizer).registerListener(eq(TARGET_DISPLAY_ID), listenerCaptor.capture())
+        val timeoutCaptor = argumentCaptor<Runnable>()
+        verify(customShellExecutor).executeDelayed(timeoutCaptor.capture(), eq(2000L))
+
+        listenerCaptor.firstValue.onDisplayAreaAppeared(daInfo)
+
+        verify(
+            transitions
+        ).startTransition(eq(TRANSIT_CHANGE), any(), eq(controllerWithCustomExecutor))
+        verify(
+            rootTdaOrganizer
+        ).unregisterListener(eq(TARGET_DISPLAY_ID), eq(listenerCaptor.firstValue))
+        verify(customShellExecutor).removeCallbacks(eq(timeoutCaptor.firstValue))
+    }
+
+    @Test
+    @EnableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_AUTO_TASK_STACK_CONTROLLER)
+    fun moveTaskToDisplay_tdaNotReady_timesOut() {
+        val customShellExecutor = mock(ShellExecutor::class.java)
+        whenever(
+            customShellExecutor.execute(any())
+        ).thenAnswer { (it.arguments[0] as Runnable).run() }
+        val controllerWithCustomExecutor =
+            AutoTaskStackControllerImpl(
+                taskOrganizer = taskOrganizer,
+                shellMainThread = customShellExecutor,
+                transitions = transitions,
+                rootTdaOrganizer = rootTdaOrganizer,
+                context = context,
+                autoTaskRepository = mAutoTaskRepository,
+                autoTransitionHandlerMediator = mAutoTransitionHandlerMediator,
+                unused = mAutoWmShellCommandHandler,
+            )
+        val taskToken = WindowContainerToken.createProxy("taskToken")
+        val taskInfo = TestRunningTaskInfoBuilder().setTaskId(TASK_ID).setToken(taskToken).build()
+
+        whenever(taskOrganizer.getRunningTaskInfo(TASK_ID)).thenReturn(taskInfo)
+        whenever(rootTdaOrganizer.getDisplayAreaInfo(TARGET_DISPLAY_ID)).thenReturn(null)
+
+        controllerWithCustomExecutor.moveTaskToDisplay(TASK_ID, TARGET_DISPLAY_ID)
+
+        val listenerCaptor =
+            argumentCaptor<RootTaskDisplayAreaOrganizer.RootTaskDisplayAreaListener>()
+        verify(rootTdaOrganizer).registerListener(eq(TARGET_DISPLAY_ID), listenerCaptor.capture())
+        val timeoutCaptor = argumentCaptor<Runnable>()
+        verify(customShellExecutor).executeDelayed(timeoutCaptor.capture(), eq(2000L))
+
+        timeoutCaptor.firstValue.run()
+
+        verify(
+            rootTdaOrganizer
+        ).unregisterListener(eq(TARGET_DISPLAY_ID), eq(listenerCaptor.firstValue))
+        verify(transitions, never()).startTransition(anyInt(), any(), anyOrNull())
+    }
+
+    @Test
+    @EnableFlags(com.android.wm.shell.Flags.FLAG_ENABLE_AUTO_TASK_STACK_CONTROLLER)
+    fun moveTaskToDisplay_tdaNotReady_taskVanished_cancelsMove() {
+        val customShellExecutor = mock(ShellExecutor::class.java)
+        whenever(
+            customShellExecutor.execute(any())
+        ).thenAnswer { (it.arguments[0] as Runnable).run() }
+        val controllerWithCustomExecutor =
+            AutoTaskStackControllerImpl(
+                taskOrganizer = taskOrganizer,
+                shellMainThread = customShellExecutor,
+                transitions = transitions,
+                rootTdaOrganizer = rootTdaOrganizer,
+                context = context,
+                autoTaskRepository = mAutoTaskRepository,
+                autoTransitionHandlerMediator = mAutoTransitionHandlerMediator,
+                unused = mAutoWmShellCommandHandler,
+            )
+        val taskToken = WindowContainerToken.createProxy("taskToken")
+        val taskInfo = TestRunningTaskInfoBuilder().setTaskId(TASK_ID).setToken(taskToken).build()
+        val tdaToken = WindowContainerToken.createProxy("tdaToken")
+        val daInfo = DisplayAreaInfo(tdaToken, TARGET_DISPLAY_ID, 1)
+
+        whenever(taskOrganizer.getRunningTaskInfo(TASK_ID)).thenReturn(taskInfo)
+        whenever(rootTdaOrganizer.getDisplayAreaInfo(TARGET_DISPLAY_ID)).thenReturn(null)
+
+        controllerWithCustomExecutor.moveTaskToDisplay(TASK_ID, TARGET_DISPLAY_ID)
+
+        val listenerCaptor =
+            argumentCaptor<RootTaskDisplayAreaOrganizer.RootTaskDisplayAreaListener>()
+        verify(rootTdaOrganizer).registerListener(eq(TARGET_DISPLAY_ID), listenerCaptor.capture())
+        val timeoutCaptor = argumentCaptor<Runnable>()
+        verify(customShellExecutor).executeDelayed(timeoutCaptor.capture(), eq(2000L))
+
+        whenever(taskOrganizer.getRunningTaskInfo(TASK_ID)).thenReturn(null)
+
+        listenerCaptor.firstValue.onDisplayAreaAppeared(daInfo)
+
+        verify(transitions, never()).startTransition(anyInt(), any(), anyOrNull())
+        verify(
+            rootTdaOrganizer
+        ).unregisterListener(eq(TARGET_DISPLAY_ID), eq(listenerCaptor.firstValue))
+        verify(customShellExecutor).removeCallbacks(eq(timeoutCaptor.firstValue))
     }
 }
